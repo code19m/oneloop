@@ -336,7 +336,7 @@ impl OneloopMcp {
     #[tool(
         output_schema = object_output_schema(),
         name = "get_identity",
-        description = "Return the authenticated oneloop identity and this connection's selected projects and capabilities.",
+        description = "Return this oneloop's web address, the authenticated identity and this connection's selected projects and capabilities.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -348,6 +348,7 @@ impl OneloopMcp {
         let scopes = self.state.auth.grant_scopes(&actor).await?;
         let projects = self.state.domain.projects(&actor).await?;
         json(json!({
+            "url": self.state.config.base_url(),
             "user": {
                 "id": actor.user_id,
                 "username": actor.username,

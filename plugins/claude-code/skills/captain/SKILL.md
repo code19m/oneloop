@@ -107,7 +107,7 @@ The project's own rules win where they conflict with these: its CLAUDE.md or AGE
 
 ## Start
 
-1. Read your oneloop identity, the user's Inbox, the open tasks you own, and your linked sessions.
+1. Read your oneloop identity, the user's Inbox, the open tasks you own, and your linked sessions. If oneloop's tools are missing or ask for a sign-in, stop here and have the user sign in: `claude mcp login plugin:oneloop:oneloop` in a terminal, with `MCP_ONELOOP_URL=<address>` before it when your environment has that variable, and then a new session.
 2. Start the watch (see Watch), unless one already runs in this session.
 3. Open Sight.
 

@@ -21,6 +21,7 @@ page is for people who change the plugin.
 ## Folders
 
 ```text
+.claude-plugin/        plugin.json: the plugin, and its connection to oneloop
 skills/captain/        the Captain's rules
 skills/mate/           the mate's rules; templates/: plan.html, report.html
 skills/report/         the period report's steps; template.html: its slides
@@ -47,6 +48,13 @@ Sight's page in a browser. To try a change in Claude Code, run
 - **Only you start a Captain**, so no agent can turn itself into one.
 - **A comment on the board counts as yours only if it didn't come through
   Claude Code**, because agents write under your account.
+- **Your address is a setting, and a project can name its own.** Claude Code keeps
+  one setting per person and ignores one from a project. An environment variable
+  can come from the project's settings, so it goes first. Its name doesn't start
+  with `ONELOOP_`, because a oneloop server refuses such names when it doesn't
+  know them. The setting is required, because the install asks for no other.
+- **Links start with the address that `get_identity` returns**, so they always
+  lead to the oneloop that the session is connected to.
 - **The watch is a `/loop`**, because reading oneloop needs its MCP tools, which
   shell monitors can't call.
 - **The Captain writes Sight's cards, not a program.** Only it knows what really

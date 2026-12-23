@@ -192,6 +192,7 @@ async fn protocol_tools_cover_ordinary_work_pagination_privacy_and_exclusions() 
     assert_eq!(read_projects["projects"][0]["manageRoadmap"], false);
     assert_eq!(read_projects["scopes"], json!(["project_read"]));
     let read_identity = tool_value(&read_mcp.call("get_identity", json!({})).await);
+    assert_eq!(read_identity["url"], "http://127.0.0.1:8080");
     assert_eq!(read_identity["projectIds"], json!(["project-1"]));
     assert!(read_identity.get("grantId").is_none());
     let read_members = tool_value(

@@ -66,6 +66,6 @@ A closed card shows only its row: the title (in Needs you, the question first), 
 - `replies` (Needs you, your own questions only): at most 2 answers the user can pick, the likely one first. `text` is the full message: a click copies it, and the user pastes it in the chat. With no clear answers, leave `replies` out.
 - `who` and `state` (Running and Waiting, and a Needs you row that points to a mate): `who` is `Captain`, `Mate`, `Subagent`, `Gate` or `Deploy` (a running gate or deploy, whoever started it), written exactly so, or a person's name, or the key of the task it waits for. `state`: at most 3 words that add to the stage, like "fixing review notes" or "review PR #128".
 - `key` is null for work with no task.
-- `links`: everything the user may want to open for this task, in this order: `Plan`, `Report`, any other file the decision needs, `PR #131`, and `Task` last. Only full `http(s)` addresses. On oneloop they start with the host of its MCP connection (`claude mcp get oneloop` shows it; drop `/mcp`), followed by:
+- `links`: everything the user may want to open for this task, in this order: `Plan`, `Report`, any other file the decision needs, `PR #131`, and `Task` last. Only full `http(s)` addresses. On oneloop they are the `url` that `get_identity` returns, followed by:
   - an HTML file: its `htmlPreviewUrl`; an image: its `contentUrl`. Other files open from the task;
   - the task: `/#/task/<task id>`, with the ID, not the key.
