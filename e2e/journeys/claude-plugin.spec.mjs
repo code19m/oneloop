@@ -91,6 +91,16 @@ test('Sight draws the cards, what needs you first, and follows their file', { ta
   expect(Math.abs(await top(row(page, 'Live courier map')) - before)).toBeLessThan(2);
 });
 
+test('Sight reads the times that the board gives, in Unix seconds', async ({ page }) => {
+  const board = minutes => Date.parse(ago(minutes)) / 1000;
+  await openSight(page, [{ ...map, since: board(180) }, { ...server, since: board(3000) },
+    { ...shipped, since: board(300) }, { ...shipped, key: 'APP-29', title: 'Shipped last week', since: board(10_000) }]);
+  await expect(row(page, map.title).locator('.a')).toHaveText('3 h');
+  await expect(row(page, map.title).locator('.a')).toHaveAttribute('title', '2026-09-27 09:00');
+  await expect(row(page, server.title).locator('.late')).toHaveText('2 days');
+  await expect(page.locator('.sum .shipped')).toHaveText('1Shipped');
+});
+
 test('Sight says when it is offline or its data is broken, and keeps the cards', async ({ page, allowedConsoleErrors }) => {
   allowedConsoleErrors.push(/sight\.jsonl/);
   const status = page.getByRole('status'), age = row(page, map.title).locator('.a');

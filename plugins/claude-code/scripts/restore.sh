@@ -20,6 +20,7 @@
 #   typed plugin command:  "content":"<command-message>oneloop:mate</command-message>\n<command-name>/oneloop:mate</command-name>\n<command-args>KEY plan ...</command-args>"
 #   (built-in commands put <command-name> first; both forms are matched)
 #   Skill tool:            "name":"Skill","input":{"skill":"oneloop:mate","args":"KEY plan ..."}
+#   (an agent can also write "args" first; the script puts "skill" first)
 # Lines with "tool_use_id" are tool results (file reads, command output),
 # and "api-request-blob" lines replay old messages after a resume. Neither
 # is a new use of a command, so they never count.
@@ -40,6 +41,7 @@ source=$(field source)
 
 # A cheap first filter keeps this fast on transcripts of hundreds of MB.
 line=$(grep -F 'oneloop:' "$transcript" \
+  | sed -E 's/("name":"Skill","input":[{])("args":"([^"\\]|\\.)*"),("skill":"[^"]*")[}]/\1\4,\2}/' \
   | grep -F \
     -e '"content":"<command-message>oneloop:captain</command-message>\n<command-name>/oneloop:captain</command-name>' \
     -e '"content":"<command-message>oneloop:mate</command-message>\n<command-name>/oneloop:mate</command-name>' \

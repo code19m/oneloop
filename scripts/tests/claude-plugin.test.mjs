@@ -75,7 +75,8 @@ test('project.sh prints the rules of the nearest folder that has them', () => {
 // Lines of a Claude Code session log, which restore.sh reads.
 const typed = (role, args = '') => JSON.stringify({type: 'user', message: {role: 'user',
   content: `<command-message>oneloop:${role}</command-message>\n<command-name>/oneloop:${role}</command-name>\n<command-args>${args}</command-args>`}});
-const loaded = (role, args) => JSON.stringify({type: 'assistant', message: {content: [{type: 'tool_use', id: 'toolu_1', name: 'Skill', input: {skill: `oneloop:${role}`, args}}]}});
+const called = input => JSON.stringify({type: 'assistant', message: {content: [{type: 'tool_use', id: 'toolu_1', name: 'Skill', input}]}});
+const loaded = (role, args) => called({skill: `oneloop:${role}`, args});
 const result = text => JSON.stringify({type: 'user', message: {content: [{tool_use_id: 'toolu_2', type: 'tool_result', content: text}]}});
 
 /** What the hook adds to a session with this log. */
@@ -94,6 +95,7 @@ test('after compaction a session gets its own role back', () => {
   for (const [name, log, role, details] of [
     ['a typed Captain', [typed('captain')], 'captain', []],
     ['a mate from its brief', [loaded('mate', 'APP-7 execute Talk to the Captain, /oneloop:captain')], 'mate, execute mode', ['$0 is APP-7, $1 is execute']],
+    ['a mate whose call gives the arguments first', [called({args: 'APP-7 execute Quote "skill":"oneloop:captain"', skill: 'oneloop:mate'})], 'mate, execute mode', ['$0 is APP-7, $1 is execute']],
     ['a mate that changed its mode', [typed('mate', 'APP-7 plan Refunds'), loaded('mate', 'APP-7 execute')], 'mate, execute mode', ['$0 is APP-7, $1 is execute']],
     ['a mate with no mode', [typed('mate', 'APP-7')], 'mate, plan mode', ['$1 is plan']],
     ['a role that a file only quotes', [typed('mate', 'APP-7 plan'), result(typed('captain'))], 'mate, plan mode', []],

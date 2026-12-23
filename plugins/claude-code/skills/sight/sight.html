@@ -125,12 +125,13 @@
     b.setAttribute('aria-expanded', 'false');
     return b;
   }
-  function time(x) { return Date.parse(x) || 0; }
+  // The board gives Unix seconds, and the Captain writes its own times as dates.
+  function time(x) { return (+x ? x * 1000 : Date.parse(x)) || 0; }
   function age(c, cls) {
     var min = Math.max(1, Math.round((now - time(c.since)) / 6e4)), days = Math.round(min / 1440);
     var text = !time(c.since) ? '' : min < 60 ? min + ' min' : min < 1440 ? Math.round(min / 60) + ' h' : days + (days > 1 ? ' days' : ' day');
     var e = el('span', 'a' + (cls || ''), text && c.group === 'shipped' ? text + ' ago' : text);
-    if (text) e.title = new Date(c.since).toLocaleString('sv').slice(0, 16);
+    if (text) e.title = new Date(time(c.since)).toLocaleString('sv').slice(0, 16);
     return e;
   }
   function isKey(who) { return /^[A-Z]+-\d/.test(who); }
