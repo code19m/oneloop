@@ -8,10 +8,11 @@ example `v0.1.0-rc.1`.
 
 1. Set the version in `Cargo.toml` and run `cargo check` to update
    `Cargo.lock`. Then `node --test scripts/tests/pinned-versions.test.mjs`
-   lists each place in `README.md`, `deploy/compose.yaml` and `docs/src/`
-   that still shows the old version. For the first stable release, also
-   rewrite the **Status** section of `README.md`, which still calls oneloop a
-   release candidate.
+   lists each place in `README.md`, `deploy/compose.yaml`, `docs/src/` and the
+   Claude Code plugin that still shows the old version. People who installed
+   the plugin get its changes only when its version changes. For the first
+   stable release, also rewrite the **Status** section of `README.md`, which
+   still calls oneloop a release candidate.
 2. In `CHANGELOG.md`, move the `Unreleased` entries into a new
    `## [X.Y.Z] - YYYY-MM-DD` section, add a **Distribution** section like the
    previous release's, update the comparison links at the bottom, and put

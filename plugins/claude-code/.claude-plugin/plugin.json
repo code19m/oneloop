@@ -1,0 +1,30 @@
+{
+  "name": "oneloop",
+  "version": "0.1.0-rc.9",
+  "description": "Run a project with a team of agents on a oneloop board: a Captain orders the work and ships it, mates plan, build and review each task, and you approve.",
+  "author": {
+    "name": "oneloop contributors"
+  },
+  "homepage": "https://code19m.github.io/oneloop/mcp.html",
+  "repository": "https://github.com/code19m/oneloop",
+  "license": "MIT",
+  "keywords": [
+    "oneloop",
+    "project management",
+    "agents"
+  ],
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "MCP address",
+      "description": "Your oneloop address followed by /mcp, such as https://tasks.example.com/mcp. A project on another server names its own in MCP_ONELOOP_URL.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "oneloop": {
+      "type": "http",
+      "url": "${MCP_ONELOOP_URL:-${user_config.url}}"
+    }
+  }
+}

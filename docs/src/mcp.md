@@ -17,6 +17,9 @@ this address. Any account can connect; you don't need to be an admin.
 
 ### Claude Code
 
+To run a project with a team of agents, install
+[the plugin](#the-claude-code-plugin) instead: it makes the connection itself.
+
 ```sh
 claude mcp add --transport http --scope local oneloop https://tasks.example.com/mcp
 claude mcp login oneloop
@@ -113,6 +116,116 @@ Changes from an assistant appear in the activity under your name, with "via"
 and the app's name. To test the connection, ask the assistant: "Which oneloop
 projects can you see?"
 
+## The Claude Code plugin
+
+With the oneloop plugin, Claude Code runs a whole project with a team of agents,
+and oneloop is their board. One **Captain** session keeps the Board, orders the
+work and ships it. **Mates**, one session per task, plan it, build it and have
+it reviewed. You approve each plan and each result.
+
+### Install the plugin
+
+In your project's folder, with your [MCP address](#connect-an-assistant):
+
+```sh
+claude plugin marketplace add code19m/oneloop --scope project
+claude plugin install oneloop@oneloop --scope project --config url=https://tasks.example.com/mcp
+claude mcp login plugin:oneloop:oneloop
+```
+
+oneloop opens in your browser. Choose your projects, keep the capabilities that
+are on, and also tick **Read and manage your private Inbox**: the Captain finds
+your teammates' questions there. It never needs delete access.
+
+The plugin is now in the project's `.claude/settings.json`. Commit the file to
+share the plugin with your team; each teammate gives the address and signs in
+once. To keep it to yourself, use `--scope local` in the first two commands.
+
+If you connected Claude Code to the same address before, that connection stays
+in use, and you can skip the login.
+
+Open a Claude Code session in the folder and run `/oneloop:captain`. In the
+Claude desktop app, the Captain starts mates in sessions of their own. In a
+terminal, it asks you to start them.
+
+### More than one oneloop
+
+The address from the install is the default for all your projects. For a project
+on another oneloop server, name that server in the project's
+`.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "MCP_ONELOOP_URL": "https://other.example.com/mcp"
+  }
+}
+```
+
+Then sign in to it once:
+
+```sh
+MCP_ONELOOP_URL=https://other.example.com/mcp claude mcp login plugin:oneloop:oneloop
+```
+
+New sessions in that project use its server, and your other projects keep
+theirs. Claude Code keeps a separate sign-in for each server. Commit the file, so
+your teammates use the right server too.
+
+### How a task moves
+
+| Step | Column | What happens |
+| --- | --- | --- |
+| Plan | **Planning** | The Captain finds a task that is assigned to you and starts its mate. The mate settles with you what to build, and attaches its plan to the task. |
+| Build | **In Progress** | You approve the plan. The same mate builds it, one pull request per repository, and other agents review it. |
+| Review | **In Review** | The mate attaches a report with the screens before and after. You check the result. |
+| Ship | **Done** | You approve the result. The Captain merges it and confirms the deploy, and the mate removes what it made. |
+
+Small, clear work, such as a fix or a question, skips the plan and the
+approvals. To approve, answer the mate in its session or comment on the task.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/oneloop:captain` | Starts the Captain, which then checks oneloop every 10 minutes. Only you can start it. |
+| `/oneloop:sight` | Opens Sight, a live page beside the chat with all the work in progress. What needs you comes first. |
+| `/oneloop:report [from date]` | Writes a report of your work since the last one, as slides, and files it on the Board. |
+| `/oneloop:mate <KEY> plan` | Starts a mate on a task yourself. With `execute` instead of `plan`, it builds straight away. |
+
+### Your project's rules
+
+The plugin's rules are defaults, and yours win. Rules for every agent go in the
+project's `CLAUDE.md` or `AGENTS.md`. Rules for one role, such as commands,
+addresses or limits, go in `captain.md`, `mate.md` or `report.md` in the
+project's `.claude/oneloop/` folder. There, a section with the same `##` heading
+as one of the [plugin's](https://github.com/code19m/oneloop/tree/main/plugins/claude-code/skills)
+replaces it, and a new heading adds a section. To drop a section, repeat its
+heading with one line: "Not used here."
+
+Agents follow rules, but nothing enforces them. Put guards that must hold, such
+as who may merge, in your Git host and your checks.
+
+### Limits
+
+- The Captain works while its session is open.
+- The Claude app starts a session only on a turn that you began. When the
+  Captain finds a task by itself, you get a card. Choose it, or write anything
+  to the Captain, and the mate starts.
+- Sight's page opens on the computer that the Captain runs on, and needs
+  `python3` there. On your phone, ask the Captain to show Sight in the chat.
+
+### Update the plugin
+
+The plugin has oneloop's version and changes with its releases. Upgrade your
+oneloop server first, because the plugin can use what the release adds. Then:
+
+```sh
+claude plugin update oneloop@oneloop --scope project
+```
+
+Then run `/reload-plugins` in the sessions that are open.
+
 ## Revoke access
 
 Open your **Profile** and find the app under **Connected apps**. **Revoke**
@@ -149,7 +262,7 @@ and deleting needs `destructive` too.
 
 | Tool | What it does | Access |
 | --- | --- | --- |
-| `get_identity` | Returns you, the selected projects and the granted capabilities | Read |
+| `get_identity` | Returns oneloop's web address, you, the selected projects and the granted capabilities | Read |
 | `list_projects` | Lists the selected projects, what you may manage there, and the instance time zone | Read |
 | `list_project_members` | Lists a project's members and their permissions | Read |
 | `read_roadmap` | Reads a project's tracks, epics and milestones | Read |

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base target="_blank">
+<title>Sight</title>
+<link rel="icon" href="data:,">
+<!-- Sight as a live page: draws sight.html with the cards in sight.jsonl, and again each time that file changes. -->
+<style>
+:root{color-scheme:light dark;--bg-accent:#e4effb;--bg-danger:#fbe8e8;--bg-neutral:rgba(11,11,11,.05);--bg-success:#e6f3e4;--bg-warning:#fdf3da;--border:rgba(11,11,11,.1);--border-strong:rgba(11,11,11,.18);--border-stronger:rgba(11,11,11,.4);--border-warning:#ecd9a4;--fill-accent:#2a78d6;--fill-ghost-hover:rgba(11,11,11,.05);--fill-primary:#191919;--fill-secondary:rgba(11,11,11,.05);--fill-secondary-hover:rgba(11,11,11,.074);--fill-success:#2f9e3a;--fill-warning:#fab219;--font-mono:ui-monospace,Menlo,monospace;--font-sans:-apple-system,system-ui,sans-serif;--on-primary:#fff;--on-warning:#4a3200;--solid-muted:#94948f;--surface-0:#f8f8f6;--text-accent:#1c5cab;--text-danger:#a32a2a;--text-primary:rgba(11,11,11,.9);--text-secondary:rgba(11,11,11,.6);--text-success:#25692b;--text-warning:#7a5200}
+@media(prefers-color-scheme:dark){:root{--bg-accent:#182b42;--bg-danger:#3d1f1f;--bg-neutral:rgba(255,255,255,.07);--bg-success:#1b3220;--bg-warning:#352b14;--border:rgba(255,255,255,.1);--border-strong:rgba(255,255,255,.18);--border-stronger:rgba(255,255,255,.4);--border-warning:#5e4b20;--fill-accent:#3987e5;--fill-ghost-hover:rgba(255,255,255,.075);--fill-primary:#efefef;--fill-secondary:rgba(255,255,255,.15);--fill-secondary-hover:rgba(255,255,255,.21);--on-primary:#191919;--surface-0:#1a1a19;--text-accent:#86b6ef;--text-danger:#f0a3a3;--text-primary:rgba(255,255,255,.93);--text-secondary:rgba(255,255,255,.57);--text-success:#86cf8b;--text-warning:#eec05e}}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{max-width:920px;margin:auto;padding:16px;background:var(--surface-0);color:var(--text-primary);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+button{font-family:inherit;background:none;cursor:pointer}
+.ti svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.off .at{color:var(--text-warning);font-weight:500}
+#wait{padding:24px 16px;color:var(--text-secondary);font-size:16px}
+#told{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;background:var(--fill-primary);color:var(--on-primary);font-size:14px;white-space:nowrap}
+#told:empty{padding:0}
+</style>
+</head>
+<body>
+<div id="page"><p id="wait">Waiting for the Captain</p></div>
+<p id="told" role="status"></p>
+<script>
+(function () {
+  var page = document.getElementById('page'), told = document.getElementById('told');
+  var template, text, cards, state, changed, bad = 0, drawn = 0, busy, timer, hide;
+  // From Tabler Icons, © Paweł Kuna, MIT: see tabler-icons-LICENSE.txt. An answer is
+  // copied here, not sent, so its arrow is the copy icon.
+  var ICONS = {
+    'alert-triangle': 'M12 9v4M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0zM12 16h.01',
+    'arrow-up-right': 'M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667zM4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1',
+    'bulb': 'M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3M9.7 17l4.6 0',
+    'check': 'M5 12l5 5l10 -10',
+    'checkbox': 'M9 11l3 3l8 -8M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9',
+    'chevron-down': 'M6 9l6 6l6 -6',
+    'circle-check': 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9 12l2 2l4 -4',
+    'clock-pause': 'M20.942 13.018a9 9 0 1 0 -7.909 7.922M12 7v5l2 2M17 17v5M21 17v5',
+    'eye-check': 'M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0M11.102 17.957c-3.204 -.307 -5.904 -2.294 -8.102 -5.957c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6a19.5 19.5 0 0 1 -.663 1.032M15 19l2 2l4 -4',
+    'file-text': 'M14 3v4a1 1 0 0 0 1 1h4M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2zM9 9l1 0M9 13l6 0M9 17l6 0',
+    'git-pull-request': 'M6 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M6 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M18 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M6 8l0 8M11 6h5a2 2 0 0 1 2 2v8M14 9l-3 -3l3 -3',
+    'hand-stop': 'M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5M14 5.5a1.5 1.5 0 0 1 3 0v6.5M17 7.5a1.5 1.5 0 0 1 3 0v8.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7a69.74 69.74 0 0 1 -.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47',
+    'help': 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 17l0 .01M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4',
+    'link': 'M9 15l6 -6M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463',
+    'player-play': 'M7 4v16l13 -8z',
+    'point': 'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+    'robot': 'M6 4m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2zM12 2v2M9 12v9M15 12v9M5 16l4 -2M15 14l4 2M9 18h6M10 8v.01M14 8v.01',
+    'rocket': 'M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3M15 9m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
+    'shield-check': 'M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06M15 19l2 2l4 -4',
+    'steering-wheel': 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 14l0 7M10 12l-6.75 -2M14 12l6.75 -2',
+    'subtask': 'M6 9l6 0M4 5l4 0M6 5v11a1 1 0 0 0 1 1h5M12 7m0 1a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1zM12 15m0 1a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z'
+  };
+  var all = what => [...page.querySelectorAll(what)];
+
+  async function read(file) {
+    var r = await fetch(file, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw Error();
+    return r;
+  }
+  async function load() {
+    if (busy) return;
+    busy = true;
+    clearTimeout(timer);
+    var before = state;
+    try {
+      template = template || await (await read('sight.html')).text();
+      var r = await read('sight.jsonl'), next = await r.text();
+      if (next !== text) {
+        var list = next.split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
+        if (!list.every(c => c && c.group)) throw new SyntaxError('no group');
+        cards = list;
+        text = next;
+        drawn = 0;
+      }
+      changed = new Date(r.headers.get('last-modified'));
+      state = 'Live';
+      bad = 0;
+    } catch (e) {
+      // One bad read can be a file that is just being written.
+      if (!(e instanceof SyntaxError)) state = 'Offline';
+      else if (++bad > 1) state = 'Data error';
+    }
+    try {
+      if (state !== before) rest();
+      // The ages move every minute, more slowly while the user is on the page.
+      var using = String(getSelection()) || document.hasFocus() && page.contains(document.activeElement);
+      if (cards && (!drawn || state !== before || Date.now() - drawn > (using ? 3e5 : 6e4))) draw();
+    } catch (e) {
+      state = 'Data error';
+      rest();
+    } finally {
+      timer = setTimeout(load, 2000);
+      busy = false;
+    }
+  }
+  function rest() { told.textContent = state === 'Live' || !cards && state === 'Offline' ? '' : state; }
+  function when(d) {
+    var time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time;
+  }
+  // The same control after a redraw: its card's key or title, then its own words.
+  function name(e) {
+    var card = e.closest('.it');
+    if (!card) return '|' + e.getAttribute('aria-label');
+    var key = card.querySelector('.k');
+    return (key ? key.textContent : card.querySelector('.ch').getAttribute('aria-label')) + '|' + e.textContent;
+  }
+  function draw() {
+    var open = all('[aria-expanded=true]').map(name), y = scrollY;
+    var focus = page.contains(document.activeElement) && name(document.activeElement);
+    // The row being read stays where it is: an open one on screen, else the first on screen, unless it changes group.
+    var place = b => name(b) + (b.closest('.open') ? '' : b.closest('#sight-root>div').className);
+    var seen = y ? all('.ch').filter(b => { var r = (b.closest('.it') || b).getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }) : [];
+    var row = seen.find(b => b.closest('.open')) || seen[0], top = row && row.getBoundingClientRect().top, mark = row && place(row);
+
+    var shown = { cards: cards, updated: state + ' · changed ' + when(changed) };
+    page.innerHTML = template.replace('{"__SIGHT_DATA__":true}', () => JSON.stringify(shown).replace(/</g, '\\u003c'));
+    Function(page.querySelector('script:not([type])').textContent)();
+    all('.ti').forEach(i => { i.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + (ICONS[i.className.slice(6)] || '') + '"/></svg>'; });
+    page.className = state === 'Live' ? '' : 'off';
+    var need = cards.filter(c => c.group === 'needs_you').length;
+    document.title = (need ? '(' + need + ') ' : '') + 'Sight';
+
+    all('.ch').forEach(b => { if (open.includes(name(b))) b.click(); });
+    var again = focus && (all('a,button').find(e => name(e) === focus) || all('.it .ch').find(e => name(e) === focus.split('|')[0] + '|'));
+    if (again) again.focus({ preventScroll: true });
+    row = mark && all('.ch').find(b => b.offsetParent && place(b) === mark);
+    scrollTo(0, row ? scrollY + row.getBoundingClientRect().top - top : y);
+    drawn = Date.now();
+  }
+
+  // The app's browser pane refuses navigator.clipboard, so that comes second.
+  async function copy(words) {
+    var ok = false, put = e => { e.clipboardData.setData('text/plain', words); e.preventDefault(); ok = true; };
+    document.addEventListener('copy', put);
+    document.execCommand('copy');
+    document.removeEventListener('copy', put);
+    return ok || navigator.clipboard.writeText(words).then(() => true, () => false);
+  }
+  // sight.html calls this for an answer. A page can't write in the chat, so it copies.
+  window.sendPrompt = async function (answer) {
+    told.textContent = await copy(answer) ? 'Copied. Paste it in the chat' : 'Couldn’t copy';
+    clearTimeout(hide);
+    hide = setTimeout(rest, 3000);
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  load();
+})();
+</script>
+</body>
+</html>

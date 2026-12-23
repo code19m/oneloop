@@ -14,6 +14,9 @@ npm --prefix e2e test             # every journey, in all three browsers
 The Knowledge journeys also need `git` 2.31 or later and `openssl` on your
 `PATH`.
 
+`claude-plugin.spec.mjs` is the exception: it opens the Claude Code plugin's Sight
+page and needs no oneloop server.
+
 The harness runs `target/debug/oneloop` by default. A debug build serves the
 frontend from disk, so frontend edits need no rebuild. Set `ONELOOP_TEST_BINARY`
 to test another build, such as the one CI uses. Like a release build, it embeds

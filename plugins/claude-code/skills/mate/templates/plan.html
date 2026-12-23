@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APP-42 · Hold items during checkout · plan</title>
+<!--
+  oneloop plan. First read kit/pages.md: the rules every page shares. kit/visuals.html has every block to copy.
+  Goal: the user understands the problem and the solution, sees every decision, and can approve without asking anything.
+  The content is one example task, at the length and in the words a plan should have: replace all of it. A part with nothing
+  to say goes, with its line in the contents.
+-->
+<link rel="stylesheet" href="../../../kit/page.css">
+</head>
+<body>
+<div class="theme" role="radiogroup" aria-label="Theme"><input type="radio" name="theme" id="th-clean" checked aria-label="Clean"><label for="th-clean" title="Clean"></label><input type="radio" name="theme" id="th-retro" aria-label="Retro"><label for="th-retro" title="Retro"></label><input type="radio" name="theme" id="th-nord" aria-label="Nord"><label for="th-nord" title="Nord"></label></div>
+<!-- One link per section, with the same words. .do marks what waits for the reader. -->
+<nav class="toc" id="toc" aria-label="Contents">
+  <a href="#toc">Contents</a>
+  <a class="do" href="#call">You decide</a>
+  <a href="#problem">Problem</a>
+  <a href="#solution">Solution</a>
+  <a href="#screens">Screens</a>
+  <a href="#decisions">Decisions</a>
+  <a href="#changes">Changes</a>
+  <a href="#system">System</a>
+  <a class="x" id="toc-x" href="#toc-x" aria-label="Close"></a>
+</nav>
+<main>
+
+<!-- Explain the key word of the task here. Effect is a number that moves; with none, drop the line. -->
+<div class="meta"><b>Plan</b><span>APP-42</span><span>14 Dec 2026</span></div>
+<h1>Hold items during checkout</h1>
+<dl class="brief">
+  <dt>Problem</dt><dd>Two customers can pay for the same last chair. One gets a refund.</dd>
+  <dt>Solution</dt><dd>At checkout the items are held: for a short time nobody else can buy them.</dd>
+  <dt>Effect</dt><dd>Refunds for missing stock: 25&nbsp;a&nbsp;week&nbsp;→&nbsp;about&nbsp;1</dd>
+</dl>
+
+<!-- One block per open choice that changes this plan; a question about other work goes to Not included, with your advice. Nothing open: no block. Every option answers the same question; the last line says how to answer. -->
+<section class="call" id="call">
+  <p>You decide</p>
+  <h2>How long should a hold last?</h2>
+  <p>Buyers who run out of time, less is better</p>
+  <div class="opts" style="--max:10">
+    <div><h3>10 min</h3><i style="--v:7">7%</i><p>Popular items look sold out less often than with 15 min</p></div>
+    <div class="pick"><h3>15 min<span>Recommended</span></h3><i style="--v:4">4%</i><p>Popular items sometimes look sold out in the evening</p></div>
+    <div><h3>20 min</h3><i style="--v:2">2%</i><p>Popular items look sold out in the evening twice as often as with 15 min</p></div>
+  </div>
+  <p>“Approved” means 15 min. For 10 or 20, say which.</p>
+</section>
+
+<h2 id="problem">Problem</h2>
+<figure>
+  <table class="time">
+    <tr><td></td><th>Ann</th><th>Ben</th><th>Chair</th></tr>
+    <tr><th>12:00</th><td class="on" data-who="Ann">Opens checkout with the last oak chair</td><td></td><td data-who="Chair">In stock</td></tr>
+    <tr><th>12:01</th><td class="on" data-who="Ann" data-on="is still in checkout"></td><td class="on" data-who="Ben">Opens checkout with the same chair</td><td></td></tr>
+    <tr><th>12:03</th><td class="on" data-who="Ann" data-on="is still in checkout"></td><td data-who="Ben">Pays</td><td data-who="Chair">Sold to Ben</td></tr>
+    <tr><th>12:04</th><td class="bad" data-who="Ann">Pays, and the bank takes her money</td><td></td><td class="bad" data-who="Chair">Sold again</td></tr>
+    <tr><th>Next day</th><td class="bad" data-who="Ann">Gets an email: “Sorry, refunded”</td><td></td><td></td></tr>
+  </table>
+  <p class="legend"><span class="on">In checkout</span><span class="bad">Goes wrong</span></p>
+</figure>
+<h3>Cost<span>average of the last 30 days</span></h3>
+<div class="nums">
+  <div><b>£3,100</b>refunded a week</div>
+  <div><b>41%</b>of refunded customers never ordered again</div>
+  <div><b>2 days</b>until the money is back</div>
+</div>
+<dl class="rows">
+  <dt>You asked</dt><dd><b>“Stop selling things we don’t have.”</b></dd>
+  <dt>Cause</dt><dd><b>Stock goes down only after the bank answers</b>Until then nothing marks an item as taken.<details><summary>In the code</summary><p><code>orders.confirm()</code> in shop-api lowers <code>stock.qty</code></p></details></dd>
+</dl>
+
+<h2 id="solution">Solution</h2>
+<figure>
+  <table class="time">
+    <tr><td></td><th>Ann</th><th>Ben</th><th>Chair</th></tr>
+    <tr><th>12:00</th><td class="on" data-who="Ann">Opens checkout</td><td></td><td class="on new" data-who="Chair">Held for Ann, up to 15 minutes</td></tr>
+    <tr><th>12:01</th><td class="on" data-who="Ann" data-on="is still in checkout"></td><td class="new" data-who="Ben">Sees “Last one is in someone’s checkout”, can ask for an email</td><td class="on new"></td></tr>
+    <tr><th>12:04</th><td data-who="Ann">Pays</td><td></td><td data-who="Chair">Sold to Ann</td></tr>
+    <tr class="alt"><th>Or 12:15<small>Ann has not paid</small></th><td></td><td class="new" data-who="Ben">Gets an email: “It’s back”</td><td class="new" data-who="Chair">Free again</td></tr>
+  </table>
+  <p class="legend"><span class="on">In checkout</span><span class="new">New</span></p>
+</figure>
+<figure>
+  <figcaption>Life of a hold</figcaption>
+  <div class="fork"><span class="node">No hold</span><i>checkout opens</i><span class="node new">Held</span><div class="ways">
+    <div class="way"><i>customer pays</i><span class="node new">Paid</span></div>
+    <div class="way"><i>15 minutes pass, or the customer leaves</i><span class="node new">Ended</span><i>“Hold again”, if still in stock</i><span class="node back">Held</span></div>
+  </div></div>
+  <p class="legend"><span class="new">New</span></p>
+</figure>
+<figure>
+  <figcaption>Expected effect</figcaption>
+  <div class="chart">
+    <div style="--max:25"><span>Refunds for missing stock, a week</span><div><i class="was" style="--v:25">25 today</i><i style="--v:1">about 1 after</i></div></div>
+    <div style="--max:6"><span>Support time, a week</span><div><i class="was" style="--v:6">6 h today</i><i style="--v:1">under 1 h after</i></div></div>
+  </div>
+</figure>
+
+<!-- Flows, for 3 or more screens: one .flow each, every step numbered (1.3 = flow 1, step 3). A changed step with a screen is an a.node.new or a.node.hl that links to its .screen below.
+     Under every pair the .legend gives the new words themselves; a pair without marks gets a plain sentence. -->
+<h2 id="screens">Screens</h2>
+<figure>
+  <div class="flow"><b>1 · Buy</b><span class="node">1.1 Product page</span><span class="node">1.2 Cart</span><a class="node hl" href="#u-1-3">1.3 Checkout</a><span class="node">1.4 Order placed</span></div>
+  <div class="flow"><b>2 · Another customer has the last one</b><a class="node hl" href="#u-2-1">2.1 Product page</a><a class="node new" href="#u-2-2">2.2 Email form</a><span class="node new">2.3 “It’s back” email</span><span class="node">2.4 Product page</span></div>
+  <p class="legend"><span>As today</span><span class="new">New</span><span class="hl">Changed</span></p>
+</figure>
+
+<div class="screen" id="u-1-3">
+<h3>1.3 Checkout<span class="hl">Changed</span></h3>
+<div class="states">
+<input type="radio" name="u-1-3" id="u-1-3-1" checked><label for="u-1-3-1">Main</label>
+<div class="pane"><div class="sides" popover id="c-1-3-1" style="--x:88;--y:84;--w:664;--h:148">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-1-3-1b"><button popovertarget="z-1-3-1b"><span class="pic"><img alt="Checkout, before" src="shots/checkout-before.jpg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-1-3-1">Compare</button></b><div class="shot"><div class="z" popover id="z-1-3-1a"><button popovertarget="z-1-3-1a"><span class="pic"><img alt="Checkout, after" src="shots/checkout-after.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="57"><title>New: line with the time left</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: “These items are held for you”, with the time left</span></p>
+</div></div>
+<input type="radio" name="u-1-3" id="u-1-3-2"><label for="u-1-3-2">Time ran out</label>
+<div class="pane"><p class="note"><b>When</b>15 minutes pass before the payment</p><div class="sides">
+  <div style="--x:88;--y:84;--w:664;--h:140"><b>After: message</b><div class="shot"><div class="z" popover id="z-1-3-2a"><button popovertarget="z-1-3-2a"><span class="pic"><img alt="Checkout when time ran out" src="shots/checkout-expired.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="50"><title>New: message that the hold has ended</title></rect><rect class="hl" x="799" y="455" width="354" height="50"><title>Changed: Pay becomes Hold again</title></rect></svg></span></button></div></div></div>
+  <div style="--x:771;--y:396;--w:410;--h:140"><b>After: button</b><div class="shot"><div class="z" popover id="z-1-3-2b"><button popovertarget="z-1-3-2b"><span class="pic"><img alt="Checkout when time ran out, the button" src="shots/checkout-expired.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="50"><title>New: message that the hold has ended</title></rect><rect class="hl" x="799" y="455" width="354" height="50"><title>Changed: Pay becomes Hold again</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: “The hold has ended. The oak chair is still in stock.”</span><span class="hl">Changed: “Pay £176” → “Hold again for 15 min”</span></p>
+</div></div>
+<input type="radio" name="u-1-3" id="u-1-3-3"><label for="u-1-3-3">Item sold</label>
+<div class="pane"><p class="note"><b>When</b>The hold ended and another customer bought the chair</p><div class="sides">
+  <div style="--x:88;--y:84;--w:664;--h:140"><b>After: message</b><div class="shot"><div class="z" popover id="z-1-3-3a"><button popovertarget="z-1-3-3a"><span class="pic"><img alt="Checkout when the oak chair is sold" src="shots/checkout-taken.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="50"><title>New: message that names the item</title></rect><rect class="hl" x="791" y="324" width="370" height="38"><title>Changed: the total</title></rect></svg></span></button></div></div></div>
+  <div style="--x:771;--y:312;--w:410;--h:140"><b>After: total</b><div class="shot"><div class="z" popover id="z-1-3-3b"><button popovertarget="z-1-3-3b"><span class="pic"><img alt="Checkout when the oak chair is sold, the total" src="shots/checkout-taken.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="50"><title>New: message that names the item</title></rect><rect class="hl" x="791" y="324" width="370" height="38"><title>Changed: the total</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: “The oak chair has just been sold. We took it out of your order.”</span><span class="hl">Changed: total £176 → £47</span></p>
+</div></div>
+<input type="radio" name="u-1-3" id="u-1-3-4"><label for="u-1-3-4">Phone</label>
+<div class="pane"><div class="sides" popover id="c-1-3-4" style="--page:390;--x:0;--y:62;--w:390;--h:120">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-1-3-4b"><button popovertarget="z-1-3-4b"><span class="pic"><img alt="Checkout on a phone, before" src="shots/phone-before.jpg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-1-3-4">Compare</button></b><div class="shot"><div class="z" popover id="z-1-3-4a"><button popovertarget="z-1-3-4a"><span class="pic"><img alt="Checkout on a phone, after" src="shots/phone-after.jpg"><svg viewBox="0 0 390 780"><rect class="new" x="16" y="118" width="358" height="53"><title>New: line with the time left</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: “These items are held for you”, with the time left</span></p>
+</div></div>
+</div>
+</div>
+
+<div class="screen" id="u-2-1">
+<h3>2.1 Product page<span class="hl">Changed</span></h3>
+<p class="note"><b>When</b>All remaining pieces are in someone’s checkout</p>
+<div class="sides" popover id="c-2-1-1" style="--x:640;--y:144;--w:558;--h:208">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-2-1-1b"><button popovertarget="z-2-1-1b"><span class="pic"><img alt="Product page, before" src="shots/product-before.jpg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-2-1-1">Compare</button></b><div class="shot"><div class="z" popover id="z-2-1-1a"><button popovertarget="z-2-1-1a"><span class="pic"><img alt="Product page, after" src="shots/product-after.jpg"><svg viewBox="0 0 1280 720"><rect class="hl" x="662" y="158" width="239" height="27"><title>Changed: stock label</title></rect><rect class="hl" x="662" y="287" width="514" height="52"><title>Changed: the button</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="hl">Changed: “In stock · 1 left” → “Last one is in someone’s checkout”</span><span class="hl">Changed: “Add to cart” → “Tell me if it comes back”</span></p>
+</div>
+</div>
+
+<div class="screen" id="u-2-2">
+<h3>2.2 Email form<span class="new">New</span></h3>
+<p class="note"><b>When</b>The customer presses “Tell me if it comes back”</p>
+<div class="sides" style="--x:640;--y:144;--w:558;--h:270">
+  <div><b>After</b><div class="shot"><div class="z" popover id="z-2-2-1a"><button popovertarget="z-2-2-1a"><span class="pic"><img alt="Email form on the product page" src="shots/email-form.jpg"></span></button></div></div></div>
+  <p class="legend">New: a field for the email, and “Send”</p>
+</div>
+</div>
+
+<h2 id="decisions">Decisions</h2>
+<dl class="rows numbered">
+  <dt>When does a hold start?</dt><dd><b>When checkout opens</b>People keep items in the cart for days. If we held them there, nobody else could buy them.<details><summary>Dropped options</summary><ul><li>In the cart</li><li>When the card form is filled: too late, by then another customer has paid in 3 of 4 cases</li></ul></details></dd>
+  <dt>How long does it last?</dt><dd><b>15 minutes, if you agree</b>Most buyers who run out of time find the item still there. <a href="#call">You decide</a></dd>
+  <dt>Does the customer see it?</dt><dd><b>Yes, a calm line with the time left</b>Hidden limits feel like a bug. No red, no flashing: it must not hurry people.</dd>
+  <dt>What if time runs out while they type?</dt><dd><b>Nothing they typed is lost</b>One button holds the items again.</dd>
+  <dt>What if the item was sold meanwhile?</dt><dd><b>We remove it from the order</b>The total updates and a message names the item. The rest can still be paid.</dd>
+  <dt>What if there are several items?</dt><dd><b>Each item is held on its own</b>One missing item doesn’t block the others.</dd>
+  <dt>What do other customers see?</dt><dd><b>“Last one is in someone’s checkout”</b>Only while all remaining pieces are held. They can leave an email.</dd>
+  <dt>What if the bank answers after the hold ended?</dt><dd><b>If the item is still free, the order goes through</b>If not, the money goes back at once, not after 2 days. This happens in about 1 of 900 orders.</dd>
+</dl>
+
+<!-- Every change in one list. If the sections above already show them all, leave this part out. What a section above shows is only a link here; the limit of a change stands next to it. -->
+<h2 id="changes">Changes</h2>
+<dl class="rows">
+  <dt class="new">Added</dt>
+  <dd><b><a href="#u-1-3">Hold at checkout, and the line with the time left</a></b>One hold per customer and item</dd>
+  <dd><b><a href="#u-1-3">“Hold again” button</a></b>In the tab “Time ran out”</dd>
+  <dd><b><a href="#u-2-2">Email form on the product page</a></b>Only while all pieces are held</dd>
+  <dd><b>“It’s back” email to people who asked</b>One per person and item</dd>
+  <dt class="hl">Changed</dt>
+  <dd><b><a href="#u-2-1">Stock label and button on the product page</a></b>Only while all pieces are held</dd>
+  <dd><b>Stock count in the admin: “12” → “12 in stock · 2 held”</b>The 12 include the 2 held</dd>
+  <dt class="gone">Removed</dt>
+  <dd><b>Nightly script that looks for items sold twice, and its report</b>With holds, no item is sold twice</dd>
+</dl>
+
+<!-- What the reader must know, in plain words. The rest is for developers, behind a click. -->
+<h2 id="system">System</h2>
+<dl class="rows">
+  <dt>Data you have today</dt><dd><b>Stays as it is</b></dd>
+  <dt>Old app versions</dt><dd><b>Work for 30 more days</b></dd>
+</dl>
+<details><summary>For developers</summary>
+<div class="tags"><span class="new">+1 table</span><span class="new">+1 setting</span><span class="new">+2 API calls</span><span class="new">+1 job</span><span class="new">+1 email</span><span>0 new services</span></div>
+<figure>
+  <figcaption>Calls in one checkout</figcaption>
+  <div class="seq">
+    <b>Web</b><b>API</b><b>Database</b><b>Bank</b>
+    <i class="new" style="--a:1;--b:2">open checkout</i>
+    <i class="new" style="--a:2;--b:3">save the hold, 15&nbsp;min</i>
+    <i class="re new" style="--a:2;--b:1">held until 12:15</i>
+    <i class="hl" style="--a:1;--b:2">pay, with the hold</i>
+    <i style="--a:2;--b:4">charge the card, up to 5&nbsp;s</i>
+    <i class="re" style="--a:4;--b:2">paid</i>
+    <i class="new" style="--a:2;--b:3">use the hold, stock&nbsp;−1, in one step</i>
+    <i class="re" style="--a:2;--b:1">order placed</i>
+  </div>
+  <p class="legend"><span class="new">New</span><span class="hl">Changed</span></p>
+</figure>
+<dl class="rows">
+  <dt class="new">New table</dt><dd><b>Holds</b>Item, customer, quantity, end time<br><code>stock_holds</code></dd>
+  <dt class="new">New setting</dt><dd><b>Length of a hold</b>15 minutes by default, set per environment<br><code>HOLD_MINUTES</code></dd>
+  <dt class="new">New API calls</dt><dd><b>Start or restart a hold</b><code>POST /holds</code></dd>
+  <dd><b>Leave checkout</b><code>DELETE /holds/{id}</code></dd>
+  <dt class="new">New job</dt><dd><b>Every minute</b>Frees ended holds and sends the “It’s back” emails</dd>
+  <dt class="hl">Changed API call</dt><dd><b>Confirm the order</b>Needs a hold. Old app versions work without one for 30 days, as today.<br><code>POST /orders/confirm</code></dd>
+  <dt>Repos</dt><dd>shop-web, shop-api</dd>
+</dl>
+</details>
+<p class="note end"><b>Not included</b>Holding items in the cart · A waiting list with positions · Stock across several warehouses</p>
+
+</main>
+</body>
+</html>
