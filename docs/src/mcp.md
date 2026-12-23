@@ -113,6 +113,87 @@ Changes from an assistant appear in the activity under your name, with "via"
 and the app's name. To test the connection, ask the assistant: "Which oneloop
 projects can you see?"
 
+## The Claude Code plugin
+
+With the oneloop plugin, Claude Code runs a whole project with a team of agents,
+and oneloop is their board. One **Captain** session keeps the Board, orders the
+work and ships it. **Mates**, one session per task, plan it, build it and have
+it reviewed. You approve each plan and each result.
+
+### Install the plugin
+
+[Connect Claude Code](#claude-code) first. On the **Connect** page, keep the
+capabilities that are on, and also tick **Read and manage your private Inbox**:
+the Captain finds your teammates' questions there. It never needs delete access.
+
+Then, in your project's folder:
+
+```sh
+claude plugin marketplace add code19m/oneloop --scope project
+claude plugin install oneloop@oneloop --scope project
+```
+
+This adds the plugin to the project's `.claude/settings.json`. Commit the file
+to share the plugin with your team. To keep it to yourself, use `--scope local`
+in both commands.
+
+Open a Claude Code session in the folder and run `/oneloop:captain`. In the
+Claude desktop app, the Captain starts mates in sessions of their own. In a
+terminal, it asks you to start them.
+
+### How a task moves
+
+| Step | Column | What happens |
+| --- | --- | --- |
+| Plan | **Planning** | The Captain finds a task that is assigned to you and starts its mate. The mate settles with you what to build, and attaches its plan to the task. |
+| Build | **In Progress** | You approve the plan. The same mate builds it, one pull request per repository, and other agents review it. |
+| Review | **In Review** | The mate attaches a report with the screens before and after. You check the result. |
+| Ship | **Done** | You approve the result. The Captain merges it and confirms the deploy, and the mate removes what it made. |
+
+Small, clear work, such as a fix or a question, skips the plan and the
+approvals. To approve, answer the mate in its session or comment on the task.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/oneloop:captain` | Starts the Captain, which then checks oneloop every 10 minutes. Only you can start it. |
+| `/oneloop:sight` | Opens Sight, a live page beside the chat with all the work in progress. What needs you comes first. |
+| `/oneloop:report [from date]` | Writes a report of your work since the last one, as slides, and files it on the Board. |
+| `/oneloop:mate <KEY> plan` | Starts a mate on a task yourself. With `execute` instead of `plan`, it builds straight away. |
+
+### Your project's rules
+
+The plugin's rules are defaults, and yours win. Rules for every agent go in the
+project's `CLAUDE.md` or `AGENTS.md`. Rules for one role, such as commands,
+addresses or limits, go in `captain.md`, `mate.md` or `report.md` in the
+project's `.claude/oneloop/` folder. There, a section with the same `##` heading
+as one of the [plugin's](https://github.com/code19m/oneloop/tree/main/plugins/claude-code/skills)
+replaces it, and a new heading adds a section. To drop a section, repeat its
+heading with one line: "Not used here."
+
+Agents follow rules, but nothing enforces them. Put guards that must hold, such
+as who may merge, in your Git host and your checks.
+
+### Limits
+
+- The Captain works while its session is open.
+- The Claude app starts a session only on a turn that you began. When the
+  Captain finds a task by itself, you get a card. Choose it, or write anything
+  to the Captain, and the mate starts.
+- Sight's page opens on the computer that the Captain runs on, and needs
+  `python3` there. On your phone, ask the Captain to show Sight in the chat.
+
+### Update the plugin
+
+The plugin has oneloop's version and changes with its releases:
+
+```sh
+claude plugin update oneloop@oneloop --scope project
+```
+
+Then run `/reload-plugins` in the sessions that are open.
+
 ## Revoke access
 
 Open your **Profile** and find the app under **Connected apps**. **Revoke**

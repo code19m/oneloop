@@ -58,7 +58,7 @@ npm --prefix frontend run lint
 npm --prefix frontend test
 npm --prefix e2e run test:smoke
 
-# If you changed repository scripts:
+# If you changed repository scripts or the Claude Code plugin:
 node --test "scripts/tests/*.test.mjs"
 # If you changed dependencies, vendored files or the Markdown preview styles:
 node scripts/third-party-notices.mjs --check
@@ -136,7 +136,7 @@ The site in `docs/src/` is for people who use or run oneloop. Preview it with
   | --- | --- |
   | `install.md` | Getting oneloop running on one computer |
   | `user-guide.md`, `admin-guide.md` | Using the app, and managing people, projects and storage |
-  | `mcp.md` | Connecting AI assistants, and the MCP tool reference |
+  | `mcp.md` | Connecting AI assistants, the Claude Code plugin, and the MCP tool reference |
   | `production.md` | HTTPS, the reverse proxy, services and security |
   | `backups-and-upgrades.md`, `troubleshooting.md` | Running oneloop over time |
   | `reference.md` | Every setting, command and limit |

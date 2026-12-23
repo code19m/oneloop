@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>oneloop · Visuals</title>
+<!-- For agents: find the reader's question, copy the block under it, change the words. page.css has all the styles; pages.md has the rules.
+     Every example is about one made-up online shop. The screens in mock/ are samples, drawn on purpose; a real page shows real ones. -->
+<link rel="stylesheet" href="page.css">
+<style>
+main{max-width:1072px}
+.pick td{padding-block:8px}
+.pick td+td{color:var(--mute)}
+main>.note{max-width:none}
+.note code{white-space:nowrap}
+@media (min-width:900px){.pick,.pick tbody{display:block}.pick tbody{columns:2;column-gap:64px}.pick tr{display:grid;grid-template-columns:1fr 160px;break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="theme" role="radiogroup" aria-label="Theme"><input type="radio" name="theme" id="th-clean" checked aria-label="Clean"><label for="th-clean" title="Clean"></label><input type="radio" name="theme" id="th-retro" aria-label="Retro"><label for="th-retro" title="Retro"></label><input type="radio" name="theme" id="th-nord" aria-label="Nord"><label for="th-nord" title="Nord"></label></div>
+<main>
+<div class="meta"><b>oneloop</b><span>Page kit</span></div>
+<h1>Visuals</h1>
+
+<table class="pick">
+  <tr><td><a href="#flow">What happens, in order?</a></td><td>Flow</td></tr>
+  <tr><td><a href="#branch">Where does the path split?</a></td><td>Branch</td></tr>
+  <tr><td><a href="#states">Which states?</a></td><td>States</td></tr>
+  <tr><td><a href="#time">Who does what, when?</a></td><td>Timeline</td></tr>
+  <tr><td><a href="#seq">Which part calls which?</a></td><td>Sequence</td></tr>
+  <tr><td><a href="#parts">What are the parts?</a></td><td>Groups</td></tr>
+  <tr><td><a href="#bars">How much better?</a></td><td>Bars</td></tr>
+  <tr><td><a href="#nums">How big is it?</a></td><td>Big numbers</td></tr>
+  <tr><td><a href="#values">What are the exact values?</a></td><td>Table</td></tr>
+  <tr><td><a href="#pair">What changes on the screen?</a></td><td>Pair of screens</td></tr>
+  <tr><td><a href="#shot">What will it look like?</a></td><td>One screen</td></tr>
+  <tr><td><a href="#tabs">And when it fails, or on a phone?</a></td><td>State tabs</td></tr>
+  <tr><td><a href="#noscreen">What changes, without a screen?</a></td><td>Pair of flows</td></tr>
+  <tr><td><a href="#options">Which option?</a></td><td>Options</td></tr>
+  <tr><td><a href="#rows">What are the facts?</a></td><td>Rows</td></tr>
+  <tr><td><a href="#why">What did we decide, and why?</a></td><td>Numbered rows</td></tr>
+  <tr><td><a href="#check">How do I check it? What happens at release?</a></td><td>Steps</td></tr>
+  <tr><td><a href="#details">Where is the rest?</a></td><td>Details</td></tr>
+  <tr><td><a href="#svg">What if no block fits?</a></td><td>Your own SVG</td></tr>
+</table>
+
+<h2 id="flow">What happens, in order?</h2>
+<p class="note">One path, 2 to 7 steps. The arrows draw themselves. A step that has a screen on the page links to it.</p>
+<figure>
+  <div class="flow"><span class="node">Cart</span><a class="node hl" href="#pair">Checkout</a><span class="node gone">Call to confirm</span><span class="node">Order placed</span><span class="node new">Receipt by email</span></div>
+  <p class="legend"><span class="new">New</span><span class="hl">Changed</span><span class="gone">Removed</span></p>
+</figure>
+
+<h2 id="branch">Where does the path split?</h2>
+<p class="note">One split into 2 to 4 ways, up to 3 boxes in each. Each arrow is an <code>&lt;i&gt;</code>: its words, or empty. None before <code>.ways</code>.</p>
+<figure>
+  <div class="fork"><span class="node">Order placed</span><i>card</i><span class="node">Paid?</span><div class="ways">
+    <div class="way"><i>yes</i><span class="node new">Courier booked<small>by itself</small></span><i>next day</i><span class="node">Delivered</span></div>
+    <div class="way"><i>no</i><span class="node">Reminder sent</span><i>24 hours</i><span class="node gone">Manager calls</span></div>
+    <div class="way"><i>card refused</i><span class="node bad">Order stuck</span></div>
+  </div></div>
+  <p class="legend"><span class="new">New</span><span class="gone">Removed</span><span class="bad">Goes wrong</span></p>
+</figure>
+
+<h2 id="states">Which states?</h2>
+<p class="note">The life of one thing, 3 to 7 states, each in one box. <code>.back</code> names the state it returns to.</p>
+<figure>
+  <div class="fork"><span class="node">Draft</span><i>submit</i><span class="node">In review</span><div class="ways">
+    <div class="way"><i>approve</i><span class="node">On sale</span><i>last piece sold</i><span class="node new">Hidden</span></div>
+    <div class="way"><i>send back</i><span class="node back">Draft</span></div>
+  </div></div>
+  <p class="legend"><span class="new">New</span></p>
+</figure>
+
+<h2 id="time">Who does what, when?</h2>
+<p class="note">2 to 4 people or things, 3 to 7 moments: times or numbers. <code>.on</code> lasts until the next moment, <code>.alt</code> is another ending. Where they don’t fit, it becomes a list by itself.</p>
+<figure>
+  <table class="time">
+    <tr><td></td><th>Customer</th><th>Shop</th><th>Courier</th></tr>
+    <tr><th>10:00</th><td data-who="Customer">Pays</td><td class="on new" data-who="Shop">Packs the parcel</td><td></td></tr>
+    <tr><th>10:30</th><td class="gone" data-who="Customer">Calls to ask when it comes</td><td class="on new" data-who="Shop" data-on="is still packing"></td><td></td></tr>
+    <tr><th>11:00</th><td class="new" data-who="Customer">Gets a message with the hour</td><td></td><td class="on" data-who="Courier">Takes the parcel</td></tr>
+    <tr><th>13:00</th><td data-who="Customer">Gets the parcel</td><td></td><td></td></tr>
+    <tr class="alt"><th>Or 13:00<small>Nobody is at home</small></th><td class="hl" data-who="Customer">Picks a new day</td><td></td><td data-who="Courier">Brings it back</td></tr>
+  </table>
+  <p class="legend"><span class="on">At work</span><span class="new">New</span><span class="hl">Changed</span><span class="gone">Removed</span></p>
+</figure>
+
+<h2 id="seq">Which part calls which?</h2>
+<p class="note">2 to 8 parts, up to 10 calls. A call goes from <code>--a</code> to <code>--b</code>. <code>.re</code> is an answer, <code>.self</code> a call to itself.</p>
+<figure>
+  <div class="seq">
+    <b>App</b><b>API</b><b>Bank</b><b>Email</b>
+    <i style="--a:1;--b:2">place the order</i>
+    <i class="hl" style="--a:2;--b:3">charge the card, up to 5&nbsp;s</i>
+    <i class="re" style="--a:3;--b:2">paid</i>
+    <i class="self" style="--a:2">save the order</i>
+    <i class="new" style="--a:2;--b:4">send the receipt</i>
+    <i class="re" style="--a:2;--b:1">order placed</i>
+  </div>
+  <p class="legend"><span class="new">New</span><span class="hl">Changed</span></p>
+</figure>
+
+<h2 id="parts">What are the parts?</h2>
+<p class="note">2 to 4 groups, one per layer or owner, up to 4 boxes in each.</p>
+<figure>
+  <div class="fork">
+    <div class="grp"><b>Customers</b><span class="node">Web shop</span><span class="node">Mobile app</span></div>
+    <i>orders</i>
+    <div class="grp"><b>Server</b><span class="node hl">API</span><span class="node new">Messages<small>new service</small></span></div>
+    <i></i>
+    <div class="grp"><b>Data</b><span class="node">Database<small>1 copy</small></span><span class="node">Files</span></div>
+  </div>
+  <p class="legend"><span class="new">New</span><span class="hl">Changed</span></p>
+</figure>
+
+<h2 id="bars">How much better?</h2>
+<p class="note">The size of a change, up to 5 rows. <code>--max</code> is the longest <code>--v</code>; rows with the same unit share it.</p>
+<figure>
+  <div class="chart">
+    <div style="--max:45"><span>Packing one order</span><div><i class="was" style="--v:45">45 min before</i><i style="--v:12">12 min after</i></div></div>
+    <div style="--max:30"><span>Wrong items sent, a month</span><div><i class="was" style="--v:30">30 before</i><i style="--v:3">3 after</i></div></div>
+  </div>
+</figure>
+
+<h2 id="nums">How big is it?</h2>
+<p class="note">2 to 4 facts that matter to the owner, each with its unit and period.</p>
+<div class="nums">
+  <div><b>£3,100</b>refunded a week</div>
+  <div><b>41%</b>of refunded customers never ordered again</div>
+  <div><b>2 days</b>until the money is back</div>
+</div>
+
+<h2 id="values">What are the exact values?</h2>
+<p class="note">Numbers to look up, up to 5 columns. A change reads faster as bars.</p>
+<table>
+  <tr><th>Page</th><th>Before</th><th>After</th><th>Limit</th></tr>
+  <tr><td>Checkout</td><td>0.21&nbsp;s</td><td>0.23&nbsp;s</td><td>0.30&nbsp;s</td></tr>
+  <tr><td>Product page</td><td>0.18&nbsp;s</td><td>0.17&nbsp;s</td><td>0.30&nbsp;s</td></tr>
+</table>
+
+<h2 id="pair">What changes on the screen?</h2>
+<p class="note">The same screen and data on both sides. <code>--x</code> <code>--y</code> <code>--w</code> <code>--h</code> cut out the part that changed, with all its marks. Up to 490 wide, the two stand side by side. Compare is for one Before and one After: another part of the page gets its own <code>.sides</code>.</p>
+<div class="sides" popover id="c-1" style="--page:640;--x:136;--y:0;--w:490;--h:340">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-1b"><button popovertarget="z-1b"><span class="pic"><img alt="Orders, before" src="mock/before.svg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-1">Compare</button></b><div class="shot"><div class="z" popover id="z-1a"><button popovertarget="z-1a"><span class="pic"><img alt="Orders, after" src="mock/after.svg"><svg viewBox="0 0 640 400"><rect class="hl" x="140" y="18" width="210" height="28"><title>Changed: title with the shop’s name</title></rect><rect class="new" x="506" y="12" width="112" height="40"><title>New: Export button</title></rect><rect class="new" x="510" y="172" width="80" height="152"><title>New: status of each order</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: Export button</span><span class="new">New: status of each order</span><span class="hl">Changed: title with the shop’s name</span></p>
+</div>
+
+<h2 id="shot">What will it look like?</h2>
+<p class="note">A screen that is new: the After alone, without marks. No <code>--x</code> <code>--y</code> <code>--w</code> <code>--h</code>: the whole page shows.</p>
+<div class="sides" style="--page:640">
+  <div><b>After</b><div class="shot"><div class="z" popover id="z-2a"><button popovertarget="z-2a"><span class="pic"><img alt="Orders" src="mock/after.svg"></span></button></div></div></div>
+  <p class="legend">New screen: all orders, with the status of each</p>
+</div>
+
+<h2 id="tabs">And when it fails, or on a phone?</h2>
+<p class="note">The main state first, then each state that changes, 2 to 7 tabs. “When” says what causes the state, “Where” names the app and the way to the screen. Another screen gets its own heading, never a tab.</p>
+<div class="states">
+<input type="radio" name="k-3" id="k-3-1" checked><label for="k-3-1">Main</label>
+<div class="pane"><div class="sides" style="--page:640;--x:136;--y:0;--w:490;--h:210">
+  <div><b>After</b><div class="shot"><div class="z" popover id="z-3-1a"><button popovertarget="z-3-1a"><span class="pic"><img alt="Orders" src="mock/after.svg"></span></button></div></div></div>
+</div></div>
+<input type="radio" name="k-3" id="k-3-2"><label for="k-3-2">Error</label>
+<div class="pane"><p class="note"><b>When</b>The list of orders does not load</p><div class="sides" style="--page:640;--x:136;--y:0;--w:490;--h:210">
+  <div><b>After</b><div class="shot"><div class="z" popover id="z-3-2a"><button popovertarget="z-3-2a"><span class="pic"><img alt="Orders that did not load" src="mock/error.svg"><svg viewBox="0 0 640 400"><rect class="new" x="138" y="140" width="480" height="42"><title>New: error message</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: error message</span></p>
+</div></div>
+<input type="radio" name="k-3" id="k-3-3"><label for="k-3-3">Phone</label>
+<div class="pane"><div class="sides" style="--page:200">
+  <div><b>After</b><div class="shot"><div class="z" popover id="z-3-3a"><button popovertarget="z-3-3a"><span class="pic"><img alt="Orders on a phone" src="mock/phone.svg"></span></button></div></div></div>
+</div></div>
+</div>
+
+<h2 id="noscreen">What changes, without a screen?</h2>
+<p class="note">The same small flow on both sides, 2 to 4 boxes in each. Before is as it was, with <code>.bad</code> where it goes wrong; After has the <code>.new</code>, <code>.hl</code> and <code>.gone</code>.</p>
+<div class="sides">
+  <div><b>Before</b><div class="flow"><span class="node">Order</span><span class="node bad">Paper list</span><span class="node">Packed</span></div></div>
+  <div><b>After</b><div class="flow"><span class="node">Order</span><span class="node new">Packing app</span><span class="node">Packed</span></div></div>
+  <p class="legend"><span class="bad">Goes wrong</span><span class="new">New</span></p>
+</div>
+
+<h2 id="options">Which option?</h2>
+<p class="note">One block per open choice, 2 to 4 options, one Recommended. The line under the question says what the bars measure, or explains the choice. <code>--max</code> is above the longest <code>--v</code>. A choice about looks has a small drawing in place of the bar; one with nothing to measure has neither.</p>
+<section class="call">
+  <p>You decide, 1 of 2</p>
+  <h2>How long can a customer return an order?</h2>
+  <p>Orders that come back, less is better</p>
+  <div class="opts" style="--max:12">
+    <div><h3>14 days</h3><i style="--v:4">4%</i><p>As the law asks</p></div>
+    <div class="pick"><h3>30 days<span>Recommended</span></h3><i style="--v:6">6%</i><p>As most shops do</p></div>
+    <div><h3>90 days</h3><i style="--v:11">11%</i><p>Old returns are hard to sell again</p></div>
+  </div>
+  <p>“Approved” means 30 days. For 14 or 90, say which.</p>
+</section>
+<section class="call">
+  <p>You decide, 2 of 2</p>
+  <h2>What does an empty cart show?</h2>
+  <div class="opts">
+    <div class="pick"><svg viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="1" width="148" height="86" rx="8" opacity=".5"/><path d="M63 22h24l4 22H59zM69 22q0-8 6-8t6 8M45 58h60M57 70h36"/></svg><h3>Icon and text<span>Recommended</span></h3><p>Ready now</p></div>
+    <div><svg viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="1" width="148" height="86" rx="8" opacity=".5"/><path d="M45 38h60M57 50h36"/></svg><h3>Text only</h3><p>Ready now, but looks like an error</p></div>
+  </div>
+  <p>“Approved” means icon and text. For text only, say so.</p>
+</section>
+
+<h2 id="rows">What are the facts?</h2>
+<p class="note">Facts with a short label, up to 8. The answer in bold, then one line of why. A label in a color groups the changes. A text that changes: “old” → “new” in bold, then when it shows.</p>
+<dl class="rows">
+  <dt>Old orders</dt><dd><b>Stay as they are</b></dd>
+  <dt>Old app versions</dt><dd><b>Work for 30 more days</b>Then they ask for an update.</dd>
+  <dt class="new">Added</dt>
+  <dd><b>Receipt by email</b>One per order</dd>
+  <dd><b><a href="#pair">Export button</a></b>Only for managers</dd>
+  <dt class="gone">Removed</dt><dd><b>Call to confirm the order</b></dd>
+</dl>
+
+<h2 id="why">What did we decide, and why?</h2>
+<p class="note">Every question the reader may ask, up to 10. The answer in bold, then the reason. Dropped options wait behind a click.</p>
+<dl class="rows numbered">
+  <dt>When does a parcel leave?</dt><dd><b>At 11:00 and 16:00</b>The courier comes twice a day.</dd>
+  <dt>What if one item is missing?</dt><dd><b>The rest goes out on time</b>Most customers don’t want to wait.<details><summary>Dropped options</summary><ul><li>Wait for all items: 1 of 5 orders is late</li><li>Ask the customer: 1 day more</li></ul></details></dd>
+</dl>
+
+<h2 id="check">How do I check it?</h2>
+<p class="note">3 to 6 steps, one action in each. The address and the account stand in rows above. The steps of a release: the same, without the header.</p>
+<table class="steps">
+  <tr><th>Do</th><th>See</th></tr>
+  <tr><td>Open Orders as a manager</td><td>An Export button at the top right</td></tr>
+  <tr><td>Press Export</td><td>A file with today’s orders</td></tr>
+  <tr><td>Open Orders as a seller</td><td>No Export button</td></tr>
+</table>
+
+<h2 id="details">Where is the rest?</h2>
+<p class="note">What few readers need: code names, commands, dropped options. A label of 1 to 3 words.</p>
+<details><summary>For developers</summary><p><code>orders.confirm()</code> in shop-api sends the receipt</p></details>
+
+<h2 id="svg">What if no block fits?</h2>
+<p class="note">The last choice, at most 900 wide. <code>.n</code> is a box, <code>.e</code> a line, <code>.e.re</code> a dashed line, <code>.lbl</code> a label.</p>
+<figure>
+  <svg class="dg" viewBox="0 0 560 110" width="560" role="img" aria-label="An email that fails is sent again in 1 minute, 3 times">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <rect class="n" x="1" y="56" width="140" height="44" rx="10"/><text x="71" y="84" text-anchor="middle">Email waits</text>
+    <rect class="n new" x="210" y="56" width="140" height="44" rx="10"/><text x="280" y="84" text-anchor="middle">Sender runs</text>
+    <rect class="n" x="419" y="56" width="140" height="44" rx="10"/><text x="489" y="84" text-anchor="middle">Sent</text>
+    <path class="e" d="M145 78H206" marker-end="url(#ah)"/><path class="e" d="M354 78H415" marker-end="url(#ah)"/>
+    <path class="e re" d="M280 52V28H71V52" marker-end="url(#ah)"/>
+    <text class="lbl" x="176" y="18" text-anchor="middle">fails: again in 1 min, 3 times</text>
+  </svg>
+  <p class="legend"><span class="new">New</span></p>
+</figure>
+
+</main>
+</body>
+</html>

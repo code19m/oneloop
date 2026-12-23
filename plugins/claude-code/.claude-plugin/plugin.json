@@ -1,0 +1,16 @@
+{
+  "name": "oneloop",
+  "version": "0.1.0-rc.9",
+  "description": "Run a project with a team of agents on a oneloop board: a Captain orders the work and ships it, mates plan, build and review each task, and you approve.",
+  "author": {
+    "name": "oneloop contributors"
+  },
+  "homepage": "https://code19m.github.io/oneloop/mcp.html",
+  "repository": "https://github.com/code19m/oneloop",
+  "license": "MIT",
+  "keywords": [
+    "oneloop",
+    "project management",
+    "agents"
+  ]
+}

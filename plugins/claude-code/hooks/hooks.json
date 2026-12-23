@@ -1,0 +1,17 @@
+{
+  "description": "After compaction, bring back the session's oneloop role (Captain or mate) from its transcript. On resume, tell a Captain to restart its watch and Sight.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/restore.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -27,6 +27,8 @@ test('the install and upgrade steps name the version in Cargo.toml', () => {
     String.raw`github(?:usercontent)?\.com/code19m/oneloop/(?:blob/|tree/)?v${version}/`,
     String.raw`"version":"${version}"`,
   ].map(source => new RegExp(source, 'g')), release, ['README.md', 'deploy/compose.yaml', 'docs/src/install.md']);
+  // Claude Code updates an installed plugin only when this version changes.
+  check(['plugins/claude-code/.claude-plugin/plugin.json'], [/"version": "(.+)"/g], release);
 });
 
 test('the Docker image, the dependency audit and the docs use the Rust in rust-toolchain.toml', () => {

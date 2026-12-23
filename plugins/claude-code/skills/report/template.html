@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report · 16–18 Dec</title>
+<!--
+  oneloop period report. First read kit/pages.md (the rules every page shares); visuals.html has more pictures to copy.
+  People read it together on a shared screen: big type, few words, business words (who lost what, and what it is now).
+  - One .slide per page: the summary, one per big task, then "Smaller fixes". A slide is as tall as it needs.
+  - Every slide starts with the same .bar: the report's name, this slide's name in .here, the .track with one link per slide
+    (aria-label = its name, aria-current on this one), and .step with this slide's number and its neighbours (.off at the ends).
+    The .pager at the bottom names both neighbours; the link to the next slide has .next. Write both last, when the slides are final.
+  - Summary: the 2 to 4 results that matter most, as big numbers (<i> is the number before). Then a picture per big task: a part of
+    the new screen without marks, bars or a small flow. Then what waits, and for whom.
+  - Task: the first screen is the problem and the solution, each a big number or a picture. Then the result as bars. Then Before / After:
+    a .screen per screen, or a pair of flows for work without one. A part with nothing to show goes.
+  - Ids: vs-KEY-N a screen, c-KEY-N its pair, z-KEY-N and a letter for each picture.
+-->
+<link rel="stylesheet" href="../../kit/page.css">
+<style>
+/* Slides. Bigger than a page to read alone; bigger again on a large shared screen */
+@media screen{
+:root{--bar:56px}
+.slide{display:none;scroll-margin-top:100vh}
+.slide:target,.slide:has(:target),.deck:not(:has(:target))>.slide:first-child{display:block}
+.theme{position:fixed;top:12px}
+}
+@media screen and (min-width:761px){:root{--xl:60px;--l:38px;--m:26px;--b:20px;--s:18px;--side:220px}}
+@media screen and (min-width:1600px){body{zoom:1.3}}
+.deck{max-width:1184px}
+.bar{position:fixed;z-index:3;inset:0 0 auto;display:flex;align-items:center;gap:16px;height:var(--bar);padding:0 116px 0 var(--4);background:var(--bg);border-bottom:1px solid var(--line);font-size:16px}
+:is(.bar,.pager) a{text-decoration:none}
+.home,.step,.pager{color:var(--mute)}
+:is(.home,.pager a):hover{color:var(--fg)}
+.here{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.track{display:flex;max-width:32%}
+.track a{position:relative;width:32px;min-width:6px;padding:18px 2px}
+.track a::before{content:"";display:block;height:4px;border-radius:2px;background:var(--line)}
+.track a:has(~[aria-current])::before{background:var(--edge)}
+.track a:hover::before{background:var(--mute)}
+.track [aria-current]::before{background:var(--fg)}
+.track a::after{content:attr(aria-label);position:absolute;top:100%;right:0;display:none;padding:4px 12px;border-radius:8px;background:var(--fg);color:var(--bg);white-space:nowrap}
+.track a:is(:hover,:focus-visible)::after{display:block}
+.step{display:flex;align-items:center;font-variant-numeric:tabular-nums}
+.step>:not(.n){width:40px;color:var(--fg);font-size:26px;line-height:36px;text-align:center}
+.step .off{opacity:.3}
+.pager{display:flex;justify-content:space-between;gap:var(--3);margin-top:var(--5);padding-top:var(--3);border-top:1px solid var(--line)}
+.next{margin-left:auto;text-align:right}
+.meta [title]{text-decoration:underline dotted var(--edge) 2px;text-underline-offset:.3em;cursor:help}
+h1{font-size:min(var(--xl),48px)}
+.nums{gap:var(--3) var(--5)}
+.nums>div{width:auto;font-size:var(--b)}
+.nums b{font-size:var(--xl)}
+.nums i{color:var(--mute);font-weight:400}
+.sides .nums{margin:0 0 var(--3)}
+@media screen and (max-width:760px){.home,.track{display:none}.bar{padding:0 100px 0 var(--3)}.step>:not(.n){width:32px}}
+@media print{@page{size:landscape;margin:12mm}.bar,.pager{display:none}.slide+.slide{break-before:page}.shot{max-width:calc(var(--w,var(--page))*.8px)}}
+</style>
+</head>
+<body>
+<div class="theme" role="radiogroup" aria-label="Theme"><input type="radio" name="theme" id="th-clean" checked aria-label="Clean"><label for="th-clean" title="Clean"></label><input type="radio" name="theme" id="th-retro" aria-label="Retro"><label for="th-retro" title="Retro"></label><input type="radio" name="theme" id="th-nord" aria-label="Nord"><label for="th-nord" title="Nord"></label></div>
+<main class="deck">
+
+<section class="slide" id="s1">
+<header class="bar"><a class="home" href="#s1">Report · 16–18 Dec</a><b class="here">Summary</b><nav class="track" aria-label="Slides"><a href="#s1" aria-label="Summary" aria-current="page"></a><a href="#s2" aria-label="Hold items during checkout"></a><a href="#s3" aria-label="Smaller fixes"></a></nav><span class="step"><span class="off">‹</span><span class="n">1 / 3</span><a href="#s2" aria-label="Next">›</a></span></header>
+<div class="meta"><b>Report</b><span>Shop</span><span>Dana</span></div>
+<h1>16–18 December</h1>
+<div class="nums">
+  <div><b><i>25</i> → 1</b>refunds for missing stock, a week</div>
+  <div><b>81%</b>of buyers whose time ran out held the items again and paid</div>
+</div>
+<h2>Shipped · 5</h2>
+<div class="sides">
+  <div style="--x:88;--y:84;--w:664;--h:148"><b><a href="#s2">Hold items during checkout</a></b><div class="shot"><div class="z" popover id="z-0-1"><button popovertarget="z-0-1"><span class="pic"><img alt="Checkout with the time left" src="shots/checkout-after.jpg"></span></button></div></div></div>
+  <div><b><a href="#s3">4 smaller fixes</a></b><ul><li>Address on invoices</li><li>Product search</li><li>Order emails</li><li>Menu on phones</li></ul></div>
+</div>
+<dl class="rows">
+  <dt>In review</dt><dd><b>Sales by region</b>Waits for Dana’s OK</dd>
+  <dt class="bad">Blocked</dt><dd><b>Delivery tracking</b>Waits for Lee to give server access</dd>
+  <dt>Next</dt><dd><b>Move background jobs to a queue</b>So that a big export doesn’t slow down the shop</dd>
+  <dd><b>Review proof on every PR</b>So that each change shows it works before it ships</dd>
+</dl>
+<nav class="pager" aria-label="Slides"><a class="next" href="#s2">Hold items during checkout →</a></nav>
+</section>
+
+<section class="slide" id="s2">
+<header class="bar"><a class="home" href="#s1">Report · 16–18 Dec</a><b class="here">Hold items during checkout</b><nav class="track" aria-label="Slides"><a href="#s1" aria-label="Summary"></a><a href="#s2" aria-label="Hold items during checkout" aria-current="page"></a><a href="#s3" aria-label="Smaller fixes"></a></nav><span class="step"><a href="#s1" aria-label="Previous">‹</a><span class="n">2 / 3</span><a href="#s3" aria-label="Next">›</a></span></header>
+<div class="meta"><b>Shipped 16 Dec</b><span title="Every buyer in checkout">Impact: high</span><span title="2 days · 2 PRs · +1,050 −305 lines · 2 review rounds">Effort: medium</span><a href="https://oneloop.example/#/task/ID">APP-42</a><a href="https://example.com/shop-api/pull/212">shop-api #212</a><a href="https://example.com/shop-web/pull/377">shop-web #377</a></div>
+<h1>Hold items during checkout</h1>
+<div class="sides">
+  <div><b>Problem</b>
+    <div class="nums"><div><b>25 a week</b>refunds, because two customers paid for the same last item</div></div>
+    <div class="flow"><span class="node">Ann in checkout</span><span class="node bad">Ben buys it</span><span class="node bad">Ann refunded</span></div></div>
+  <div><b>Solution</b>
+    <div class="nums"><div><b>15 min</b>the items in a checkout are held: nobody else can buy them</div></div>
+    <div class="flow"><span class="node">Ann in checkout</span><span class="node new">Held for Ann</span><span class="node">Ann buys it</span></div></div>
+  <p class="legend"><span class="bad">Goes wrong</span><span class="new">New</span></p>
+</div>
+<figure>
+  <div class="chart">
+    <div style="--max:25"><span>Refunds for missing stock, a week</span><div><i class="was" style="--v:25">25 before</i><i style="--v:1">1 after</i></div></div>
+  </div>
+</figure>
+
+<h2>Before / After</h2>
+<div class="screen" id="vs-42-1">
+<h3>Checkout<span class="hl">Changed</span></h3>
+<div class="sides" popover id="c-42-1" style="--x:88;--y:84;--w:664;--h:148">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-42-1a"><button popovertarget="z-42-1a"><span class="pic"><img alt="Checkout, before" src="shots/checkout-before.jpg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-42-1">Compare</button></b><div class="shot"><div class="z" popover id="z-42-1b"><button popovertarget="z-42-1b"><span class="pic"><img alt="Checkout, after" src="shots/checkout-after.jpg"><svg viewBox="0 0 1280 800"><rect class="new" x="104" y="158" width="632" height="57"><title>New: line with the time left</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="new">New: “These items are held for you”, with the time left</span></p>
+</div>
+</div>
+<div class="screen" id="vs-42-2">
+<h3>Product page<span class="hl">Changed</span></h3>
+<p class="note"><b>When</b>All remaining pieces are in someone’s checkout</p>
+<div class="sides" popover id="c-42-2" style="--x:640;--y:144;--w:558;--h:208">
+  <div><b>Before</b><div class="shot"><div class="z" popover id="z-42-2a"><button popovertarget="z-42-2a"><span class="pic"><img alt="Product page, before" src="shots/product-before.jpg"></span></button></div></div></div>
+  <div><b>After<button class="cmp" popovertarget="c-42-2">Compare</button></b><div class="shot"><div class="z" popover id="z-42-2b"><button popovertarget="z-42-2b"><span class="pic"><img alt="Product page, after" src="shots/product-after.jpg"><svg viewBox="0 0 1280 720"><rect class="hl" x="662" y="158" width="239" height="27"><title>Changed: stock label</title></rect><rect class="hl" x="662" y="287" width="514" height="52"><title>Changed: the button</title></rect></svg></span></button></div></div></div>
+  <p class="legend"><span class="hl">Changed: “In stock · 1 left” → “Last one is in someone’s checkout”</span><span class="hl">Changed: “Add to cart” → “Tell me if it comes back”</span></p>
+</div>
+</div>
+<h2>Changes</h2>
+<dl class="rows">
+  <dt class="new">Added</dt><dd><b>Hold at checkout, 15 minutes</b></dd>
+  <dt class="hl">Changed</dt><dd><b>Stock label and button on the product page</b></dd>
+  <dt class="gone">Removed</dt><dd><b>Nightly script that looks for items sold twice</b></dd>
+</dl>
+<nav class="pager" aria-label="Slides"><a href="#s1">← Summary</a><a class="next" href="#s3">Smaller fixes →</a></nav>
+</section>
+
+<section class="slide" id="s3">
+<header class="bar"><a class="home" href="#s1">Report · 16–18 Dec</a><b class="here">Smaller fixes</b><nav class="track" aria-label="Slides"><a href="#s1" aria-label="Summary"></a><a href="#s2" aria-label="Hold items during checkout"></a><a href="#s3" aria-label="Smaller fixes" aria-current="page"></a></nav><span class="step"><a href="#s2" aria-label="Previous">‹</a><span class="n">3 / 3</span><span class="off">›</span></span></header>
+<div class="meta"><b>Shipped 16–18 Dec</b></div>
+<h1>4 smaller fixes</h1>
+<table>
+  <tr><th>Fix</th><th>Before</th><th>After</th></tr>
+  <tr><td><b>Address on invoices</b><br><a href="https://oneloop.example/#/task/ID">APP-51</a></td><td>Typed by hand</td><td>Comes from the customer’s profile</td></tr>
+  <tr><td><b>Product search</b><br><a href="https://oneloop.example/#/task/ID">APP-49</a></td><td>“chairs” found nothing</td><td>Finds “chair” too</td></tr>
+  <tr><td><b>Order emails</b><br><a href="https://oneloop.example/#/task/ID">APP-50</a></td><td>No delivery day</td><td>Show the delivery day</td></tr>
+  <tr><td><b>Menu on phones</b><br><a href="https://oneloop.example/#/task/ID">APP-53</a></td><td>Stayed open after a tap</td><td>Closes after a tap</td></tr>
+</table>
+<nav class="pager" aria-label="Slides"><a href="#s2">← Hold items during checkout</a></nav>
+</section>
+
+</main>
+</body>
+</html>

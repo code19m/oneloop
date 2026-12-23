@@ -37,7 +37,8 @@ server or in one container.
   any Git repository, with previews and one search over names and text.
 - **Live updates**: everyone sees changes without reloading the page.
 - **AI assistants**: connect Claude Code, Codex or another MCP client, with the
-  access you choose.
+  access you choose. With the Claude Code plugin, a team of agents plans, builds
+  and reviews your tasks.
 - **Easy to run**: one binary, SQLite storage and backups with one command.
 <!-- ANCHOR_END: features -->
 

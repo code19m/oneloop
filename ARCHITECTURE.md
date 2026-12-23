@@ -183,7 +183,10 @@ when a web client file changes, so a build embeds the current files. `docs/`
 is the documentation site (mdBook). `deploy/` has example Compose,
 service-manager and reverse proxy configurations. `scripts/` holds the Node
 scripts that CI and releases run. `benches/` has a workload benchmark against a
-disposable database.
+disposable database. `plugins/claude-code/` is the Claude Code plugin: rules for
+agents, page templates and two hook scripts. It works through MCP and isn't part
+of the binary. `.claude-plugin/marketplace.json` lets Claude Code install it from
+this repository.
 
 ## Invariants
 
