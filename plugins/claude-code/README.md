@@ -45,6 +45,9 @@ Sight's page in a browser. To try a change in Claude Code, run
 - **Every change goes to a session, however small.** A subagent can't start its
   own reviewers, so only a session can hand over a reviewed pull request. The
   Captain ships it on that proof and doesn't check it twice.
+- **Agents log turning points, not steps**: about ten events on a planned task.
+  Its Activity then reads in seconds and still shows where the time went. The
+  card's moves and blocks count by themselves.
 - **Only you start a Captain**, so no agent can turn itself into one.
 - **A comment on the board counts as yours only if it didn't come through
   Claude Code**, because agents write under your account.

@@ -18,11 +18,32 @@ Keep the scope small, never the quality. Everything you decide and make (product
 
 ## With the Captain
 
-- You work with the Captain, and with the user in a session. As a session, on oneloop you only attach your plan and report files to your own task (as temporary), move your own card, and answer the user's comments there, starting with "Mate:"; the Captain does every other write. A subagent never writes to oneloop.
+- You work with the Captain, and with the user in a session. As a session, on oneloop you only attach your plan and report files to your own task (as temporary), log your work there, move your own card, and answer the user's comments there, starting with "Mate:"; the Captain does every other write. A subagent never writes to oneloop.
 - A decision for the user goes to the user directly, never through the Captain: ask it in your session, or put it in the plan under "You decide". Ask the Captain only what it can settle without the user: running work, another owner's area, release order. A subagent can't reach the user, so it returns its questions to the Captain.
 - Tell the Captain when you start and stop waiting on a person, in a few words: who, and what for, such as "the user · plan approval". Leave out the questions themselves: the user has them from you. Keep messages to the Captain to what it must act on.
 - New work the user asks for outside your task gets its own task: tell the Captain.
 - Don't ask what the code or docs answer.
+
+## Log your work
+
+Your task's Activity shows the user how long each stage worked and waited, from the moves of its card and from events. Log the turning points with `task.event.log` as they happen: a ready name, with a few words or a link in `note`. An event lasts until the next one, so log what starts, never that it ended.
+
+| When | Event |
+| --- | --- |
+| Work in a stage starts | `Plan started`; `Tests started`, for the full gate; `Review started`; `Fix started`, when findings or a failed gate send you back |
+| A stage runs on for 2 hours | The part that is done, under a name of your own, such as "Server done". After 2 hours without an event, work counts as no activity |
+| The work stops for the user | `Question asked`, `Plan ready` |
+| The user answers | `Question answered`, `Plan approved`, `Plan changes requested`, `Result approved` or `Changes requested`, with `at`: the time of the user's message |
+| Something comes out | `Tests passed` or `Tests failed`, for the full gate; `Pull request opened`, with its link |
+| The plan turns | `Problem found` or `Scope changed` |
+
+Don't log:
+
+- small steps: an edit, a commit, a targeted test run, a rerun, one finding or its fix, a PR update, anything under about 10 minutes;
+- what the card records itself: its moves (In Progress starts Build, In Review waits for the user, Done ends the time), blocks, files and comments;
+- the work of your subagents, who log nothing either.
+
+A planned task comes to about 10 events, a small one to 3 or 4. In a batch, log on the task that the event is about, or on the first one when it is about them all.
 
 ## Plan
 

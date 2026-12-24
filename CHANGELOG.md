@@ -6,8 +6,30 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Stop oneloop, install the new version, and run
+  `oneloop db migrate --backup-dir <directory>`. It saves a backup first, then
+  upgrades the database from schema 10 to schema 11. Older versions refuse a
+  schema 11 database. To go back to one, restore the backup that `db migrate`
+  made.
+- Tasks from before the upgrade show the time of their stages too, from the
+  history of their moves and blocks.
+
 ### Added
 
+- A task's **Activity** shows where its time went. A strip has a box for each
+  stage, **Plan**, **Build**, **Test**, **Review** and **Ship**, with how long
+  someone worked and how long the task waited. Times count from the moves of the
+  task's card, its blocks and its logged events.
+- **Log event** on a task's page records a step of the work, such as **Plan
+  started**, **Question asked** or **Tests failed**. Pick one of 47 ready events,
+  or type a name of your own and choose what it starts. An event can have a note
+  and an earlier time. Its author and admins can remove it, with **Undo**.
+- AI assistants log events with the MCP operation `task.event.log`, and delete
+  their own with `task.event.delete`. `read_activity` returns a task's logged
+  events, and its minutes of work, of waiting and without activity in each
+  stage.
 - A plugin for Claude Code that runs a project with a team of agents on your
   Board. A Captain session keeps the Board, orders the work and ships it, and
   one mate per task plans it, builds it and has it reviewed. You approve each
@@ -15,11 +37,19 @@ All notable changes to oneloop are recorded here. The format follows
   oneloop, with the access you choose, and each project can use its own oneloop
   server. See
   [The Claude Code plugin](https://code19m.github.io/oneloop/mcp.html#the-claude-code-plugin).
+- The plugin's agents log the turning points of their work on the task: a stage
+  that starts, a question and its answer, test results, the pull request. Their
+  rules say what to log and what not, about 10 events on a planned task.
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
 
 ### Changed
 
+- A task's **Activity** lists what happened in rows that open, one for each time
+  in a stage, instead of one line for each change, and comments stand between
+  them where they were written. Days have headings, and times show the clock
+  instead of how long ago. All changes load at once; **Load older comments**
+  loads the earlier ones, in place of **Load older activity**.
 - Blocked tasks stand out more. A blocked card on the Board and the **Blocked**
   panel on a task's page have a thick amber line on all four sides, not only on
   the left. The **Blocked** badge is solid amber, and on a card it follows the
