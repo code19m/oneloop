@@ -8,11 +8,10 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Upgrade notes
 
-- Addresses now name a project by its task prefix, such as `#/board/WEB`. A
-  browser tab that is open during the upgrade shows **Page not found** for such
-  a link until it reloads, which it does by itself at a safe moment. Versions
-  up to 0.1.0-rc.9 can't open these links either, so they stop working if you
-  go back to one.
+- Links that name a project by its task prefix, such as `#/board/WEB`, need
+  this version. An older version shows **Page not found** for them, and so does
+  a browser tab that is open during the upgrade, until it reloads by itself at
+  a safe moment.
 
 ### Added
 
@@ -27,9 +26,9 @@ All notable changes to oneloop are recorded here. The format follows
   assistant can link to tasks and files.
 - Web addresses and task keys, such as `WEB-042`, are links in comments and in
   the reason a task is blocked, as they are in descriptions.
-- An address also works without its `#`, such as
-  `https://tasks.example.com/task/WEB-042`. Only the address of a file in
-  **Knowledge** needs it.
+- An address also works without its `#/`, such as
+  `https://tasks.example.com/task/WEB-042`. Only an address in **Knowledge**
+  that ends in a name with a dot, such as `guide.md`, needs it.
 
 ### Changed
 
@@ -38,16 +37,6 @@ All notable changes to oneloop are recorded here. The format follows
   Links and bookmarks with an ID, small letters or a prefix the project had
   before still open the same page, and the address then shows the current
   form.
-
-### Fixed
-
-- After a link that names a task by its ID, **Back** leaves the task at once.
-  It took two steps before.
-- When the keyboard reaches a link that a long description or comment hides
-  behind **Show more**, the whole text shows. The link stayed blurred before.
-
-### Changed
-
 - Blocked tasks stand out more. A blocked card on the Board and the **Blocked**
   panel on a task's page have a thick amber line on all four sides, not only on
   the left. The **Blocked** badge is solid amber, and on a card it follows the
@@ -55,6 +44,12 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Fixed
 
+- After a link that names a task by its ID, **Back** leaves the task at once.
+  It took two steps before.
+- When the keyboard reaches a link that a long description or comment hides
+  behind **Show more**, the whole text shows. The link stayed blurred before.
+- Links in descriptions and in **Knowledge** show the keyboard focus. They had
+  no focus ring before.
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer
   takes focus off its card's **⋮** button on the **Board**.
 

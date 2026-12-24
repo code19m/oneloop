@@ -9,7 +9,7 @@
 
 import { linkAddress } from '../../app/address.js';
 import { UIMotion } from '../../app/motion.js';
-import { TASK_KEY } from '../../app/text-links.js';
+import { TASK_KEYS } from '../../app/text-links.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 
 /** The browser libraries that Markdown previews load on demand, as globals. */
@@ -373,7 +373,7 @@ function linkTaskKeys(root,taskLink){
   for(let node=walker.nextNode();node;node=walker.nextNode())if(!node.parentElement?.closest('a,code,pre,kbd,samp'))texts.push(/** @type {Text} */ (node));
   for(const node of texts){
     const text=node.nodeValue,parts=[];let end=0;
-    for(const match of text.matchAll(TASK_KEY)){
+    for(const match of text.matchAll(TASK_KEYS)){
       const route=taskLink(match[0]);if(typeof route!=='string'||!route.startsWith('#/'))continue;
       const link=document.createElement('a');link.setAttribute('href',route);link.className='task-key-link';link.textContent=match[0];
       parts.push(text.slice(end,match.index),link);end=match.index+match[0].length;

@@ -62,11 +62,13 @@ export function sizeDescription(animated = false) {
 // and then the link in it.
 document.addEventListener('focusin', ({ target }) => {
   const text = target.matches?.(':focus-visible') ? target.parentElement?.closest('.is-collapsed > .description-preview > *') : null;
-  if (!text) return;
+  // A text that was just drawn hides nothing until it is folded.
+  if (!text || text.scrollHeight <= text.clientHeight) return;
   // Some browsers have already scrolled the folded text to the link.
   const end = target.getBoundingClientRect().bottom - text.getBoundingClientRect().top + text.scrollTop;
   if (end <= text.clientHeight - 112) return;
-  text.closest('.is-collapsed').querySelector('.description-toggle').click();
+  const comment = text.closest('[data-comment]')?.dataset.comment;
+  if (comment) App.toggleCommentText(state.taskId, comment); else App.toggleDescription(text);
   UIMotion.cancel(text);
   target.scrollIntoView({ block: 'nearest' });
 });

@@ -20,10 +20,10 @@ Every page has its own address, so a refresh, a bookmark or a link opens the
 same page. The address of the **Board**, the **Roadmap**, **Knowledge** and
 **Settings** names the project by the prefix of its task keys, such as
 `#/board/WEB`. A task's address has its key, such as `#/task/WEB-042`. You can
-leave out the `#`: `https://tasks.example.com/task/WEB-042` opens the same
-task. Only the address of a file in **Knowledge** needs it. Older addresses
-keep working, also after a project's prefix changes, and the current address
-takes their place.
+leave out the `#/`: `https://tasks.example.com/task/WEB-042` opens the same
+task. Only an address in **Knowledge** that ends in a name with a dot, such as
+`guide.md`, needs it. Older addresses keep working, also after a project's
+prefix changes, and the current address takes their place.
 
 An address without a project, such as an older bookmark, opens the project you
 last switched to in this browser, or else your first project. A link to a
@@ -198,7 +198,7 @@ and it doesn't save the page as a file, except from inside an HTML file preview.
   Task keys of your projects, such as `WEB-042`, link to their tasks. Boxes in
   a task list show what the text says; to tick one, edit the text.
 - Links to other sites open in a new tab. Links to oneloop pages, such as a
-  task, open in the same tab, in descriptions and in Markdown files alike.
+  task, open in the same tab.
 - **Track** and **Epic** show where the task is. An epic stays on one track,
   so moving a task to another track takes it out of its epic, and a note under
   **Epic** says why. **Epic** offers the open epics of the task's track;

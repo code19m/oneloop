@@ -1,7 +1,7 @@
 // views/app.js: addresses, the projects they name, and history.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, settle, waitFor } = require('../../support/dom.cjs');
+const { bootApp, deferred, settle, waitFor } = require('../../support/dom.cjs');
 
 /** Press the browser's Back and wait for the page it goes to. */
 async function back(t) { const before = t.w.location.href; t.w.history.back(); await waitFor(() => t.w.location.href !== before, 'Back changed the page'); await settle(); }
@@ -58,6 +58,36 @@ test('a task opened by its ID gets its key in the address in place, so one Back 
     if (!held) assert.deepEqual(t.reads.calls.filter(([name]) => name === 'counts').map(call => call[1]), ['p1'], 'the sidebar still reads its counts');
     await back(t);
     assert.equal(t.w.location.hash, '#/board/BIR'); assert(t.d.querySelector('.board'));
+  }
+});
+
+test('an older name of the page that shows adds no step to Back', async () => {
+  const id = '01a2a3e7-5290-7074-82fd-a9d1084b757c';
+  for (const [page, older] of [['#/board/BIR', '#/board/p1'], ['#/board/BIR', '#/board'], ['#/task/BIR-079', `#/task/${id}`]]) {
+    const t = bootApp({ route: 'roadmap/BIR', prepare: D => { D.tasks.find(item => item.id === 'BIR-079').internalId = id; } });
+    if (page === '#/board/BIR') t.A.nav('board'); else t.A.openTask('BIR-079');
+    assert.equal(t.w.location.hash, page);
+    t.w.location.hash = older;
+    await waitFor(() => t.w.location.hash === page, `${older} got the name in use`); await settle();
+    await back(t);
+    assert.equal(t.w.location.hash, '#/roadmap/BIR', older); assert.equal(t.A.context().view, 'roadmap', older);
+  }
+});
+
+test('a project that this tab doesn\'t know opens once the server finds it, and is not found only once the server says so', async () => {
+  for (const [page, loading, found] of [['board', 'Board', '.board'], ['roadmap', 'Roadmap', '.rm-canvas'], ['board', 'Board', null]]) {
+    const read = deferred(), t = bootApp({ route: 'inbox', reloadBootstrap: () => read.promise });
+    // The project got its prefix after this tab read the projects.
+    t.w.location.hash = `#/${page}/NEW`;
+    await waitFor(() => t.A.context().view === 'notfound', 'the page followed its address');
+    const loaded = t.bridge.loadCurrentRoute().catch(error => t.w.Recovery.handleRouteError(error));
+    assert.equal(t.d.querySelector('.page-error'), null, page); assert.equal(t.d.querySelector('.topbar h1').textContent, loading);
+    assert.match(t.d.querySelector('.content [role="status"]').getAttribute('aria-label'), /^Loading/, page);
+    if (found) { renamed(t.D); read.resolve({ stale: false }); } else read.reject(new t.w.TestApiError('project not found', { status: 404, code: 'not_found' }));
+    await loaded;
+    assert.equal(t.w.location.hash, `#/${page}/NEW`); assert.equal(t.w.history.length, 2, 'one step for the address');
+    if (found) { assert(t.d.querySelector(found), page); assert.equal(t.A.context().projectId, 'p1', page); }
+    else { assert.equal(t.d.querySelector('.page-error h2').textContent, 'Page not found'); assert.equal(t.d.querySelector('.topbar h1').textContent, 'Page not found'); }
   }
 });
 

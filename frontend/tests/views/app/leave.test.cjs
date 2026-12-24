@@ -246,7 +246,8 @@ test('Back saves a field that saves itself before the page changes, and does not
 
 test('Back with typed text puts the address back and asks, also through a redraw; Discard then goes without asking again', async () => {
   const t = bootApp({ route: 'roadmap' });
-  t.A.nav('board'); await settle();
+  // An address that names the Board's project by its ID, which its prefix then replaces in place.
+  t.w.location.hash = '#/board/p1'; await waitFor(() => t.w.location.hash === '#/board/BIR', 'the Board opens');
   t.A.openTask('BIR-079'); await settle();
   type(t.d.getElementById('cmtIn'), 'Half a thought');
   await back(t);

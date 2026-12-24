@@ -9,13 +9,12 @@
 import { linkAddress } from './address.js';
 import { escapeHtml as esc } from './markup.js';
 
-/** Task keys, such as WEB-042: a project's prefix and the task's number. */
-export const TASK_KEY = /\b[A-Z0-9]{2,4}-(?:\d{3}|[1-9]\d{3,})\b/g;
-// A capture group makes `split` keep what it finds, at the odd places.
-const TASK_KEYS = new RegExp(`(${TASK_KEY.source})`);
-const WEB_ADDRESSES = /(\bhttps?:\/\/[\p{L}\p{N}][^\s<>"`]*)/iu;
+// The group in each pattern makes `split` keep what it finds, at the odd places.
+/** The task keys in a text, such as WEB-042: a project's prefix and the task's number. */
+export const TASK_KEYS = /\b([A-Z0-9]{2,4}-(?:\d{3}|[1-9]\d{3,}))\b/g;
+const WEB_ADDRESSES = /(\b(?:https?:\/\/|www\.)[a-z0-9][^\s<>"`]*)/i;
 /** What a sentence puts after an address, rather than the address having it. */
-const PUNCTUATION = '?!.,:;…*_~\'’”»';
+const PUNCTUATION = '?!.,:;…*_~\'’‘”“»«';
 
 /** Where the web address at the start of `found` ends: before the sentence's punctuation, and before brackets it doesn't open. @param {string} found */
 function addressEnd(found) {
@@ -37,10 +36,10 @@ const linkKeys = (text, taskLink) => text.split(TASK_KEYS).map((part, index) => 
   return address ? `<a class="task-key-link" href="${esc(address)}">${esc(part)}</a>` : esc(part);
 }).join('');
 
-/** @param {string} url */
-function linkUrl(url) {
-  const address = linkAddress(url);
-  return address ? `<a href="${esc(address)}">${esc(url)}</a>` : `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;
+/** @param {string} text a web address as written, such as www.example.com */
+function linkUrl(text) {
+  const url = /^www\./i.test(text) ? `http://${text}` : text, address = linkAddress(url);
+  return address ? `<a href="${esc(address)}">${esc(text)}</a>` : `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 }
 
 /**

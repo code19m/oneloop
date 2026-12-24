@@ -1343,7 +1343,7 @@ Object.assign(App, {
     if(moved)focusMovedTrack(moved);
     else if(nav)keepFocus(navTrack,nav,shown);
     else if(focus)restoreOpener(focus);
-    App.updateDocumentTitle();
+    App.namePage();
     // Lanes slide up or down to their new places. Every lane shares its left edge, which a new scroll
     // position moves sideways at once, so that is no motion.
     const shift=(content.querySelector('.lane')?.getBoundingClientRect().left??0)-([...before.values()][0]?.left??0);

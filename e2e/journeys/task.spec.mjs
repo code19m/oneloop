@@ -375,8 +375,9 @@ test('comment readers avoid duplicate landmarks, focus only bounded bodies, and 
   await bodies.last().getByRole('link', { name: task.taskKey }).focus();
   await expect(toggle).toHaveText('Show more');
   const end = bodies.last().getByRole('link', { name: 'https://example.com/end' });
-  await end.focus();
+  await page.keyboard.press('Tab');
   await expect(toggle).toHaveText('Show less');
+  await expect(end).toBeFocused();
   await expect(end).toBeInViewport({ ratio: 1 });
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
 });

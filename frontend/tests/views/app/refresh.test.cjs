@@ -138,7 +138,7 @@ const boot = (route = 'task/BIR-079', prepare) => bootApp({ route, media: () => 
 test('document titles follow the view and the account menu keeps unsaved profile input', () => {
   const t=boot(),task=t.D.tasks.find(task=>task.id==='BIR-079');
   assert.equal(t.d.title,`${task.id} · ${task.title} · oneloop`);
-  task.title='Updated task';t.A.updateDocumentTitle();assert.equal(t.d.title,'BIR-079 · Updated task · oneloop');
+  task.title='Updated task';t.A.namePage();assert.equal(t.d.title,'BIR-079 · Updated task · oneloop');
   t.A.nav('profile');assert.equal(t.d.title,'Profile · oneloop');
   const input=t.d.querySelector('.settings input[name="name"]'),chip=t.d.querySelector('.me-chip');input.value='Unsaved name';chip.focus();t.A.userMenu({currentTarget:chip});
   assert.equal(t.d.querySelector('.menu button'),t.d.activeElement);assert.equal(t.d.querySelector('.settings input[name="name"]'),input);assert.equal(input.value,'Unsaved name');

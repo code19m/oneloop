@@ -278,7 +278,10 @@ test('a dialog open when the session ends comes back with its text for the same 
  const title = t.d.querySelector('.modal [name="title"]'); title.focus(); title.value = 'A task typed before the session ended';
  const session = endSession(t);
  assert.equal(t.d.querySelector('.modal'), null);
+ // Meanwhile the project gets another prefix, and so its Board another address.
+ Object.assign(t.D.projects.find(project => project.id === 'p1'), { key: 'NEW', earlierPrefixes: ['BIR'] });
  signInAgain(t, { ...session, id: 'next-session' });
+ assert.equal(t.w.location.hash, '#/board/NEW');
  assert.equal(t.d.querySelector('.modal [name="title"]').value, 'A task typed before the session ended');
  assert.equal(t.d.activeElement, t.d.querySelector('.modal [name="title"]'));
  assert.equal(t.w.Recovery.keepsInput, false);

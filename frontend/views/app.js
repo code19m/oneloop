@@ -109,21 +109,22 @@ function renderAuth(mode) {
     <div class="logo" role="img" aria-label="oneloop">${I.logo}<span>${I.wordmark}</span></div>${recovery.expired?`<p class="auth-notice" role="alert">${keptInput?'Your session ended. Sign in again to keep what you typed.':'Your session ended. Sign in to continue.'}</p>`:''}${inner}</div></main>`;
 }
 
+/** What the title and a page that is still loading call each page. */
+const PAGE_NAMES={board:'Board',roadmap:'Roadmap',knowledge:'Knowledge base',inbox:'Inbox',profile:'Profile',users:'Users',settings:'Settings',storage:'Storage',task:'Task'};
 function documentTitle() {
   if(!D.session||!me()?.active||me()?.mustChange)return 'oneloop';
   if(recovery.pageError||['forbidden','notfound','no-projects'].includes(state.view))return 'oneloop';
-  const names={board:'Board',roadmap:'Roadmap',knowledge:'Knowledge base',inbox:'Inbox',profile:'Profile',users:'Users',settings:'Settings',storage:'Storage'};
   if(state.view==='task'){
     const task=taskById(state.taskId);
     if(!task||!canReadTask(task))return 'oneloop';
     return `${task.id} · ${task.title} · oneloop`;
   }
-  const label=names[state.view];if(!label)return 'oneloop';
+  const label=PAGE_NAMES[state.view];if(!label)return 'oneloop';
   const p=['board','roadmap','knowledge','settings'].includes(state.view)?project():null;
   return `${label}${p&&canReadProject(p.id)?` · ${p.name}`:''} · oneloop`;
 }
 /** Name the page as its data does now, in the tab's title and in its address. */
-function updateDocumentTitle(){
+function namePage(){
   const title=documentTitle();if(document.title!==title)document.title=title;
   nameProject();
 }
@@ -134,7 +135,7 @@ function awaitingServerTask() {
 
 function renderTopbar() {
   if (state.view === 'knowledge') return knowledge.topbar();
-  if (state.view === 'notfound') return awaitingServerTask() ? '<h1>Task</h1>' : '<h1>Page not found</h1>';
+  if (state.view === 'notfound') return `<h1>${(awaitingServerTask() || recovery.pageError === 'loading') && PAGE_NAMES[readAddress(location.hash).page] || 'Page not found'}</h1>`;
   if (state.view === 'no-projects') return '<h1>Projects</h1>';
   if (state.view === 'forbidden') return '<h1>Access denied</h1>';
   if (state.view === 'roadmap') return roadmapTopbarHtml();
@@ -249,8 +250,8 @@ function renderContent() {
   clearFilterMotion();
   hideEpicTip();
   closePop(true);
-  if (!D.session) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('login')); return; }
-  if (me().mustChange) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('change')); return; }
+  if (!D.session) { namePage();setHTML(document.getElementById('app'),renderAuth('login')); return; }
+  if (me().mustChange) { namePage();setHTML(document.getElementById('app'),renderAuth('change')); return; }
   if(state.view==='task'&&!canReadTask(taskById(state.taskId))){state.view='forbidden';state.peek=null;state.modal=null;}
   if(state.peek&&!canReadProject(trackById(epicById(state.peek)?.trackId)?.projectId))state.peek=null;
   if(state.modal&&!canReadProject(state.projectId)&&!['user','project','temppw'].includes(state.modal.type))state.modal=null;
@@ -259,7 +260,7 @@ function renderContent() {
   if (state.view === 'no-projects' && project()) resolveRoute();
   if (['settings','users','storage'].includes(state.view) && !isAdmin()) state.view = 'forbidden';
   if(!project()&&['roadmap','board','knowledge','settings'].includes(state.view))state.view='no-projects';
-  updateDocumentTitle();
+  namePage();
   const c = counts();
   const p = project() || {name:'No projects'};
   const u = me();
@@ -338,7 +339,7 @@ Object.assign(App, {
    * that shows still waits for the server.
    */
   context() { return { view:state.view, taskId:state.taskId, projectId:state.projectId, poolTab:state.poolTab, peek:state.peek, board:{trackIds:[...state.boardTracks],epicIds:[...state.boardEpics],assigneeIds:[...state.boardAssignees],search:state.boardQ,blocked:state.boardBlocked}, modal:state.modal ? { ...state.modal } : null, movePending:state.view==='board'?boardMovePending():state.view==='roadmap'?roadmapMovePending():false }; },
-  updateDocumentTitle,
+  namePage,
   replaceAddress,
   /**
    * Forget the project, page, Board filters, Roadmap scale and dialogs the tab
@@ -512,7 +513,7 @@ function resolveRoute() {
   }else{state.view=place.page;return;}
   // An older address, such as `#/board`, gets the project in place, and a
   // Roadmap's names the scale that was picked, or none while it fits the work.
-  if(place.project===null||place.page==='roadmap')replaceAddress();
+  if(project()&&(place.project===null||place.page==='roadmap'))replaceAddress();
 }
 /**
  * Call the page's project by its task prefix in the address, in place, after an
@@ -609,6 +610,8 @@ window.addEventListener('hashchange',(event)=>{
   shownPlace=placeOf();
   recovery.clearPageError();
   state.peek=null;state.modal=null;state.menu=null;resolveRoute();render();
+  // An older name of the page that showed is no step of its own: go back onto that page's entry.
+  if(typed&&location.href===event.oldURL){shownPlace--;history.back();}
 });
 // ---------- global listeners ----------
 // A press anywhere on the page, as on Back to Board in the header, keeps what

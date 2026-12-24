@@ -361,6 +361,16 @@ test('comments and the reason a task is blocked link web addresses and task keys
  assert.equal(t.d.querySelector('.reply-reference a'),null,'a quote is a button to the comment it quotes');
 });
 
+test('a link or button in a comment keeps its focus when a change draws the comment again', () => {
+ const t=boot(D=>{D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'c1',who:'taylorwu',ts:Date.now(),text:'BIR-064 comes before the rest of BIR-064'}];});
+ const row=()=>t.d.querySelector('[data-comment="c1"]'),comment=t.D.tasks.find(x=>x.id==='BIR-079').comments[0];
+ for(const [name,control] of [['a link',()=>[...row().querySelectorAll('.cmt-body a')].at(-1)],['a button',()=>row().querySelector('.reply-action')]]){
+  const drawn=control();drawn.focus();
+  comment.text='BIR-060, then '+comment.text;t.A.refreshTaskActivity('BIR-079',false);
+  assert(!drawn.isConnected);assert.equal(t.d.activeElement,control(),name);
+ }
+});
+
 test('comment readers disconnect when task scope is left', () => {
  const observers=[],t=boot((D,w)=>{w.ResizeObserver=class{constructor(callback){this.callback=callback;this.targets=[];observers.push(this);}observe(target){this.targets.push(target);}disconnect(){this.disconnected=true;}};D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'observer-comment',who:'taylorwu',ts:Date.now(),text:'A comment'}];}),commentObserver=observers.findLast(observer=>observer.targets.some(target=>target.classList?.contains('comment-reading')));
  assert(commentObserver);assert(!commentObserver.disconnected);t.module('views/app/collaboration.js').beforeCollaborationRender({userId:null,projectId:null,view:'auth',taskId:null});assert(commentObserver.disconnected);

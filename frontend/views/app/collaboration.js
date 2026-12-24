@@ -76,8 +76,9 @@ function sizeCommentBodies(){
  for(const {body} of bodies){body.style.overflowY='hidden';body.style.height='auto';}
  const heights=bodies.map(({body})=>body.scrollHeight),limit=Math.max(240,Math.round(innerHeight*.8));
  bodies.forEach(({section,body,toggle,expanded},index)=>{
-  const fullHeight=heights[index],isLong=fullHeight>240;
-  body.style.height=Math.min(fullHeight,expanded?limit:240)+'px';body.style.overflowY=expanded?'auto':'hidden';
+  const fullHeight=heights[index],isLong=fullHeight>240,height=Math.min(fullHeight,expanded?limit:240);
+  // A text that shows whole cuts nothing off, such as the focus ring of a link on its last line.
+  body.style.height=height+'px';body.style.overflowY=height===fullHeight?'':expanded?'auto':'hidden';
   if(isLong&&(!expanded||fullHeight>limit))body.setAttribute('tabindex','0');else body.removeAttribute('tabindex');
   toggle.hidden=!isLong;section.classList.toggle('is-collapsed',isLong&&!expanded);toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
  });

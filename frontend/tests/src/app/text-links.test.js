@@ -18,15 +18,16 @@ test('web addresses and the keys of tasks this person can see are links, and the
     ['https://oneloop.test/board/WEB', '<a href="#/board/WEB">https://oneloop.test/board/WEB</a>'],
     // A sentence's punctuation and brackets are not the address's.
     ['(https://example.test/a).', `(${out('https://example.test/a')}).`],
-    ['«https://example.test/a», “https://example.test/b”', `«${out('https://example.test/a')}», “${out('https://example.test/b')}”`],
+    ['«https://example.test/a», „https://example.test/b“', `«${out('https://example.test/a')}», „${out('https://example.test/b')}“`],
     ['[docs](https://example.test/a) <https://example.test/b>', `[docs](${out('https://example.test/a')}) &lt;${out('https://example.test/b')}&gt;`],
     ['https://example.test/Rust_(language)', out('https://example.test/Rust_(language)')],
     ['**https://example.test/a**?!', `**${out('https://example.test/a')}**?!`],
     ['Https://Example.test/A', out('Https://Example.test/A')],
+    ['www.example.test/a, or Www.', '<a href="http://www.example.test/a" target="_blank" rel="noopener noreferrer">www.example.test/a</a>, or Www.'],
     ['https://example.test/WEB-001', out('https://example.test/WEB-001')],
     // What only looks like a link stays text.
     ['APP-001 web-001 WEB-01 WEB-0001 AWEB-001x UTF-008', 'APP-001 web-001 WEB-01 WEB-0001 AWEB-001x UTF-008'],
-    ['https:// http://... javascript:alert(1) ftp://example.test xhttps://example.test', 'https:// http://... javascript:alert(1) ftp://example.test xhttps://example.test'],
+    ['https:// http://... javascript:alert(1) ftp://example.test xhttps://example.test http\u017f://example.test', 'https:// http://... javascript:alert(1) ftp://example.test xhttps://example.test http\u017f://example.test'],
     ['<img src=x onerror="alert(1)"> & \'', '&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;'],
     ['https://example.test/"onmouseover="alert(1)', `${out('https://example.test/')}&quot;onmouseover=&quot;alert(1)`],
     ['', ''],

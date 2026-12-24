@@ -26,12 +26,12 @@ test('each page reads its project, task or nothing from the address, and an addr
     '#/roadmap/WEB', '#/settings/p%2F1', '#/knowledge/WEB/blob/guides/a.md?section=x', '#/inbox',
     '#/task/WEB-001', '#/task/web-001', '#/task/WEB-001?utm_source=mail', `#/task/${UUID}`,
     '', '#/', '#/board', '#/knowledge',
-    '#/board/WEB/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x',
+    '#/board/WEB/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x', '#//task/WEB-001', '#/task/WEB-001/', '#/task/',
   ].map(page), [
     ['roadmap', 'WEB', null], ['settings', 'p/1', null], ['knowledge', 'WEB', null], ['inbox', null, null],
     ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, UUID],
     ['roadmap', null, null], ['roadmap', null, null], ['board', null, null], ['knowledge', null, null],
-    ['notfound', null, null], ['notfound', null, null], ['notfound', null, null], ['notfound', null, null], ['notfound', null, null],
+    ...Array(8).fill(['notfound', null, null]),
   ]);
   assert.equal(projectAddress('settings', 'p/1'), '#/settings/p%2F1');
 });
@@ -52,8 +52,10 @@ test('an address without # names the page its path does, and one after # wins', 
     ['/task/WEB-001', '#/task/WEB-001'], ['/board/WEB?blocked=1', '#/board/WEB?blocked=1'], ['/knowledge/WEB/tree/a%20b', '#/knowledge/WEB/tree/a%20b'],
     ['/inbox', '#/inbox'], ['/task/WEB-001#top', '#/task/WEB-001'], ['/nonsense', '#/nonsense'],
     ['/x/y#/task/WEB-001', '#/task/WEB-001'], ['/board/APP#/board/WEB', '#/board/WEB'],
-    ['/', null], ['/index.html', null], ['/?oauth_return=%2Foauth%2Fauthorize%3Fx', null], ['/#top', null],
-  ]) assert.equal(addressIn(new URL(path, 'https://oneloop.test')), address, path);
+    // A web server reads extra slashes as one, or as none at the end.
+    ['//task/WEB-001', '#/task/WEB-001'], ['/task/WEB-001/', '#/task/WEB-001'], ['/board/WEB/?blocked=1', '#/board/WEB?blocked=1'],
+    ['/', null], ['//', null], ['/index.html', null], ['/?oauth_return=%2Foauth%2Fauthorize%3Fx', null], ['/#top', null],
+  ]) assert.equal(addressIn(new URL(`https://oneloop.test${path}`)), address, path);
 });
 
 test('a link to a page of this oneloop opens here, with or without #, and any other link leaves', (t) => {

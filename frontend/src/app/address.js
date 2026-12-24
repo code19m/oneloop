@@ -61,10 +61,10 @@ export function readAddress(hash) {
   const at = route.indexOf('?'), path = at < 0 ? route : route.slice(0, at);
   if (path.startsWith('task/')) {
     const taskId = decode(path.slice(5));
-    return taskId === null ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId };
+    return !taskId || taskId.includes('/') ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId };
   }
   const [page, name, ...rest] = path.split('/');
-  if (!page) return { ...notFound, page: 'roadmap' };
+  if (!path) return { ...notFound, page: 'roadmap' };
   if (OTHER_PAGES.has(page) && name === undefined) return { ...notFound, page };
   if (!PROJECT_PAGES.has(page) || page !== 'knowledge' && rest.length) return notFound;
   const project = name ? decode(name) : null;
@@ -143,13 +143,14 @@ export function pageOf(hash, projects) {
  */
 export function addressIn({ pathname, search, hash }) {
   if (hash.startsWith('#/')) return hash;
-  return pathname === '/' || pathname === '/index.html' ? null : `#${pathname}${search}`;
+  const path = pathname.split('/').filter(Boolean).join('/');
+  return !path || path === 'index.html' ? null : `#/${path}${search}`;
 }
 
 /**
- * The address that a link's `href` opens in this page, or null for a link
- * elsewhere: one with only an address, or a whole URL of this oneloop that
- * names a page. Its other URLs, such as a file's, are no pages.
+ * The address that a link opens here, or null for a link elsewhere. A link to
+ * a page holds its address alone or its whole URL. This oneloop's other URLs,
+ * such as a file's, are no pages.
  * @param {string} href
  */
 export function linkAddress(href) {

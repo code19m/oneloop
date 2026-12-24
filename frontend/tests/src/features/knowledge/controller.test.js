@@ -192,6 +192,12 @@ test('file routes show one file, download-only formats and missing paths', async
   assert.match(t.d.querySelector('.knowledge-empty h2').textContent, /no longer here/);
 });
 
+test('a Knowledge address names its project by any prefix it has or had, or by its ID', () => {
+  const { controller } = fixture();
+  for (const name of ['WEB', 'old', 'p1']) assert.equal(controller.route(`knowledge/${name}/tree/guides`, null), 'p1', name);
+  assert.equal(controller.route('knowledge', 'p1'), 'p1', 'one that names none shows the project on screen');
+});
+
 test('full view opens a synced file in the file dialog with its path and date, until the page changes', async () => {
   const t = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md' });
   await painted(t);

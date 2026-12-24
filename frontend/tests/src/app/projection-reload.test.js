@@ -24,7 +24,7 @@ function page(context){
   });
   const api={bootstrap:held('bootstrap'),task:held('task'),epicTasks:held('epicTasks'),epicActivity:held('epicActivity'),roadmap:held('roadmap'),roadmapLanes:held('roadmapLanes'),boardView:held('boardView'),board:held('board')};
   const bootstrap=createBootstrapController({api,data}),reads=createReadController({api,data});
-  const app={context:()=>context,refresh(){},refreshCounts(){},refreshRoadmap(){},refreshTask(){},updateDocumentTitle(){}};
+  const app={context:()=>context,refresh(){},refreshCounts(){},refreshRoadmap(){},refreshTask(){},namePage(){}};
   const recovery={refreshSucceeded(){},refreshFailed(){},handleRouteError(){}};
   const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>app,getBridge:()=>null,getRecovery:()=>recovery,location:{get hash(){return context.hash??'#/roadmap';}}});
   return {data,calls,bootstrap,reads,reload,next:name=>calls.find(call=>call.name===name&&!call.done&&(call.done=true)),
@@ -103,7 +103,7 @@ test('a live refresh of an account page reloads the pages already shown, passive
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const bootstrap={idle:async()=>{},load:async()=>({stale:false})},reads={idle:async()=>{}};
   const bridge={loadCurrentRoute:async options=>{requests.push(options);return {stale:false};}};
-  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>({context:()=>context,updateDocumentTitle(){}}),getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/users'}});
+  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>({context:()=>context,namePage(){}}),getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/users'}});
   await reload({background:true});await reload();
   assert.deepEqual(requests,[{refresh:true,background:true},{refresh:true,background:false}]);
 });
@@ -111,7 +111,7 @@ test('a live refresh of an account page reloads the pages already shown, passive
 test('a refresh that removes the shown project names it when leaving',async()=>{
   const context={view:'task',projectId:'p2',taskId:'TWO-1'},toasts=[];
   const data=createLegacyData();hydrateLegacyData(data,projection('p2'));
-  const app={context:()=>context,toast:(...args)=>toasts.push(args),nav:(view,options)=>{context.view=view;context.projectId=options?.projectId??context.projectId;},updateDocumentTitle(){}};
+  const app={context:()=>context,toast:(...args)=>toasts.push(args),nav:(view,options)=>{context.view=view;context.projectId=options?.projectId??context.projectId;},namePage(){}};
   const bootstrap={idle:async()=>{},load:async()=>{hydrateLegacyData(data,{...projection('p1'),projects:[{id:'p1',name:'One',taskPrefix:'ONE',revision:1}]});return {stale:false};}};
   const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>null,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/task/TWO-1'}});
   await reload({background:true});
@@ -123,7 +123,7 @@ test('a refresh that shows the admin role is gone leaves an admin page or dialog
   for(const [view,modal] of [['users',null],['storage',null],['settings',null],['roadmap',{type:'user',id:'u2'}]]){
     const context={view,projectId:'p1',modal},toasts=[],calls=[];
     const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
-    const app={context:()=>({...context}),toast:(...args)=>toasts.push(args),nav:(next,options)=>{calls.push(['nav',next,options?.discard]);context.view=next;},closeOverlays:()=>{calls.push(['close']);context.modal=null;},updateDocumentTitle(){},refreshRoadmap(){},refreshCounts(){}};
+    const app={context:()=>({...context}),toast:(...args)=>toasts.push(args),nav:(next,options)=>{calls.push(['nav',next,options?.discard]);context.view=next;},closeOverlays:()=>{calls.push(['close']);context.modal=null;},namePage(){},refreshRoadmap(){},refreshCounts(){}};
     const bootstrap={idle:async()=>{},load:async()=>{hydrateLegacyData(data,{...projection('p1'),session:{userId:'u1',isAdmin:false},users:[{id:'u1',name:'Owner',isAdmin:false,isActive:true}]});return {stale:false};}};
     const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>({loadCurrentRoute:async()=>assert.fail('the admin page is not read again')}),getRecovery:()=>({refreshSucceeded(){}}),location:{hash:`#/${view}`}});
     await reload({background:true});
@@ -159,7 +159,7 @@ test('an unavailable destination is reported to the caller instead of the page w
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const missing=new ApiError('task not found',{status:404,code:'not_found'});
   const bootstrap={idle:async()=>{},load:async scope=>{if(scope.taskId)throw missing;return {stale:false};}};
-  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>({context:()=>context,refresh(){},updateDocumentTitle(){}}),getBridge:()=>null,getRecovery:()=>({handleRouteError:error=>routeErrors.push(error),refreshSucceeded(){}}),location:{hash:'#/inbox'}});
+  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>({context:()=>context,refresh(){},namePage(){}}),getBridge:()=>null,getRecovery:()=>({handleRouteError:error=>routeErrors.push(error),refreshSucceeded(){}}),location:{hash:'#/inbox'}});
   assert.deepEqual(await reload({taskId:'gone',routeErrors:false}),{stale:false,unavailable:true});
   assert.deepEqual(routeErrors,[]);
   await reload({taskId:'gone'});assert.deepEqual(routeErrors,[missing]);
@@ -305,15 +305,13 @@ test('a new tab sends this browser\'s last switch with its one read, and shows t
 
 test('a switch to a project its person can no longer open is forgotten, but only by its person',async t=>{
   const remembered=storage({'oneloop.project':JSON.stringify({userId:'u1',projectId:'p2'})});useGlobals(t,{localStorage:remembered});
-  const gone=new ApiError('project not found',{status:404,code:'not_found'});
-  const other=signInPage({view:'board',projectId:null,board:{},hash:'#/board/p2'},async scope=>{if(scope.projectId)throw gone;return {stale:false};},'u2');
-  await other.signIn.load();
-  assert.equal(remembered.values.has('oneloop.project'),true,'someone else who can\'t open it leaves the switch alone');
-  // The server opens the first project instead of the one it can't.
-  const {signIn,loads}=signInPage(null,async()=>({stale:false,projection:{selectedProjectId:'p1'}}));
-  await signIn.load();
-  assert.deepEqual(loads,[{view:'board',lastSwitch:{userId:'u1',projectId:'p2'}}]);
-  assert.equal(remembered.values.has('oneloop.project'),false);
+  // The server opens the first project, for the person who can no longer open the switch as for anyone else.
+  for(const [person,kept] of [['u2',true],['u1',false]]){
+    const {signIn,loads}=signInPage(null,async()=>({stale:false,projection:{selectedProjectId:'p1'}}),person);
+    await signIn.load();
+    assert.deepEqual(loads,[{view:'board',lastSwitch:{userId:'u1',projectId:'p2'}}],person);
+    assert.equal(remembered.values.has('oneloop.project'),kept,person);
+  }
 });
 
 /** Lanes of p1 that hold most of 2026, with a view of March to May. */

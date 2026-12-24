@@ -11,9 +11,8 @@
 .comment-reading { display:flex;min-width:0;flex-direction:column;align-items:stretch; }
 .comment-reading .description-preview { min-width:0; }
 .comment-reading.is-collapsed .description-preview::after { content:"";position:absolute;inset:auto 0 0;height:112px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);background:color-mix(in srgb,var(--description-blur-surface,var(--surface-canvas)) 15%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 85%);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 85%);pointer-events:none; }
-/* The text cuts what passes its box, so a link's focus ring stays close to it and has room at each side. */
+/* A long text cuts what passes its box, so a link's focus ring gets room at each side. */
 .comment-reading .comment-body-content { box-sizing:border-box;margin:2px -2px 0;padding-inline:2px;overflow-wrap:anywhere; }
-.comment-body-content a:focus-visible { outline-offset:0; }
 /* A comment has no frame around it, so the cut-off text fades into the card instead of ending at an edge. */
 .comment-reading.is-collapsed .comment-body-content { mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent); }
 .comment-reading .description-toggle { margin-top:6px; }

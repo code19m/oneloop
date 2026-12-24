@@ -73,7 +73,6 @@ export function createSignInLoad({ bootstrap, api, data, getApp, location = glob
         if (!(error instanceof ApiError) || ![403, 404].includes(error.status)) throw error;
         if (scope.taskId) return bootstrap.load({ view: 'metadata' });
         if (!scope.projectId) throw error;
-        if (person && last?.projectId === scope.projectId) rememberSwitch(person, null);
         return bootstrap.load({ view: scope.view });
       }
     },
@@ -106,7 +105,7 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
     // A bootstrap's answer still fits while its page shows; a newer bootstrap drops it by itself.
     const stillShown=()=>requestedScope===projectionScope();
     const complete=(result)=>{
-      if(requestIsCurrent()&&!result?.stale){recovery?.refreshSucceeded();app?.updateDocumentTitle();}
+      if(requestIsCurrent()&&!result?.stale){recovery?.refreshSucceeded();app?.namePage();}
       return result;
     };
     try{

@@ -2,7 +2,7 @@
 
 /** The view bridge's page changes: asking before typed text is lost, and loading what each page shows. */
 
-import { pageOf } from '../address.js';
+import { pageOf, readAddress } from '../address.js';
 
 /**
  * @param {import('../view-bridge.js').BridgeContext} ctx
@@ -66,6 +66,13 @@ export function installRoute(ctx, account) {
       if(['board','roadmap','settings','knowledge'].includes(current.view)&&current.projectId!==data.bootstrapProjectId&&data.projects.some((item)=>item.id===current.projectId)){
         if((await reloadBootstrap({background}))?.stale||!stillCurrent())return {stale:true};
         app.refreshAfterDialog();reuse=true;Object.assign(current,context());
+      }
+      // A project this tab doesn't know may be new, or have a new prefix. The
+      // server knows, and the page is not found only once it says so.
+      else if(!reuse&&current.view==='notfound'&&readAddress(routeHash).project!==null){
+        recovery.beginRouteLoad({now:true});
+        if((await reloadBootstrap({background}))?.stale||!stillCurrent())return {stale:true};
+        recovery.clearPageError();app.resolveRoute();app.refresh();reuse=true;Object.assign(current,context());
       }
       if(current.view==='board'){if(!reuse||!reads.adoptBoard(current.projectId,current.board))await reads.board(current.projectId,current.board,{skipUnchanged:true,background});}
       // A bootstrap for another page, such as after Page not found, has no epic counts.
