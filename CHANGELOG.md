@@ -46,9 +46,12 @@ All notable changes to oneloop are recorded here. The format follows
 
 - After a link that names a task by its ID, **Back** leaves the task at once.
   It took two steps before.
+- A page that loads again after an error no longer gets stuck while it loads.
+  This happened for a link to a task that doesn't exist, and when someone
+  changed something in the project at that moment.
 - Links in descriptions and in **Knowledge** show the keyboard focus. They had
-  no focus ring before, and at the end of a long description that
-  **Show more** opens, they stayed blurred.
+  no focus ring before, and in the part of a long description behind
+  **Show more**, they stayed blurred.
 - When someone comments on a task, a long comment that you opened keeps its
   place and its focus. It could go back to its start before.
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer

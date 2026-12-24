@@ -394,7 +394,8 @@ export function createRecoveryController({
     beginRouteLoad();
     Promise.resolve(loadRoute()).then((result)=>{
       cancelRouteLoading();
-      if(result?.stale)return;
+      // A live refresh overtook the read: the page still waits for one of its own, unless the person left it.
+      if(result?.stale){if(failedReads.has('route'))readFailed('route',retryRoute);return;}
       readWorked('route');pageError=null;pageReference=null;renderPreservingEditor();
     },(error)=>{cancelRouteLoading();if(!handleRouteError(error))readWorked('route');});
   }

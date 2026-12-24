@@ -361,18 +361,31 @@ test('comments and the reason a task is blocked link web addresses and task keys
  assert.equal(t.d.querySelector('.reply-reference a'),null,'a quote is a button to the comment it quotes');
 });
 
-test('a timeline row stays when only its time or whether its text is open changes, so focus in it stays too', () => {
+test('only the timeline rows that changed are drawn again: the others never leave the page, so what has focus or is scrolled in them stays', () => {
  let now=Date.now();
  const t=bootApp({route:'task/BIR-079',api:{serverNow:()=>now},prepare:D=>{Object.assign(D.tasks.find(x=>x.id==='BIR-079'),{
-  activity:[{id:'a1',who:'robin',ts:now-2,text:'created the task'}],comments:[{id:'c1',who:'robin',ts:now-1,text:'See BIR-064'},{id:'c2',who:'robin',ts:now,text:'Next'}]});}});
- const rows=()=>[...t.d.querySelectorAll('.timeline > [data-feed-key]')],times=()=>rows().map(row=>row.querySelector('time').textContent),drawn=rows();
- assert.deepEqual(times(),['· just now','just now','just now']);
- const link=drawn[1].querySelector('.cmt-body a');link.focus();t.A.toggleCommentText('BIR-079','c1');
- now+=60_000;t.A.refreshTaskActivity('BIR-079',false);
- assert.deepEqual(times(),['· 1m ago','1m ago','1m ago']);assert.equal(t.d.activeElement,link);
- assert.deepEqual(rows().map((row,index)=>row===drawn[index]),[true,true,true]);
- t.D.tasks.find(x=>x.id==='BIR-079').comments[1].text='Edited';t.A.refreshTaskActivity('BIR-079',false);
- assert.deepEqual(rows().map((row,index)=>row===drawn[index]),[true,true,false],'a new text draws its row');
+  activity:[{id:'a1',who:'robin',ts:now-3,text:'created the task'}],comments:['c1','c2','c3'].map((id,index)=>({id,who:'robin',ts:now-2+index,text:'See BIR-064'}))});}});
+ const timeline=t.d.querySelector('.timeline'),comments=t.D.tasks.find(x=>x.id==='BIR-079').comments,times=()=>[...timeline.querySelectorAll('time')].map(time=>time.textContent);
+ const changes=new t.w.MutationObserver(()=>{});changes.observe(timeline,{childList:true});
+ const redrawn=change=>{change();return changes.takeRecords().flatMap(record=>[...record.removedNodes]).map(row=>row.dataset.feedKey);},refresh=()=>t.A.refreshTaskActivity('BIR-079',false);
+ assert.deepEqual(times(),['· just now','just now','just now','just now']);
+ // Its time, and whether its long text is open, are no reason to draw a row again.
+ assert.deepEqual(redrawn(()=>{t.A.toggleCommentText('BIR-079','c1');now+=60_000;refresh();}),[]);
+ assert.deepEqual(times(),['· 1m ago','1m ago','1m ago','1m ago']);
+ assert.deepEqual(redrawn(()=>{comments[0].text='Edited';refresh();}),['comment-c1']);
+ assert.deepEqual(redrawn(()=>t.A.replyComment('BIR-079','c2')),['comment-c2']);
+ assert.deepEqual(redrawn(()=>{comments.push({id:'c4',who:'taylorwu',ts:now,text:'New'});refresh();}),[],'after a reply was started');
+});
+
+test('a folded text stays at the link that has the focus, also while another window has it, and shows its start once no link in it has', () => {
+ const t=boot((D,w)=>{
+  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.matches('.comment-body-content')?520:0;}});
+  D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'c1',who:'taylorwu',ts:Date.now(),text:'BIR-064 and BIR-060'}];
+ });
+ const text=t.d.querySelector('.comment-body-content'),[first,second]=text.querySelectorAll('a'),reach=link=>{link.focus();text.scrollTop=300;};
+ for(const [next,to,scrolled] of [['another link in it',second,300],['the text',text,0],['what follows',t.d.querySelector('.description-toggle'),0]]){reach(first);to.focus();assert.equal(text.scrollTop,scrolled,next);}
+ reach(first);first.dispatchEvent(new t.w.FocusEvent('focusout',{bubbles:true}));assert.equal(text.scrollTop,300,'another window');
+ t.A.refreshTaskActivity('BIR-079',false);t.module('views/app/collaboration.js').sizeCommentBodies();assert.equal(text.scrollTop,300,'its size is measured again');
 });
 
 test('a link or button in a comment keeps its focus when a change draws the comment again', () => {

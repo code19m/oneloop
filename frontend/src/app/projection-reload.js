@@ -150,7 +150,7 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       if(destinationError){
         // A caller that opens something from another page reports it there instead.
         if(scope.routeErrors===false)return {...loaded,unavailable:true};
-        recovery?.handleRouteError(destinationError,{background:!!scope.background});return loaded;
+        recovery?.handleRouteError(destinationError,{background:!!scope.background});return {...loaded,error:destinationError};
       }
       // The load may bring what the address names, such as a project that was
       // new to this tab. Its page then loads as it does after a sign-in.
@@ -165,7 +165,8 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       const windows=[];
       if(current.modal?.type==='pool'||current.modal?.poolId)windows.push(reads.pool(current.projectId,toWireScope(current.poolTab),false,undefined,readOptions));
       if(current.peek&&data.epics.some((item)=>item.id===current.peek))windows.push(reads.epic(current.peek,readOptions));
-      if(found)windows.push(bridge.loadCurrentRoute({reuseBootstrap:true,...readOptions}));
+      // Its error page went with that, so when the load fails, the page says so again. Retry reports its own failure.
+      if(found)windows.push(bridge.loadCurrentRoute({reuseBootstrap:true,...readOptions}).catch((error)=>{if(scope.background)recovery?.handleRouteError(error);throw error;}));
       else if(current.view==='board'&&data.projects.some((item)=>item.id===current.projectId)){
         // A Board bootstrap carries the first page of each column for its filters.
         if(!reads.adoptBoard(current.projectId,current.board))windows.push(reads.board(current.projectId,current.board,readOptions));

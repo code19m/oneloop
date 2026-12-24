@@ -61,7 +61,7 @@ function refreshTaskActivity(id,preserveComments=true) {
   // The link or button in focus gets it back when its row is drawn again, as after an edit.
   const alike=row=>[...row?.querySelectorAll('a,button')??[]].filter(el=>el.className===active.className&&el.getAttribute('href')===active.getAttribute('href'));
   const focusedKey=active?.closest?.('[data-feed-key]')?.dataset.feedKey,focusedAt=alike(existing.get(focusedKey)).indexOf(active);
-  const changed=[];
+  const changed=[];let drawn=false;
   const children=next.map(el=>{
     const old=existing.get(el.dataset.feedKey),markup=rowMarkup(el);
     if(old&&feedRowMarkup.get(old)===markup){
@@ -70,11 +70,12 @@ function refreshTaskActivity(id,preserveComments=true) {
       return old;
     }
     if(old&&preserveComments&&old.classList.contains('comment-row'))return old;
-    feedRowMarkup.set(el,markup);if(old)changed.push(el);return el;
+    feedRowMarkup.set(el,markup);drawn=true;if(old)changed.push(el);return el;
   });
   const gone=[...existing].filter(([key])=>!wanted.has(key)).map(([key,el])=>[el,rows.get(key)]),viewport=timeline.closest('.content')?.getBoundingClientRect();
   timeline.style.position='relative';
-  const held=holdComposer(()=>placeRows(timeline,children));
+  // Long comments fold before the comment box and the focus get their places back.
+  const held=holdComposer(()=>{placeRows(timeline,children);if(drawn)sizeCommentBodies();});
   if(children.length<=100)changed.forEach(el=>UIMotion.fade(el));
   if(gone.length<=20)fadeOutRows(timeline,gone,{listRect:timelineRect,viewport,height:before});
   if(active?.isConnected&&timeline.contains(active))active.focus({preventScroll:true});

@@ -1393,8 +1393,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .description-content:focus-visible { outline:2px solid var(--focus-ring);outline-offset:2px; }
 .field textarea.description-editor { min-height:96px;resize:none;overflow-y:auto; }
 
-/* Text readers have no input border: cover the entire clipping edge, with room for the focus ring of the text and its links. */
+/* Text readers have no input border: cover the entire clipping edge, with room for the focus ring of the text and its links. A folded text's height holds that room too. */
 .peek-description .description-preview { margin:-2px;overflow:hidden; }
+.peek-description.is-collapsed .description-preview { margin-bottom:2px; }
 .peek-description .description-content { padding:2px; }
 .peek-description .description-content:focus-visible { outline-offset:-2px; }
 .peek-description.is-collapsed .description-preview::after { inset-inline:0;bottom:0;border-radius:0; }

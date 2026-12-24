@@ -49,8 +49,7 @@ export function sizeDescription(animated = false) {
     const fullHeight=Math.max(input.tagName==='TEXTAREA'?96:0,input.scrollHeight+input.offsetHeight-input.clientHeight);
     const expandedLimit=Math.max(240,Math.round(innerHeight*.8));
     input.style.height=Math.min(fullHeight,expanded?expandedLimit:240)+'px';
-    // A folded text shows its start, or the link in it that has the focus.
-    input.style.overflowY=expanded?'auto':'hidden';input.scrollTop=expanded||input.contains(document.activeElement)?scrollTop:0;
+    input.style.overflowY=expanded?'auto':'hidden';scrollText(input,expanded,scrollTop);
     toggle.hidden=fullHeight<=240;section.classList.toggle('is-collapsed',fullHeight>240&&!expanded);
     toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
     if(input.tagName!=='TEXTAREA'){if(fullHeight>240&&(!expanded||fullHeight>expandedLimit))input.setAttribute('tabindex','0');else input.removeAttribute('tabindex');}
@@ -59,12 +58,23 @@ export function sizeDescription(animated = false) {
 }
 
 // The browser scrolls a folded text to a link that the keyboard reaches in it.
-// Once the focus leaves the text, it shows its start again.
+// Once no link in the text has the focus, it shows its start again.
+const holdsLink = (text, focused) => focused !== text && text.contains(focused);
 document.addEventListener('focusout', ({ target, relatedTarget }) => {
   const text = target.closest?.('.is-collapsed > .description-preview > *');
   // A link keeps the focus while another window has it.
-  if (text && document.activeElement !== target && !text.contains(relatedTarget)) text.scrollTop = 0;
+  if (text && document.activeElement !== target && !holdsLink(text, relatedTarget)) text.scrollTop = 0;
 });
+
+/** Scroll a description or comment that was just sized: an open one to where it was, a folded one to its start, or to the link in it that has the focus. */
+export function scrollText(text, expanded, scrollTop) {
+  const link = document.activeElement, atLink = !expanded && holdsLink(text, link);
+  text.scrollTop = expanded || atLink ? scrollTop : 0;
+  if (!atLink) return;
+  // Its new size may have moved the link past an edge, which it then clears by the 8px of `scroll-margin-block`.
+  const fold = text.getBoundingClientRect(), { top, bottom } = link.getBoundingClientRect(), above = top - 8 - fold.top, below = bottom + 8 - fold.bottom;
+  if (above < 0 !== below > 0) text.scrollTop += Math.abs(above) < Math.abs(below) ? above : below;
+}
 
 export function sizeDescriptionEditors() {
   document.querySelectorAll('[data-description-editor]').forEach(input=>{

@@ -162,7 +162,8 @@ test('an unavailable destination is reported to the caller instead of the page w
   const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>({context:()=>context,refresh(){},namePage(){}}),getBridge:()=>null,getRecovery:()=>({handleRouteError:error=>routeErrors.push(error),refreshSucceeded(){}}),location:{hash:'#/inbox'}});
   assert.deepEqual(await reload({taskId:'gone',routeErrors:false}),{stale:false,unavailable:true});
   assert.deepEqual(routeErrors,[]);
-  await reload({taskId:'gone'});assert.deepEqual(routeErrors,[missing]);
+  assert.deepEqual(await reload({taskId:'gone'}),{stale:false,error:missing},'so that Retry keeps the error page');
+  assert.deepEqual(routeErrors,[missing]);
 });
 
 test('a reload that brings what the address names opens its page, as after Retry or once someone has access',async()=>{
@@ -170,11 +171,14 @@ test('a reload that brings what the address names opens its page, as after Retry
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const bootstrap={idle:async()=>{},load:async()=>{const next=projection('p1');hydrateLegacyData(data,{...next,projects:[...next.projects,...added]});return {stale:false};}};
   const app={context:()=>({...context}),resolveRoute(){if(data.projects.some(item=>item.key==='NEW'))Object.assign(context,{view:'board',projectId:'p3'});},refreshCounts(){},refreshAfterDialog:()=>steps.push('page'),namePage(){}};
-  const bridge={loadCurrentRoute:async options=>{steps.push(options);return {stale:false};}};
-  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared')}),location:{hash:'#/board/NEW'}});
+  let failure=null;const bridge={loadCurrentRoute:async options=>{steps.push(options);if(failure)throw failure;return {stale:false};}};
+  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared'),handleRouteError:error=>steps.push(error)}),location:{hash:'#/board/NEW'}});
   await reload({background:true});assert.deepEqual(steps,[],'the project is still missing');
   added.push({id:'p3',name:'New',taskPrefix:'NEW',revision:1});
-  await reload();assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:false}]);
+  await reload();assert.deepEqual(steps.splice(0),['error cleared','page',{reuseBootstrap:true,background:false}]);
+  // Its error page is gone by then, so a load that fails shows its own.
+  context.view='notfound';failure=new ApiError('Busy',{status:503});
+  await assert.rejects(reload({background:true}),failure);assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:true},failure]);
 });
 
 test('a full refresh of the Board uses the cards its bootstrap carries, unless a column shows more than its first page',async()=>{

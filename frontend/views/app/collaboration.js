@@ -10,6 +10,7 @@ import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/
 import { reloadAttachments } from './attachments.js';
 import { multiHtml } from './controls.js';
 import { UIAction, ago, avatarHtml, esc, formatInstant, instanceDateKey, previousDate, setHTML } from './format.js';
+import { scrollText } from './forms.js';
 import {
   App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskLink, taskTrack,
   userById, visibleProjects,
@@ -83,8 +84,7 @@ function sizeCommentBodies(){
   if(isLong&&(!expanded||fullHeight>limit))body.setAttribute('tabindex','0');else body.removeAttribute('tabindex');
   toggle.hidden=!isLong;section.classList.toggle('is-collapsed',isLong&&!expanded);toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
  });
- // A folded text shows its start, or the link in it that has the focus.
- for(const {body,expanded,scrollTop} of bodies)body.scrollTop=expanded||body.contains(document.activeElement)?scrollTop:0;
+ for(const {body,expanded,scrollTop} of bodies)scrollText(body,expanded,scrollTop);
 }
 function mountCommentBodies(){
  cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;sizeCommentBodies();commentResizeObserver?.disconnect();
@@ -215,14 +215,13 @@ function holdComposer(change){
  if(!view||!box.isConnected||place.top>=view.bottom||place.bottom<=view.top)return false;
  panel.scrollTop+=box.getBoundingClientRect().top-place.top;return true;
 }
-/** Draw the open task's comments again, and with `composer` its comment box. */
-function redrawComments(taskId,composer=false){
- if(state.view!=='task'||state.taskId!==taskId)return;
- const task=taskById(taskId),timeline=document.querySelector('.task-page .timeline'),before=timeline?.getBoundingClientRect().height,rows=UIMotion.rows(timeline,'[data-comment]','data-comment');
- if(timeline){if(!holdComposer(()=>setHTML(timeline,feedHtml(task))))UIMotion.height(timeline,before);UIMotion.reflow(timeline,'[data-comment]','data-comment',rows);}
- if(composer){const home=document.querySelector('.comment-composer-home');if(home)setHTML(home,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
+/** Draw what changed in the open task's comments, and with `composer` its comment box. */
+function refreshComments(task,composer=false){
+ App.refreshTaskActivity(task.id,false);
+ const home=composer&&state.taskId===task.id&&document.querySelector('.task-page .comment-composer-home');
+ if(home){setHTML(home,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
+ mount();
 }
-function refreshComments(task,composer=false){redrawComments(task.id,composer);mount();}
 function taskFeedState(id){return taskPages.get(id)||{loaded:false,loading:true,error:false};}
 // Retain one serialization for the mounted task; metadata does not duplicate the feed.
 function feedSnapshotFor(task,meta=taskFeedState(task.id)){

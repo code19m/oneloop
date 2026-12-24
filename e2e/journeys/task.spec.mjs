@@ -377,11 +377,11 @@ test('comment readers avoid duplicate landmarks and focus only bounded bodies', 
 
 test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const { project, epic, task } = instance.projects[0], line = 'One more line\n', text = `${line.repeat(40)}https://example.com/guide\n${line.repeat(4)}`;
+  const { project, epic, task } = instance.projects[0], line = 'A line that a narrow window breaks into two or three, moving the link after it\n', text = `${line.repeat(18)}https://example.com/guide\n${line.repeat(4)}`;
   await command(instance.api, 'task.update', { taskId: task.id, description: text }, task.revision);
   await command(instance.api, 'epic.update', { epicId: epic.id, description: text }, epic.revision);
   await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: text, mentions: [] });
-  const reach = async (reader, meanwhile) => {
+  const reach = async (reader, ...changes) => {
     const body = reader.locator('.description-preview > *'), link = body.getByRole('link'), toggle = reader.locator('.description-toggle');
     // Its whole focus ring is in the fold and in the window, and the fold's end doesn't fade.
     const clear = () => link.evaluate((el, ring) => {
@@ -391,20 +391,25 @@ test('a link that the keyboard reaches in a folded text shows clearly there, and
     }, 2);
     await body.focus();
     await page.keyboard.press('Tab');
-    await expect(link).toBeFocused();
-    await expect.poll(clear).toBe(true);
-    await meanwhile?.();
-    await expect(link).toBeFocused();
-    expect(await clear()).toBe(true);
+    for (const change of [() => {}, ...changes]) {
+      await change(body);
+      await expect(link).toBeFocused();
+      await expect.poll(clear).toBe(true);
+    }
     await page.keyboard.press('Tab');
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveText('Show more');
     expect(await body.evaluate(el => el.scrollTop)).toBe(0);
   };
+  const resize = width => async body => {
+    const textHeight = () => body.evaluate(el => el.scrollHeight), before = await textHeight();
+    await page.setViewportSize({ width, height: 960 });
+    await expect.poll(textHeight).not.toBe(before);
+  };
   await openApp(page, instance, `task/${task.taskKey}`);
   await waitForLiveChannel(page);
-  await reach(page.locator('.task-description'));
-  await reach(page.locator('.comment-reading').first(), async () => {
+  await reach(page.locator('.task-description'), resize(390), resize(1440));
+  await reach(page.locator('.comment-reading').first(), resize(390), resize(1440), async () => {
     await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: 'From a teammate', mentions: [] });
     await expect(page.locator('.timeline')).toContainText('From a teammate');
   });

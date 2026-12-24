@@ -93,6 +93,8 @@ test('a project that this tab doesn\'t know opens once the server finds it, and 
     assert.equal(t.w.location.hash, `#/${page}/NEW`); assert.equal(t.w.history.length, 2, 'one step for the address');
     if (typeof answer === 'string') { assert(t.d.querySelector(answer), page); assert.equal(t.A.context().projectId, 'p1', page); }
     else { assert.equal(error(), answer === 404 ? 'Page not found' : 'Could not load this page'); assert.equal(title(), answer === 404 ? 'Page not found' : heading); }
+    // Another try leaves the error page while it is quick.
+    if (answer === 500) { const again = assert.rejects(t.bridge.loadCurrentRoute()); assert.equal(error(), 'Could not load this page'); await again; }
   }
 });
 
@@ -107,8 +109,8 @@ test('a task of a project that this tab doesn\'t know opens by its key or its ID
         project.projects = D.projects.splice(0, 1);
         for (const list of ['tracks', 'epics', 'milestones']) project[list] = D[list].splice(0);
       },
-      reads: { task: async () => { t.D.tasks.push(task); return { stale: false, task }; } },
-      // The bootstrap for the task's address brings its project.
+      // The bootstrap for the task's address brings its project, with its counts.
+      reads: { task: async () => { t.D.tasks.push(task); return { stale: false, task }; }, counts: () => assert.fail('the counts are there') },
       reloadBootstrap: async () => { for (const [list, items] of Object.entries(project)) t.D[list].push(...items); return { stale: false }; },
     });
     t.w.location.hash = `#/task/${name}`;
