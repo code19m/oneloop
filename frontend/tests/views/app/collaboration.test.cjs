@@ -347,6 +347,57 @@ test('long comments use the description reader while retaining mention markup', 
  t.A.toggleCommentText('BIR-079','long-root');assert.equal(toggle.textContent,'Show more');assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(body.style.height,'240px');assert.equal(body.getAttribute('tabindex'),'0');assert(body.closest('.comment-reading').classList.contains('is-collapsed'));
 });
 
+test('comments and the reason a task is blocked link web addresses and task keys around their mentions; a quote stays text', () => {
+ const text='BIR-060: @robin see BIR-064 and https://example.test/a, not XYZ-001',mentions=[{id:'robin',label:'robin',start:9,end:15}];
+ const t=boot(D=>{const task=D.tasks.find(x=>x.id==='BIR-079');
+  task.block={id:'b1',reason:text,revision:1,by:'robin',at:Date.now(),mentions};
+  task.comments=[{id:'c1',who:'robin',ts:1000,text,mentions},{id:'c2',who:'blairq',ts:2000,text:'Done',mentions:[],parentId:'c1',replyToId:'c1'}];
+ });
+ for(const body of [t.d.querySelector('[data-comment="c1"] .cmt-body'),t.d.querySelector('.task-block p')]){
+  assert.equal(body.textContent,text);assert.equal(body.querySelector('.comment-mention').textContent,'@robin');
+  assert.deepEqual([...body.querySelectorAll('a')].map(link=>[link.textContent,link.getAttribute('href'),link.target,link.rel]),
+   [['BIR-060','#/task/BIR-060','',''],['BIR-064','#/task/BIR-064','',''],['https://example.test/a','https://example.test/a','_blank','noopener noreferrer']]);
+ }
+ assert.equal(t.d.querySelector('.reply-reference a'),null,'a quote is a button to the comment it quotes');
+});
+
+test('only the timeline rows that changed are drawn again: the others never leave the page, so what has focus or is scrolled in them stays', () => {
+ let now=Date.now();
+ const t=bootApp({route:'task/BIR-079',api:{serverNow:()=>now},prepare:D=>{Object.assign(D.tasks.find(x=>x.id==='BIR-079'),{
+  activity:[{id:'a1',who:'robin',ts:now-3,text:'created the task'}],comments:['c1','c2','c3'].map((id,index)=>({id,who:'robin',ts:now-2+index,text:'See BIR-064'}))});}});
+ const timeline=t.d.querySelector('.timeline'),comments=t.D.tasks.find(x=>x.id==='BIR-079').comments,times=()=>[...timeline.querySelectorAll('time')].map(time=>time.textContent);
+ const changes=new t.w.MutationObserver(()=>{});changes.observe(timeline,{childList:true});
+ const redrawn=change=>{change();return changes.takeRecords().flatMap(record=>[...record.removedNodes]).map(row=>row.dataset.feedKey);},refresh=()=>t.A.refreshTaskActivity('BIR-079',false);
+ assert.deepEqual(times(),['· just now','just now','just now','just now']);
+ // Its time, and whether its long text is open, are no reason to draw a row again.
+ assert.deepEqual(redrawn(()=>{t.A.toggleCommentText('BIR-079','c1');now+=60_000;refresh();}),[]);
+ assert.deepEqual(times(),['· 1m ago','1m ago','1m ago','1m ago']);
+ assert.deepEqual(redrawn(()=>{comments[0].text='Edited';refresh();}),['comment-c1']);
+ assert.deepEqual(redrawn(()=>t.A.replyComment('BIR-079','c2')),['comment-c2']);
+ assert.deepEqual(redrawn(()=>{comments.push({id:'c4',who:'taylorwu',ts:now,text:'New'});refresh();}),[],'after a reply was started');
+});
+
+test('a folded text stays at the link that has the focus, also while another window has it, and shows its start once no link in it has', () => {
+ const t=boot((D,w)=>{
+  Object.defineProperty(w.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.matches('.comment-body-content')?520:0;}});
+  D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'c1',who:'taylorwu',ts:Date.now(),text:'BIR-064 and BIR-060'}];
+ });
+ const text=t.d.querySelector('.comment-body-content'),[first,second]=text.querySelectorAll('a'),reach=link=>{link.focus();text.scrollTop=300;};
+ for(const [next,to,scrolled] of [['another link in it',second,300],['the text',text,0],['what follows',t.d.querySelector('.description-toggle'),0]]){reach(first);to.focus();assert.equal(text.scrollTop,scrolled,next);}
+ reach(first);first.dispatchEvent(new t.w.FocusEvent('focusout',{bubbles:true}));assert.equal(text.scrollTop,300,'another window');
+ t.A.refreshTaskActivity('BIR-079',false);t.module('views/app/collaboration.js').sizeCommentBodies();assert.equal(text.scrollTop,300,'its size is measured again');
+});
+
+test('a link or button in a comment keeps its focus when a change draws the comment again', () => {
+ const t=boot(D=>{D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'c1',who:'taylorwu',ts:Date.now(),text:'BIR-064 comes before the rest of BIR-064'}];});
+ const row=()=>t.d.querySelector('[data-comment="c1"]'),comment=t.D.tasks.find(x=>x.id==='BIR-079').comments[0];
+ for(const [name,control] of [['a link',()=>[...row().querySelectorAll('.cmt-body a')].at(-1)],['a button',()=>row().querySelector('.reply-action')]]){
+  const drawn=control();drawn.focus();
+  comment.text='BIR-060, then '+comment.text;t.A.refreshTaskActivity('BIR-079',false);
+  assert(!drawn.isConnected);assert.equal(t.d.activeElement,control(),name);
+ }
+});
+
 test('comment readers disconnect when task scope is left', () => {
  const observers=[],t=boot((D,w)=>{w.ResizeObserver=class{constructor(callback){this.callback=callback;this.targets=[];observers.push(this);}observe(target){this.targets.push(target);}disconnect(){this.disconnected=true;}};D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'observer-comment',who:'taylorwu',ts:Date.now(),text:'A comment'}];}),commentObserver=observers.findLast(observer=>observer.targets.some(target=>target.classList?.contains('comment-reading')));
  assert(commentObserver);assert(!commentObserver.disconnected);t.module('views/app/collaboration.js').beforeCollaborationRender({userId:null,projectId:null,view:'auth',taskId:null});assert(commentObserver.disconnected);

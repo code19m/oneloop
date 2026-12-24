@@ -5,7 +5,9 @@
    server-backed actions to `App`. See frontend/README.md before changing an
    action. */
 
-import { pageOf, projectAddress, readAddress, rememberSwitch, taskAddress } from '../src/app/address.js';
+import {
+  pageOf, projectAddress, projectIdOf, projectNameOf, readAddress, rememberSwitch, taskAddress, withProject,
+} from '../src/app/address.js';
 import { onTouch, shortcut } from '../src/app/keys.js';
 import { UIMotion } from '../src/app/motion.js';
 import { checkPreviewAccess } from '../src/features/files/preview.js';
@@ -109,20 +111,25 @@ function renderAuth(mode) {
     <div class="logo" role="img" aria-label="oneloop">${I.logo}<span>${I.wordmark}</span></div>${recovery.expired?`<p class="auth-notice" role="alert">${keptInput?'Your session ended. Sign in again to keep what you typed.':'Your session ended. Sign in to continue.'}</p>`:''}${inner}</div></main>`;
 }
 
+/** What the title and a page that is still loading call each page. */
+const PAGE_NAMES={board:'Board',roadmap:'Roadmap',knowledge:'Knowledge base',inbox:'Inbox',profile:'Profile',users:'Users',settings:'Settings',storage:'Storage',task:'Task'};
 function documentTitle() {
   if(!D.session||!me()?.active||me()?.mustChange)return 'oneloop';
   if(recovery.pageError||['forbidden','notfound','no-projects'].includes(state.view))return 'oneloop';
-  const names={board:'Board',roadmap:'Roadmap',knowledge:'Knowledge base',inbox:'Inbox',profile:'Profile',users:'Users',settings:'Settings',storage:'Storage'};
   if(state.view==='task'){
     const task=taskById(state.taskId);
     if(!task||!canReadTask(task))return 'oneloop';
     return `${task.id} · ${task.title} · oneloop`;
   }
-  const label=names[state.view];if(!label)return 'oneloop';
+  const label=PAGE_NAMES[state.view];if(!label)return 'oneloop';
   const p=['board','roadmap','knowledge','settings'].includes(state.view)?project():null;
   return `${label}${p&&canReadProject(p.id)?` · ${p.name}`:''} · oneloop`;
 }
-function updateDocumentTitle(){const title=documentTitle();if(document.title!==title)document.title=title;}
+/** Name the page as its data does now, in the tab's title and in its address. */
+function namePage(){
+  const title=documentTitle();if(document.title!==title)document.title=title;
+  nameProject();
+}
 function awaitingServerTask() {
   return !!((state.view === 'notfound'||state.view==='task'&&taskById(state.taskId)?.detailsLoaded===false) && state.taskId &&
     location.hash.startsWith('#/task/') && !['403','404','deleted'].includes(recovery.pageError));
@@ -130,7 +137,8 @@ function awaitingServerTask() {
 
 function renderTopbar() {
   if (state.view === 'knowledge') return knowledge.topbar();
-  if (state.view === 'notfound') return awaitingServerTask() ? '<h1>Task</h1>' : '<h1>Page not found</h1>';
+  // A page that still loads, or failed to, may exist: only the server knows.
+  if (state.view === 'notfound') return `<h1>${(awaitingServerTask() || recovery.pageError && recovery.pageError !== '404') && PAGE_NAMES[readAddress(location.hash).page] || 'Page not found'}</h1>`;
   if (state.view === 'no-projects') return '<h1>Projects</h1>';
   if (state.view === 'forbidden') return '<h1>Access denied</h1>';
   if (state.view === 'roadmap') return roadmapTopbarHtml();
@@ -147,7 +155,7 @@ let rendering=false,paintedScope=null,backgroundRenderTimer=null,dialogPaintOwed
 // What waits for a press inside a page to end, after its click.
 const afterRelease=new Set();
 // A filter rewrites the Board's address, but the page stays, and so does focus in its search box.
-const renderScope=()=>JSON.stringify([D.session?.id,D.session?.userId,pageOf(location.hash),state.view,state.projectId,state.taskId,state.modal?.type,state.modal?.id,state.peek]);
+const renderScope=()=>JSON.stringify([D.session?.id,D.session?.userId,pageOf(location.hash,D.projects),state.view,state.projectId,state.taskId,state.modal?.type,state.modal?.id,state.peek]);
 // A render rebuilds an open dialog and loses its unsaved fields, so a change
 // that arrives under one paints when that dialog closes.
 function refreshAfterDialog(){
@@ -238,15 +246,15 @@ function renderContent() {
   if(state.modal?.type==='temppw'&&(!D.session||state.modal.ownerSession!==D.session.id||state.modal.ownerId!==me()?.id||!isAdmin()))state.modal=null;
   clearStaleTaskSave();
   today.setTime(instanceToday().getTime());
-  if (pendingConfirmation && (pendingConfirmation.session !== D.session?.id || pageOf(pendingConfirmation.hash) !== pageOf(location.hash) || !D.session)) pendingConfirmation.close(false, false);
+  if (pendingConfirmation && (pendingConfirmation.session !== D.session?.id || pageOf(pendingConfirmation.hash, D.projects) !== pageOf(location.hash, D.projects) || !D.session)) pendingConfirmation.close(false, false);
   checkPreviewAccess();
   beforeCollaborationRender({userId:me()?.id,projectId:state.projectId,view:state.view,taskId:state.taskId,modal:state.modal});
   const renderMotion = prepareRenderMotion();
   clearFilterMotion();
   hideEpicTip();
   closePop(true);
-  if (!D.session) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('login')); return; }
-  if (me().mustChange) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('change')); return; }
+  if (!D.session) { namePage();setHTML(document.getElementById('app'),renderAuth('login')); return; }
+  if (me().mustChange) { namePage();setHTML(document.getElementById('app'),renderAuth('change')); return; }
   if(state.view==='task'&&!canReadTask(taskById(state.taskId))){state.view='forbidden';state.peek=null;state.modal=null;}
   // An epic that the project lacks may be new: while the address names it, its panel waits for the Roadmap's own read.
   if(state.peek&&projectLoaded()){
@@ -259,7 +267,7 @@ function renderContent() {
   if (state.view === 'no-projects' && project()) resolveRoute();
   if (['settings','users','storage'].includes(state.view) && !isAdmin()) state.view = 'forbidden';
   if(!project()&&['roadmap','board','knowledge','settings'].includes(state.view))state.view='no-projects';
-  updateDocumentTitle();
+  namePage();
   const c = counts();
   const p = project() || {name:'No projects'};
   const u = me();
@@ -338,7 +346,7 @@ Object.assign(App, {
    * that shows still waits for the server.
    */
   context() { return { view:state.view, taskId:state.taskId, projectId:state.projectId, poolTab:state.poolTab, peek:state.peek, board:{trackIds:[...state.boardTracks],epicIds:[...state.boardEpics],assigneeIds:[...state.boardAssignees],search:state.boardQ,blocked:state.boardBlocked}, modal:state.modal ? { ...state.modal } : null, movePending:state.view==='board'?boardMovePending():state.view==='roadmap'?roadmapMovePending():false }; },
-  updateDocumentTitle,
+  namePage,
   replaceAddress,
   /**
    * Forget the project, page, Board filters, Roadmap scale and dialogs the tab
@@ -440,9 +448,10 @@ Object.assign(App, {
     const target=taskById(id),track=taskTrack(target);
     if(!target||!track){if(id)location.hash=taskAddress(id,commentId);return;}
     if(!canReadTask(target)){state.view='forbidden';state.peek=null;state.modal=null;render();return;}
-    state.projectId=track.projectId;state.sideOpen=false;state.view='task';state.taskId=id;state.menu=null;
-    // The address that led here stays, with the comment it names.
-    if(commentId||taskById(readAddress(location.hash).taskId)!==target)setLocalHash(taskAddress(id,commentId));
+    state.projectId=track.projectId;state.sideOpen=false;state.view='task';state.taskId=target.id;state.menu=null;
+    // An address that opened this task by its ID gets the key in place, so Back leaves the task at once.
+    const {taskId}=readAddress(location.hash),address=taskAddress(target.id,commentId);
+    if(taskId&&taskById(taskId)===target)rewriteAddress(address);else setLocalHash(address);
     render();
   },
   closeOverlays() { if (state.menu&&!state.modal&&!state.peek){dismissMenu();return;}if (state.modal?.poolId) { App.returnToPool(); return; } state.peek = state.peek && state.modal ? state.peek : null; state.modal = null; state.menu = null; if (dialogPaintOwed) render(); else renderOverlays(); },
@@ -505,35 +514,48 @@ function resolveRoute() {
     if(!task){state.view='notfound';return;}
     const track=taskTrack(task);
     if(!track){state.view='notfound';return;}
-    state.projectId=track.projectId;state.view=canReadTask(task)?'task':'forbidden';state.taskId=task.id;return;
+    state.projectId=track.projectId;state.view=canReadTask(task)?'task':'forbidden';state.taskId=task.id;
+    rewriteAddress(taskAddress(task.id,place.commentId));return;
   }
   if(place.page==='knowledge'){
     if(!showProject(knowledge.route(location.hash.replace(/^#\/?/,''),defaultProject())))return;
     state.view='knowledge';
   }else if(['board','roadmap','settings'].includes(place.page)){
-    if(!showProject(place.projectId??defaultProject()))return;
+    if(!showProject(place.project===null?defaultProject():projectIdOf(place.project,D.projects)))return;
     state.view=place.page;
     if(place.page==='board')showBoardFilters(place.filters);
     if(place.page==='roadmap'){showRoadmapScale(place.scale);setPeek(place.epicId);}
   }else{state.view=place.page;return;}
   // An older address, such as `#/board`, gets the project in place, and a
   // Roadmap's names what it shows: a scale it doesn't have is left out.
-  if(!place.projectId||place.page==='roadmap')replaceAddress();
+  if(project()&&(place.project===null||place.page==='roadmap'))replaceAddress();
+}
+/**
+ * Call the page's project by its task prefix in the address, in place, after an
+ * ID or an earlier prefix opened it or its prefix changed. An address that the
+ * page hasn't followed yet waits for its hash change.
+ */
+function nameProject(){
+  const {project:name}=readAddress(location.hash),projects=visibleProjects();
+  if(name!==null&&placeOf()===shownPlace)rewriteAddress(withProject(location.hash,projectNameOf(projectIdOf(name,projects),projects)));
 }
 /** The address of a page of the project on screen; the Board's carries its filters, the Roadmap's its scale and open epic. Other pages keep theirs. */
 function addressOf(view){
   if(!['board','roadmap','settings','knowledge'].includes(view))return ['inbox','profile','users','storage'].includes(view)?`#/${view}`:location.hash;
   if(!state.projectId)return `#/${view}`;
+  const name=projectNameOf(state.projectId,D.projects);
   // Knowledge builds its own addresses, which go on to a folder or a file.
-  if(view==='knowledge')return routeHash(state.projectId);
-  return projectAddress(view,state.projectId,view==='board'?{filters:boardFilters()}:view==='roadmap'?{scale:roadmapAddressScale(),epicId:state.peek}:{});
+  if(view==='knowledge')return routeHash(name);
+  return projectAddress(view,name,view==='board'?{filters:boardFilters()}:view==='roadmap'?{scale:roadmapAddressScale(),epicId:state.peek}:{});
 }
-/** Give the page another address in place, with no new history entry: the one of what it shows, as after a filter change, unless given. */
-function replaceAddress(address=addressOf(state.view)){
+/** Show another address of the same page in place, with no new history entry. */
+function rewriteAddress(address){
   if(location.hash===address)return;
   // A browser may refuse many changes in a short time; the page still shows them.
   try{history.replaceState(history.state,'',address);}catch{}
 }
+/** Show the page's address in place, as after a filter change. */
+function replaceAddress(){rewriteAddress(addressOf(state.view));}
 // Each history entry the views reach keeps its place in history.state, so
 // that Cancel after Back or Forward can step back to the entry that shows.
 const placeOf = () => history.state?.oneloopPlace;
@@ -562,7 +584,7 @@ function pushAddress(hash) {
 function staysOnPage(place) {
   if (recovery.pageError || place.page !== state.view) return false;
   if (state.view === 'task') return taskById(place.taskId)?.id === state.taskId;
-  return state.view === 'roadmap' && place.projectId === state.projectId
+  return state.view === 'roadmap' && place.project !== null && projectIdOf(place.project, D.projects) === state.projectId
     && (place.scale === roadmapAddressScale() || !place.scale && !!place.epicId)
     && (!place.epicId || !!epicById(place.epicId));
 }
@@ -570,6 +592,7 @@ function staysOnPage(place) {
 function showPart({ commentId, epicId }) {
   if (state.menu) dismissMenu(false);
   if (state.view === 'task') {
+    rewriteAddress(taskAddress(state.taskId, commentId));
     // As on a page that comes, the heading has focus until the comment takes it.
     if (commentId || document.activeElement === document.body) document.querySelector('.topbar h1')?.focus({ preventScroll:true });
     if (commentId) App.showComment(commentId);
@@ -586,7 +609,7 @@ let returning = null;
 function followAddress(hash) {
   const { href } = new URL(hash, location.href), place = readAddress(hash);
   // A comment or an epic is a part of the page that shows, not a page to go back from.
-  if (staysOnPage(place)) { replaceAddress(hash); showPart(place); return; }
+  if (staysOnPage(place)) { showPart(place); return; }
   discardedFor = href;
   // The browser reports no change to the address that shows already, such as the one of a page that failed to load.
   if (href === location.href) window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL:href, newURL:href }));
@@ -640,13 +663,16 @@ window.addEventListener('hashchange',(event)=>{
   // other address, once its text may be left.
   const place=readAddress(location.hash);
   if(!state.modal&&staysOnPage(place)){
-    discardedFor=null;shownPlace=placeOf();event.stopImmediatePropagation();showPart(place);return;
+    discardedFor=null;shownPlace=placeOf();event.stopImmediatePropagation();showPart(place);
+  }else{
+    // Staying keeps the page, so the route loader must not load the new one either.
+    if(!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
+    shownPlace=placeOf();
+    recovery.clearPageError();
+    state.peek=null;state.modal=null;state.menu=null;resolveRoute();render();
   }
-  // Staying keeps the page, so the route loader must not load the new one either.
-  if(!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
-  shownPlace=placeOf();
-  recovery.clearPageError();
-  state.peek=null;state.modal=null;state.menu=null;resolveRoute();render();
+  // An older name of the page that showed is no step of its own: go back onto that page's entry.
+  if(typed&&location.href===event.oldURL){shownPlace--;history.back();}
 });
 // ---------- global listeners ----------
 // A press anywhere on the page, as on Back to Board in the header, keeps what

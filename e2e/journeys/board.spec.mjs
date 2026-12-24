@@ -120,7 +120,7 @@ test('the Board keeps its filters and search in its address through a refresh, a
   await page.locator('.pop [data-v]').filter({ hasText: track.name }).click();
   await page.keyboard.press('Escape');
   await page.getByLabel('Filter tasks', { exact: true }).fill('seeded');
-  await expect(page).toHaveURL(`${instance.url}/#/board/${project.id}?search=seeded&track=${track.id}`);
+  await expect(page).toHaveURL(`${instance.url}/#/board/${project.taskPrefix}?search=seeded&track=${track.id}`);
   await expect(titles).toHaveText([task.title]);
   const requests = [];
   page.on('request', request => requests.push(new URL(request.url())));
@@ -130,7 +130,7 @@ test('the Board keeps its filters and search in its address through a refresh, a
   await expect(titles).toHaveText([task.title]);
   // One request loads the page with the filtered cards only, so it never shows the others first.
   const bootstraps = requests.filter(url => url.pathname === '/api/bootstrap');
-  expect(bootstraps.map(url => ['projectId', 'view', 'trackIds', 'search'].map(key => url.searchParams.get(key)))).toEqual([[project.id, 'board', track.id, 'seeded']]);
+  expect(bootstraps.map(url => ['projectId', 'view', 'trackIds', 'search'].map(key => url.searchParams.get(key)))).toEqual([[project.taskPrefix, 'board', track.id, 'seeded']]);
   expect(requests.filter(url => url.pathname.endsWith('/board-view'))).toEqual([]);
 });
 

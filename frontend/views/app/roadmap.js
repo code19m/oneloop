@@ -722,7 +722,7 @@ function roadmapScaleHtml() {
 /** Name what the Roadmap shows in its address: a picked scale, and the epic whose panel is open. */
 export function syncRoadmapAddress() {
   // A zoom step can run after Back or a link moved the tab to another page: that address stays.
-  if (state.view === 'roadmap' && pageOf(location.hash) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
+  if (state.view === 'roadmap' && pageOf(location.hash, D.projects) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
 }
 
 /** Show the zoom's scale as pressed in the header, and a picked scale in the address. */
@@ -1355,7 +1355,7 @@ Object.assign(App, {
     if(moved)focusMovedTrack(moved);
     else if(nav)keepFocus(navTrack,nav,shown);
     else if(focus)restoreOpener(focus);
-    App.updateDocumentTitle();
+    App.namePage();
     // Lanes slide up or down to their new places. Every lane shares its left edge, which a new scroll
     // position moves sideways at once, so that is no motion.
     const shift=(content.querySelector('.lane')?.getBoundingClientRect().left??0)-([...before.values()][0]?.left??0);

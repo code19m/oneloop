@@ -83,7 +83,7 @@ test('Search closes what shows over the page, and gives focus back to what opene
 test('while Search shows, the page and its messages take no input, and another page closes it for good', async ctx => {
   const t = boot(ctx); t.A.toast('Task saved'); t.openSearch();
   const messages = t.d.querySelector('#toast-region .toast-stack'); assert(messages.inert);
-  t.w.location.hash = '#/roadmap/p1'; await new Promise(resolve => t.w.addEventListener('hashchange', resolve, { once: true }));
+  t.w.location.hash = '#/roadmap/BIR'; await new Promise(resolve => t.w.addEventListener('hashchange', resolve, { once: true }));
   assert.equal(t.window(), null); assert(!messages.inert); assert.equal(t.A.context().view, 'roadmap');
   // Nothing of the closed window stays behind to close the next one.
   t.openSearch(); const second = t.window(); t.key('Escape'); t.openSearch(); assert(t.window()); assert.notEqual(t.window(), second);
@@ -141,7 +141,7 @@ test('under new results, what Knowledge found for the older query can\'t be open
   // Enter still waits for an answer that takes a while.
   await t.type('cashier'); await t.reply('work', { tasks: tasks(0) }); t.key('Enter'); t.tick(200); assert.equal(waits(), 6);
   await t.reply('knowledge', documents('cashier.md')); assert.equal(t.window(), null); await settle();
-  assert.equal(t.w.location.hash, '#/knowledge/p1/blob/cashier.md');
+  assert.equal(t.w.location.hash, '#/knowledge/BIR/blob/cashier.md');
 });
 
 test('Search says that it waits, that nothing was found and that it failed', async ctx => {
@@ -181,7 +181,7 @@ test('Enter before the results opens the first one once it comes', async ctx => 
   await t.type('card', { wait: 0 }); t.key('Enter'); assert.equal(t.asked().length, 2, 'without waiting for a pause');
   await t.reply('work', { tasks: tasks(0) }); assert(t.window());
   await t.reply('knowledge', documents('card limits.md')); assert.equal(t.window(), null); await settle();
-  assert.equal(t.w.location.hash, '#/knowledge/p1/blob/card%20limits.md');
+  assert.equal(t.w.location.hash, '#/knowledge/BIR/blob/card%20limits.md');
   t.openSearch(); await t.type('card'); await t.reply('work', { tasks: tasks(1) }); await t.reply('knowledge', documents());
   // The rows of the old query are not what was asked for, and new typing takes Enter back.
   await t.type('other', { wait: 0 }); t.key('Enter'); assert(t.window());

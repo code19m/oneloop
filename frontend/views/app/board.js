@@ -209,7 +209,7 @@ export function showBoardFilters(filters) {
 
 function applyBoardFilters(fromServer = false, { animate: motion = true } = {}) {
   if (!fromServer) cancelBoardSearch();
-  App.updateDocumentTitle();
+  App.namePage();
   if(!fromServer){App.replaceAddress();runtime().filterBoard(App.context().board).catch(report);return;}
   const board = document.querySelector('.board');
   if (!board || state.view !== 'board') return;

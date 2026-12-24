@@ -6,12 +6,14 @@
 import { readAddress } from '../../src/app/address.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { fadeOutRows, placeRows } from '../../src/app/rows.js';
+import { linkText } from '../../src/app/text-links.js';
 import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/wire.js';
 import { reloadAttachments } from './attachments.js';
 import { multiHtml } from './controls.js';
 import { UIAction, ago, avatarHtml, esc, formatInstant, instanceDateKey, previousDate, setHTML } from './format.js';
+import { scrollText } from './forms.js';
 import {
-  App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskTrack,
+  App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskLink, taskTrack,
   userById, visibleProjects,
 } from './model.js';
 import { askConfirmation, focusRests, openMenu } from './overlays.js';
@@ -67,12 +69,13 @@ function validTokens(text,tokens){let end=-1;return (tokens||[]).filter(m=>Numbe
 function updateText(t,text,kind='comment'){const d=kind==='block'?blockInputState(t):editor(t),old=d.text;if(kind==='comment'&&old!==text)d.interactionId=id('interaction');let prefix=0,suffix=0;while(prefix<old.length&&prefix<text.length&&old[prefix]===text[prefix])prefix++;while(suffix<old.length-prefix&&suffix<text.length-prefix&&old[old.length-1-suffix]===text[text.length-1-suffix])suffix++;const delta=text.length-old.length;
  d.mentions=(d.mentions||[]).flatMap(m=>m.end<=prefix?[m]:m.start>=old.length-suffix?[{...m,start:m.start+delta,end:m.end+delta}]:[]);d.text=text;d.mentions=validTokens(text,d.mentions);return d;
 }
-function renderText(c){let out='',pos=0;for(const m of validTokens(c.text,c.mentions)){out+=esc(c.text.slice(pos,m.start));out+=`<span class="comment-mention">${esc(c.text.slice(m.start,m.end))}</span>`;pos=m.end;}return out+esc(c.text.slice(pos));}
+function renderText(c){let out='',pos=0;for(const m of validTokens(c.text,c.mentions)){out+=linkText(c.text.slice(pos,m.start),taskLink);out+=`<span class="comment-mention">${esc(c.text.slice(m.start,m.end))}</span>`;pos=m.end;}return out+linkText(c.text.slice(pos),taskLink);}
 function commentBodyKey(c){return `comment-body-${c.id}`;}
 function commentBodyHtml(task,c){
  if(c.deleted)return `<div class="cmt-body"><span class="comment-removed">Comment removed</span></div>`;
- const key=commentBodyKey(c),expandedBody=expandedCommentBodies.has(key),bodyId=`${key}-content`;
- return `<section class="comment-reading${expandedBody?'':' is-collapsed'}" data-comment-body-key="${esc(key)}"><div class="description-preview"><div class="cmt-body comment-body-content" id="${esc(bodyId)}" role="group" aria-labelledby="comment-author-${esc(c.id)} comment-time-${esc(c.id)}">${renderText(c)}</div></div><button type="button" class="description-toggle" aria-controls="${esc(bodyId)}" aria-expanded="${expandedBody}" ${UIAction('toggleCommentText',task.id,c.id)} hidden>${expandedBody?'Show less':'Show more'}</button></section>`;
+ // Drawn folded: `sizeCommentBodies` opens what the reader opened, so opening a text is no reason to draw its row again.
+ const key=commentBodyKey(c),bodyId=`${key}-content`;
+ return `<section class="comment-reading is-collapsed" data-comment-body-key="${esc(key)}"><div class="description-preview"><div class="cmt-body comment-body-content" id="${esc(bodyId)}" role="group" aria-labelledby="comment-author-${esc(c.id)} comment-time-${esc(c.id)}">${renderText(c)}</div></div><button type="button" class="description-toggle" aria-controls="${esc(bodyId)}" aria-expanded="false" ${UIAction('toggleCommentText',task.id,c.id)} hidden>Show more</button></section>`;
 }
 // Read, then write, across the entire feed: each read after a write costs a layout.
 // Bodies are measured at their natural height, as a fold to zero would shrink the page under the reader.
@@ -82,12 +85,13 @@ function sizeCommentBodies(){
  for(const {body} of bodies){body.style.overflowY='hidden';body.style.height='auto';}
  const heights=bodies.map(({body})=>body.scrollHeight),limit=Math.max(240,Math.round(innerHeight*.8));
  bodies.forEach(({section,body,toggle,expanded},index)=>{
-  const fullHeight=heights[index],isLong=fullHeight>240;
-  body.style.height=Math.min(fullHeight,expanded?limit:240)+'px';body.style.overflowY=expanded?'auto':'hidden';
+  const fullHeight=heights[index],isLong=fullHeight>240,height=Math.min(fullHeight,expanded?limit:240);
+  // A text that shows whole cuts nothing off, such as the focus ring of a link on its last line.
+  body.style.height=height+'px';body.style.overflowY=height===fullHeight?'':expanded?'auto':'hidden';
   if(isLong&&(!expanded||fullHeight>limit))body.setAttribute('tabindex','0');else body.removeAttribute('tabindex');
   toggle.hidden=!isLong;section.classList.toggle('is-collapsed',isLong&&!expanded);toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
  });
- for(const {body,expanded,scrollTop} of bodies)body.scrollTop=expanded?scrollTop:0;
+ for(const {body,expanded,scrollTop} of bodies)scrollText(body,expanded,scrollTop);
 }
 function mountCommentBodies(){
  cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;sizeCommentBodies();commentResizeObserver?.disconnect();
@@ -218,14 +222,13 @@ function holdComposer(change){
  if(!view||!box.isConnected||place.top>=view.bottom||place.bottom<=view.top)return false;
  panel.scrollTop+=box.getBoundingClientRect().top-place.top;return true;
 }
-/** Draw the open task's comments again, and with `composer` its comment box. */
-function redrawComments(taskId,composer=false){
- if(state.view!=='task'||state.taskId!==taskId)return;
- const task=taskById(taskId),timeline=document.querySelector('.task-page .timeline'),before=timeline?.getBoundingClientRect().height,rows=UIMotion.rows(timeline,'[data-comment]','data-comment');
- if(timeline){if(!holdComposer(()=>setHTML(timeline,feedHtml(task))))UIMotion.height(timeline,before);UIMotion.reflow(timeline,'[data-comment]','data-comment',rows);}
- if(composer){const home=document.querySelector('.comment-composer-home');if(home)setHTML(home,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
+/** Draw what changed in the open task's comments, and with `composer` its comment box. */
+function refreshComments(task,composer=false){
+ App.refreshTaskActivity(task.id,false);
+ const home=composer&&state.taskId===task.id&&document.querySelector('.task-page .comment-composer-home');
+ if(home){setHTML(home,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
+ mount();
 }
-function refreshComments(task,composer=false){redrawComments(task.id,composer);mount();}
 function taskFeedState(id){return taskPages.get(id)||{loaded:false,loading:true,error:false};}
 // Retain one serialization for the mounted task; metadata does not duplicate the feed.
 function feedSnapshotFor(task,meta=taskFeedState(task.id)){

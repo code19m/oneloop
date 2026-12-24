@@ -1006,7 +1006,7 @@ test('a Roadmap without a picked scale opens at the one that fits its work, with
   // Three weeks of done work, the work in progress and six weeks of dates: Aug 29 to Oct 22.
   const fixture = boot('roadmap/p1', { prepare: D => { D.epics.find(epic => epic.id === 'e11').state = 'done'; } });
   assert.deepEqual(scales(fixture.d), pressed('Months'));
-  assert.equal(fixture.w.location.hash, '#/roadmap/p1');
+  assert.equal(fixture.w.location.hash, '#/roadmap/BIR');
   const { todayX } = timeline(fixture.d);
   assert(todayX() > RAIL && todayX() < 1000, 'today shows');
   // A quiet project: one task started ten days ago.
@@ -1025,30 +1025,30 @@ test('a Roadmap address opens at the scale it names, Back shows each entry\'s sc
   await go(t, () => { t.w.location.hash = '#/roadmap/p1?scale=quarters'; });
   assert.deepEqual(scales(t.d), pressed('Quarters'));
   await go(t, () => t.w.history.back());
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=weeks'); assert.deepEqual(scales(t.d), pressed('Weeks'));
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=weeks'); assert.deepEqual(scales(t.d), pressed('Weeks'));
   const other = boot('roadmap/p1?scale=days', { prepare: D => { D.epics.find(epic => epic.id === 'e11').state = 'done'; } });
   assert.deepEqual(scales(other.d), pressed('Months'), 'the fitted scale');
-  assert.equal(other.w.location.hash, '#/roadmap/p1'); assert.equal(other.w.history.length, 1, 'in place');
+  assert.equal(other.w.location.hash, '#/roadmap/BIR'); assert.equal(other.w.history.length, 1, 'in place');
 });
 
 test('a scale change rewrites the Roadmap address in place, and after a free zoom it names the nearest scale, which Back keeps', async t => {
   const r = boot();
   const { width } = timeline(r.d);
   r.A.setRoadmapScale('quarters');
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=quarters');
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=quarters');
   r.A.setRoadmapScale('weeks');
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=weeks'); assert.equal(r.w.history.length, 1);
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=weeks'); assert.equal(r.w.history.length, 1);
   /** Zoom out by `notches` wheel notches, of 15% each. */
   const zoomOut = notches => { t.mock.timers.enable({ apis: ['setTimeout'] }); for (let i = 0; i < notches; i++) zoomWheel(r.w, r.d.getElementById('rmScroll'), { deltaY: 100 }); t.mock.timers.tick(150); t.mock.timers.reset(); };
   // 26 px a day is nearest Weeks.
   zoomOut(1);
-  assert.deepEqual(scales(r.d), pressed(null)); assert.equal(r.w.location.hash, '#/roadmap/p1?scale=weeks');
+  assert.deepEqual(scales(r.d), pressed(null)); assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=weeks');
   const zoomed = width();
   await go(r, () => r.A.nav('board')); await go(r, () => r.w.history.back());
   assert.equal(width(), zoomed, 'Back keeps the free zoom');
   // 15 px a day is nearest Months, which a picked zoom names too.
   zoomOut(4);
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=months');
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=months');
 });
 
 test('a sign-out on purpose forgets the picked scale, so the next person\'s Roadmap fits the work', () => {
@@ -1058,7 +1058,7 @@ test('a sign-out on purpose forgets the picked scale, so the next person\'s Road
   t.A.clearAddress();
   // The next person signs in on the Board, then opens the Roadmap.
   t.A.resolveRoute(); t.A.nav('roadmap');
-  assert.equal(t.w.location.hash, '#/roadmap/p1'); assert.deepEqual(scales(t.d), pressed('Months'));
+  assert.equal(t.w.location.hash, '#/roadmap/BIR'); assert.deepEqual(scales(t.d), pressed('Months'));
 });
 
 // ---------- scales ----------
@@ -1331,17 +1331,17 @@ test('the epic drawer names its status, gives its dates, and offers New task to 
 });
 
 test('an address opens the epic it names, the address names the epic that is open, and closing it leaves focus on the epic', async () => {
-  const t = boot('roadmap/p1?scale=months&epic=e9', { actions: true });
+  const t = boot('roadmap/BIR?scale=months&epic=e9', { actions: true });
   await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
   assert.equal(t.d.querySelector('.peek-title').textContent, 'Reading reminder service');
   assert.deepEqual(t.reads.calls.filter(([name]) => name === 'epic').map(([, id]) => id), ['e9'], 'its tasks and activity come with the page');
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e9');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e9');
   t.A.dismissOverlays();
   assert.equal(t.d.querySelector('.peek'), null);
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months');
   assert.equal(t.d.activeElement.dataset.epic, 'e9');
   t.d.querySelector('[data-epic="e5"]').click();
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e5');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e5');
   assert.equal(t.w.history.length, 1, 'in place, as with the scale');
 });
 
@@ -1350,33 +1350,33 @@ test('an epic opened on its own Roadmap shows in place and keeps the scale, and 
   // boot.js loads a page's data from here.
   t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
   t.d.querySelector('.lane .kebab').click(); assert(t.d.querySelector('.menu'));
-  await t.bridge.followLink('#/roadmap/p1?epic=e9');
+  await t.bridge.followLink('#/roadmap/BIR?epic=e9');
   assert.equal(title(), 'Reading reminder service'); assert.equal(t.d.querySelector('.menu'), null);
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e9'); assert.equal(t.w.history.length, 1);
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e9'); assert.equal(t.w.history.length, 1);
   t.A.dismissOverlays();
-  t.w.location.hash = '#/roadmap/p1?epic=e5';
+  t.w.location.hash = '#/roadmap/BIR?epic=e5';
   await waitFor(title, 'a link in the page, or an address typed by hand, opens the panel too');
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e5');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e5');
   t.w.history.back();
   await waitFor(() => !title(), 'Back closes the panel');
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months');
   assert.deepEqual(loads, []); assert.equal(t.d.querySelector('.rm-canvas'), canvas, 'the Roadmap stays as it is');
 });
 
 test('an epic that this page has not heard of opens once the Roadmap is read, and is gone only when the Roadmap lacks it', async () => {
-  for (const route of ['roadmap/p1?scale=months', 'board/p1']) for (const exists of [true, false]) {
+  for (const route of ['roadmap/BIR?scale=months', 'board/BIR']) for (const exists of [true, false]) {
     const name = `${route}, ${exists ? 'added elsewhere' : 'deleted'}`;
     const t = boot(route, { actions: true, reads: { roadmap: async () => {
       if (exists) t.D.epics.push({ id: 'new', trackId: t.D.tracks[0].id, title: 'Added elsewhere', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
       t.A.refreshRoadmap(); return { stale: false };
     } } });
     t.w.addEventListener('hashchange', () => void t.bridge.loadCurrentRoute());
-    await t.bridge.followLink('#/roadmap/p1?scale=months&epic=new');
+    await t.bridge.followLink('#/roadmap/BIR?scale=months&epic=new');
     const toast = () => t.d.getElementById('toast-region').textContent;
     await waitFor(() => t.d.querySelector('.peek') || toast(), name);
     assert.equal(t.d.querySelector('.peek-title')?.textContent, exists ? 'Added elsewhere' : undefined, name);
     assert.equal(toast().includes('This epic is no longer available'), !exists, name);
-    assert.equal(t.w.location.hash, `#/roadmap/p1?scale=months${exists ? '&epic=new' : ''}`, name);
+    assert.equal(t.w.location.hash, `#/roadmap/BIR?scale=months${exists ? '&epic=new' : ''}`, name);
   }
 });
 
@@ -1394,23 +1394,23 @@ test('the panel of an epic that someone deletes closes and says so, and a dialog
     assert(toast().includes('This epic is no longer available'), name);
     if (dialog) { assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title', name); t.A.closeOverlays(); }
     assert.equal(t.d.querySelector('.peek,.modal'), null, name);
-    assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months', name);
+    assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months', name);
   }
 });
 
 test('an epic of a project that isn\'t loaded opens once it is, or says that it is gone', async () => {
   for (const [id, title, toast] of [['x1', 'Release 1.0', ''], ['gone', null, 'This epic is no longer available']]) {
-    const t = boot(`roadmap/p2?epic=${id}`, { reloadBootstrap: async () => {
+    const t = boot(`roadmap/ONE?epic=${id}`, { reloadBootstrap: async () => {
       t.D.bootstrapProjectId = 'p2';
       t.D.tracks.push({ id: 'x', projectId: 'p2', name: 'Releases', order: 0 });
       t.D.epics.push({ id: 'x1', trackId: 'x', title: 'Release 1.0', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
       return { stale: false };
     } });
-    assert.equal(t.d.querySelector('.peek'), null); assert.equal(t.w.location.hash, `#/roadmap/p2?epic=${id}`);
+    assert.equal(t.d.querySelector('.peek'), null); assert.equal(t.w.location.hash, `#/roadmap/ONE?epic=${id}`);
     await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
     assert.equal(t.d.querySelector('.peek-title')?.textContent ?? null, title);
     assert(t.d.getElementById('toast-region').textContent.includes(toast));
-    assert.equal(t.w.location.hash, title ? '#/roadmap/p2?epic=x1' : '#/roadmap/p2');
+    assert.equal(t.w.location.hash, title ? '#/roadmap/ONE?epic=x1' : '#/roadmap/ONE');
   }
 });
 

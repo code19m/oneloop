@@ -5,7 +5,7 @@
  * controller.js fetches the results and runs the window around them.
  */
 
-import { projectAddress, taskAddress } from '../../app/address.js';
+import { projectAddress, projectNameOf, taskAddress } from '../../app/address.js';
 import { ICONS } from '../../app/icons.js';
 import { escapeHtml as esc, highlight } from '../../app/markup.js';
 import { matchRanges, terms } from '../../data/matching.js';
@@ -17,7 +17,8 @@ import { baseName, fileMark, parentPath, routeHash } from '../knowledge/model.js
 /** @typedef {{words:string[],items:Hit[],nextCursor:string|null,total:number,failed?:boolean}} WorkGroup `failed` when its next rows didn't come */
 /** @typedef {Partial<Record<WorkGroupId,WorkGroup|null>>} Work */
 /** @typedef {{query:string,shown:number,files:{path:string,folder:boolean}[],documents:{path:string,hits:{heading:string,section:string|null,snippet:string}[],total:number}[],fileCount:number,hitCount:number}} Knowledge the server's answer, with the query it answers and how many rows show */
-/** @typedef {{projectId:string|null,projects:{id:string,name:string}[],query:string,lead:number}} Page the project on screen, every project's name, what is typed, and how many letters of an excerpt show before its first match */
+/** @typedef {import('../../app/address.js').NamedProject&{name:string}} Project */
+/** @typedef {{projectId:string|null,projects:Project[],query:string,lead:number}} Page the project on screen, every project, what is typed, and how many letters of an excerpt show before its first match */
 /** @typedef {{href:string,html:string}} Row */
 /**
  * `heading` is HTML, and `more` is what the row that shows the rest says, if
@@ -56,7 +57,7 @@ const row = ({ href, icon, key = '', title, marked = esc(title), done = false, w
 function workRow(/** @type {Hit} */ hit, /** @type {string[]} */ found, /** @type {Page} */ { projectId, projects, lead }) {
   const task = hit.type === 'task', done = hit.status === 'done', starts = { starts: true };
   return row({
-    href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : projectAddress('roadmap', hit.projectId, { epicId: hit.id }),
+    href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : projectAddress('roadmap', projectNameOf(hit.projectId, projects), { epicId: hit.id }),
     icon: ICONS[/** @type {keyof typeof ICONS} */ (task ? `st_${toLegacyStatus(hit.status)}` : done ? 'check' : 'roadmap')],
     key: task ? `<span class="mono">${hit.foundIn === 'key' ? `<mark>${esc(hit.key)}</mark>` : esc(hit.key)}</span>` : '',
     title: hit.title, marked: highlight(hit.title, found, starts), done,
@@ -97,15 +98,15 @@ const knowledgeHeading = (/** @type {Page} */ { projectId, projects }, count = '
 export function knowledgeGroups(knowledge, page) {
   if (!knowledge) return [];
   if (knowledge === 'waiting') return [{ id: 'knowledge', heading: knowledgeHeading(page), total: 0, rows: [], more: '', waiting: true }];
-  const projectId = String(page.projectId), found = terms(knowledge.query);
+  const project = projectNameOf(String(page.projectId), page.projects), found = terms(knowledge.query);
   const named = new Set(knowledge.files.map((file) => file.path));
   const results = [
     ...knowledge.files.map(({ path, folder }) => () => row({
-      href: routeHash(projectId, folder ? 'tree' : 'blob', path), icon: fileMark(path, folder),
+      href: routeHash(project, folder ? 'tree' : 'blob', path), icon: fileMark(path, folder),
       title: baseName(path), marked: highlight(baseName(path), found), where: parentPath(path), kind: folder ? 'Folder' : 'File',
     })),
     ...knowledge.documents.filter((document) => !named.has(document.path)).map(({ path, hits: [hit] }) => () => row({
-      href: routeHash(projectId, 'blob', path, hit.section ?? ''), icon: fileMark(path),
+      href: routeHash(project, 'blob', path, hit.section ?? ''), icon: fileMark(path),
       title: baseName(path), where: parentPath(path), label: hit.heading,
       excerpt: excerptHtml(hit.snippet, found, page.lead), kind: 'File',
     })),

@@ -1,45 +1,86 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lastSwitch, pageOf, projectAddress, readAddress, rememberSwitch, taskAddress } from '../../../src/app/address.js';
+import {
+  addressIn, lastSwitch, linkAddress, pageOf, projectAddress, projectIdOf, projectNameOf, readAddress, rememberSwitch, taskAddress, withProject,
+} from '../../../src/app/address.js';
 import { NO_ASSIGNEE } from '../../../src/data/board-filters.js';
+import { useGlobals } from '../../support/helpers.cjs';
 
+const UUID = '01a2a3e7-5290-7074-82fd-a9d1084b757c';
+/** The first project was `OLD` before it became `WEB`. */
+const projects = [{ id: UUID, key: 'WEB', earlierPrefixes: ['OLD'] }, { id: 'p2', key: 'APP', earlierPrefixes: [] }];
 const unfiltered = { search: '', trackIds: [], epicIds: [], assigneeIds: [], blocked: false };
 
 test('a Board address carries only the filters that are on, in a fixed order, and reads back the same', () => {
   const filters = { search: 'login page', trackIds: ['t2', 't1'], epicIds: ['e1'], assigneeIds: ['u2', NO_ASSIGNEE], blocked: true };
-  const address = projectAddress('board', 'p1', { filters });
-  assert.equal(address, '#/board/p1?search=login%20page&track=t1,t2&epic=e1&assignee=none,u2&blocked=1');
-  assert.deepEqual(readAddress(address), { page: 'board', projectId: 'p1', taskId: null, commentId: null, filters: { ...filters, trackIds: ['t1', 't2'], assigneeIds: [NO_ASSIGNEE, 'u2'] }, scale: null, epicId: null });
-  assert.equal(projectAddress('board', 'p1', { filters: unfiltered }), '#/board/p1');
-  assert.deepEqual(readAddress('#/board/p1?search=a+b&track=t1,,t1&blocked=yes').filters, { ...unfiltered, search: 'a b', trackIds: ['t1'] });
+  const address = projectAddress('board', 'WEB', { filters });
+  assert.equal(address, '#/board/WEB?search=login%20page&track=t1,t2&epic=e1&assignee=none,u2&blocked=1');
+  assert.deepEqual(readAddress(address), { page: 'board', project: 'WEB', taskId: null, commentId: null, filters: { ...filters, trackIds: ['t1', 't2'], assigneeIds: [NO_ASSIGNEE, 'u2'] }, scale: null, epicId: null });
+  assert.equal(projectAddress('board', 'WEB', { filters: unfiltered }), '#/board/WEB');
+  assert.deepEqual(readAddress('#/board/WEB?search=a+b&track=t1,,t1&blocked=yes').filters, { ...unfiltered, search: 'a b', trackIds: ['t1'] });
 });
 
 test('each page reads its project, task or nothing from the address, and an address it can\'t read is not found', () => {
-  const page = (hash) => { const { page: name, projectId, taskId } = readAddress(hash); return [name, projectId, taskId]; };
+  const page = (hash) => { const { page: name, project, taskId } = readAddress(hash); return [name, project, taskId]; };
   assert.deepEqual([
-    '#/roadmap/p1', '#/settings/p%2F1', '#/knowledge/p1/blob/guides/a.md?section=x', '#/task/ONE-1', '#/inbox',
+    '#/roadmap/WEB', '#/settings/p%2F1', '#/knowledge/WEB/blob/guides/a.md?section=x', '#/inbox',
+    '#/task/WEB-001', '#/task/web-001', '#/task/WEB-001?utm_source=mail', `#/task/${UUID}`,
     '', '#/', '#/board', '#/knowledge',
-    '#/board/p1/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x',
+    '#/board/WEB/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x', '#//task/WEB-001', '#/task/WEB-001/', '#/task/',
   ].map(page), [
-    ['roadmap', 'p1', null], ['settings', 'p/1', null], ['knowledge', 'p1', null], ['task', null, 'ONE-1'], ['inbox', null, null],
+    ['roadmap', 'WEB', null], ['settings', 'p/1', null], ['knowledge', 'WEB', null], ['inbox', null, null],
+    ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, UUID],
     ['roadmap', null, null], ['roadmap', null, null], ['board', null, null], ['knowledge', null, null],
-    ['notfound', null, null], ['notfound', null, null], ['notfound', null, null], ['notfound', null, null], ['notfound', null, null],
+    ...Array(8).fill(['notfound', null, null]),
   ]);
   assert.equal(projectAddress('settings', 'p/1'), '#/settings/p%2F1');
 });
 
 test('a comment and an epic have addresses on their page, which a part it doesn\'t know never changes', () => {
-  const names = (address) => { const { page, taskId, commentId, projectId, scale, epicId } = readAddress(address); return [page, taskId ?? projectId, commentId ?? scale, epicId]; };
-  assert.equal(taskAddress('ONE-1'), '#/task/ONE-1');
-  assert.equal(taskAddress('ONE-1', 'c/1'), '#/task/ONE-1?comment=c%2F1');
-  assert.equal(projectAddress('roadmap', 'p1', { epicId: 'e1' }), '#/roadmap/p1?epic=e1');
-  assert.equal(projectAddress('roadmap', 'p1', { scale: 'weeks', epicId: 'e1' }), '#/roadmap/p1?scale=weeks&epic=e1');
-  assert.deepEqual(names('#/task/ONE-1?comment=c%2F1'), ['task', 'ONE-1', 'c/1', null]);
-  assert.deepEqual(names('#/roadmap/p1?scale=weeks&epic=e1'), ['roadmap', 'p1', 'weeks', 'e1']);
+  const names = (address) => { const { page, project, taskId, commentId, scale, epicId } = readAddress(address); return [page, taskId ?? project, commentId ?? scale, epicId]; };
+  assert.equal(taskAddress('WEB-001'), '#/task/WEB-001');
+  assert.equal(taskAddress('WEB-001', 'c/1'), '#/task/WEB-001?comment=c%2F1');
+  assert.equal(projectAddress('roadmap', 'WEB', { epicId: 'e1' }), '#/roadmap/WEB?epic=e1');
+  assert.equal(projectAddress('roadmap', 'WEB', { scale: 'weeks', epicId: 'e1' }), '#/roadmap/WEB?scale=weeks&epic=e1');
+  assert.deepEqual(names('#/task/web-001?comment=c%2F1'), ['task', 'WEB-001', 'c/1', null]);
+  assert.deepEqual(names('#/roadmap/WEB?scale=weeks&epic=e1'), ['roadmap', 'WEB', 'weeks', 'e1']);
   // The Board's epic is a filter, and an empty or unknown part names nothing.
-  assert.deepEqual(names('#/board/p1?epic=e1'), ['board', 'p1', null, null]);
-  assert.deepEqual(names('#/task/ONE-1?comment=&file=plan.html'), ['task', 'ONE-1', null, null]);
-  for (const address of ['#/task/ONE-1?comment=c1', '#/roadmap/p1?epic=e1']) assert.equal(pageOf(address), address.split('?')[0], 'the page stays');
+  assert.deepEqual(names('#/board/WEB?epic=e1'), ['board', 'WEB', null, null]);
+  assert.deepEqual(names('#/task/WEB-001?comment=&file=plan.html'), ['task', 'WEB-001', null, null]);
+  for (const address of ['#/task/WEB-001?comment=c1', `#/roadmap/${UUID}?epic=e1`]) assert.equal(pageOf(address, projects), address.split('?')[0], 'the page stays');
+});
+
+test('an address names a project by any prefix it has or had, in any letter case, or by its ID, and is the same page by each', () => {
+  for (const name of ['WEB', 'web', 'OLD', 'old', UUID]) {
+    assert.equal(projectIdOf(name, projects), UUID, name);
+    assert.equal(pageOf(`#/knowledge/${name}/tree/guides?section=x`, projects), `#/knowledge/${UUID}/tree/guides`, name);
+    assert.equal(withProject(`#/board/${name}?track=t1`, projectNameOf(UUID, projects)), '#/board/WEB?track=t1', name);
+  }
+  assert.equal(projectIdOf('NONE', projects), 'NONE', 'an unknown name stays, so its page is not found');
+  assert.equal(projectNameOf('gone', projects), 'gone');
+  for (const address of ['#/board', '#/inbox', '#/task/WEB-001', '#/web/WEB']) assert.equal(withProject(address, 'APP'), address, address);
+});
+
+test('an address without # names the page its path does, and one after # wins', () => {
+  for (const [path, address] of [
+    ['/task/WEB-001', '#/task/WEB-001'], ['/board/WEB?blocked=1', '#/board/WEB?blocked=1'], ['/knowledge/WEB/tree/a%20b', '#/knowledge/WEB/tree/a%20b'],
+    ['/inbox', '#/inbox'], ['/task/WEB-001#top', '#/task/WEB-001'], ['/nonsense', '#/nonsense'],
+    ['/x/y#/task/WEB-001', '#/task/WEB-001'], ['/board/APP#/board/WEB', '#/board/WEB'],
+    // A web server reads extra slashes as one, or as none at the end.
+    ['//task/WEB-001', '#/task/WEB-001'], ['/task/WEB-001/', '#/task/WEB-001'], ['/board/WEB/?blocked=1', '#/board/WEB?blocked=1'],
+    ['/', null], ['//', null], ['/index.html', null], ['/?oauth_return=%2Foauth%2Fauthorize%3Fx', null], ['/#top', null],
+  ]) assert.equal(addressIn(new URL(`https://oneloop.test${path}`)), address, path);
+});
+
+test('a link to a page of this oneloop opens here, with or without #, and any other link leaves', (t) => {
+  useGlobals(t, { location: new URL('https://oneloop.test/x#/board/WEB') });
+  for (const [href, address] of [
+    ['#/task/WEB-001', '#/task/WEB-001'], ['https://oneloop.test/#/board/WEB?blocked=1', '#/board/WEB?blocked=1'],
+    ['https://oneloop.test/task/WEB-001', '#/task/WEB-001'], ['HTTPS://ONELOOP.TEST/board/WEB', '#/board/WEB'],
+    ['https://oneloop.test/', null], ['https://oneloop.test/api/attachments/a1/download', null], ['https://oneloop.test/healthz', null],
+    ['https://oneloop.test.example/task/WEB-001', null], ['http://oneloop.test/task/WEB-001', null], ['https://oneloop.test:8443/#/task/WEB-001', null],
+    ['https://user@example.test/#/task/WEB-001', null], ['/task/WEB-001', null], ['board/WEB', null], ['mailto:a@oneloop.test', null], ['https://', null],
+  ]) assert.equal(linkAddress(href), address, href);
 });
 
 test('this browser remembers the last switch with its person, only that person forgets it, and storage it may not use changes nothing', () => {

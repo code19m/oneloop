@@ -24,7 +24,7 @@ function page(context){
   });
   const api={bootstrap:held('bootstrap'),task:held('task'),epicTasks:held('epicTasks'),epicActivity:held('epicActivity'),roadmap:held('roadmap'),roadmapLanes:held('roadmapLanes'),boardView:held('boardView'),board:held('board')};
   const bootstrap=createBootstrapController({api,data}),reads=createReadController({api,data});
-  const app={context:()=>context,refresh(){},refreshCounts(){},refreshRoadmap(){},refreshTask(){},updateDocumentTitle(){}};
+  const app={context:()=>context,refresh(){},refreshCounts(){},refreshRoadmap(){},refreshTask(){},namePage(){}};
   const recovery={refreshSucceeded(){},refreshFailed(){},handleRouteError(){}};
   const bridge={readPanel:async options=>context.peek?reads.epic(context.peek,options):{stale:false}};
   const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>recovery,location:{get hash(){return context.hash??'#/roadmap';}}});
@@ -104,7 +104,7 @@ test('a live refresh of an account page reloads the pages already shown, passive
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const bootstrap={idle:async()=>{},load:async()=>({stale:false})},reads={idle:async()=>{}};
   const bridge={readPanel:async()=>({stale:false}),loadCurrentRoute:async options=>{requests.push(options);return {stale:false};}};
-  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>({context:()=>context,updateDocumentTitle(){}}),getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/users'}});
+  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>({context:()=>context,namePage(){}}),getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/users'}});
   await reload({background:true});await reload();
   assert.deepEqual(requests,[{refresh:true,background:true},{refresh:true,background:false}]);
 });
@@ -112,7 +112,7 @@ test('a live refresh of an account page reloads the pages already shown, passive
 test('a refresh that removes the shown project names it when leaving',async()=>{
   const context={view:'task',projectId:'p2',taskId:'TWO-1'},toasts=[];
   const data=createLegacyData();hydrateLegacyData(data,projection('p2'));
-  const app={context:()=>context,toast:(...args)=>toasts.push(args),nav:(view,options)=>{context.view=view;context.projectId=options?.projectId??context.projectId;},updateDocumentTitle(){}};
+  const app={context:()=>context,toast:(...args)=>toasts.push(args),nav:(view,options)=>{context.view=view;context.projectId=options?.projectId??context.projectId;},namePage(){}};
   const bootstrap={idle:async()=>{},load:async()=>{hydrateLegacyData(data,{...projection('p1'),projects:[{id:'p1',name:'One',taskPrefix:'ONE',revision:1}]});return {stale:false};}};
   const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>null,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/task/TWO-1'}});
   await reload({background:true});
@@ -124,7 +124,7 @@ test('a refresh that shows the admin role is gone leaves an admin page or dialog
   for(const [view,modal] of [['users',null],['storage',null],['settings',null],['roadmap',{type:'user',id:'u2'}]]){
     const context={view,projectId:'p1',modal},toasts=[],calls=[];
     const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
-    const app={context:()=>({...context}),toast:(...args)=>toasts.push(args),nav:(next,options)=>{calls.push(['nav',next,options?.discard]);context.view=next;},closeOverlays:()=>{calls.push(['close']);context.modal=null;},updateDocumentTitle(){},refreshRoadmap(){},refreshCounts(){}};
+    const app={context:()=>({...context}),toast:(...args)=>toasts.push(args),nav:(next,options)=>{calls.push(['nav',next,options?.discard]);context.view=next;},closeOverlays:()=>{calls.push(['close']);context.modal=null;},namePage(){},refreshRoadmap(){},refreshCounts(){}};
     const bootstrap={idle:async()=>{},load:async()=>{hydrateLegacyData(data,{...projection('p1'),session:{userId:'u1',isAdmin:false},users:[{id:'u1',name:'Owner',isAdmin:false,isActive:true}]});return {stale:false};}};
     const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>({loadCurrentRoute:async()=>assert.fail('the admin page is not read again')}),getRecovery:()=>({refreshSucceeded(){}}),location:{hash:`#/${view}`}});
     await reload({background:true});
@@ -140,16 +140,19 @@ function storage(entries={}){
 }
 
 test('the address decides what the bootstrap loads, and the project on screen fills in for an address without one',()=>{
-  const onScreen={context:()=>({projectId:'p1'})};
-  assert.deepEqual(routeScope('#/task/ONE-1',onScreen),{taskId:'ONE-1',view:'task'});
-  assert.deepEqual(routeScope('#/board/p2',onScreen),{projectId:'p2',view:'board'});
+  const app={context:()=>({projectId:'p1'})},projects=[{id:'p1',key:'ONE',earlierPrefixes:[]},{id:'p2',key:'TWO',earlierPrefixes:['OLD']}];
+  const onScreen=(hash,scope)=>routeScope(hash,projects,app,scope);
+  assert.deepEqual(onScreen('#/task/ONE-1'),{taskId:'ONE-1',view:'task'});
+  for(const name of ['TWO','old','p2'])assert.deepEqual(onScreen(`#/board/${name}`),{projectId:'p2',view:'board'},name);
   const filters=normalizeBoardFilters({search:'x',assigneeIds:['u1']});
-  assert.deepEqual(routeScope('#/board/p2?search=x&assignee=u1',onScreen),{projectId:'p2',view:'board',filters},'a filtered Board comes with its cards');
-  for(const scope of [{projectId:'p1'},{projectId:'p2',view:'board'}])assert.deepEqual(routeScope('#/board/p2?search=x',onScreen,scope),{view:'board',...scope},'a load that names another project or page leaves the filters out');
-  assert.deepEqual(routeScope('#/roadmap/p2',onScreen),{projectId:'p2',view:'roadmap'});
-  assert.deepEqual(routeScope('#/knowledge/p2/tree/guides',onScreen),{projectId:'p2',view:'metadata'});
-  assert.deepEqual(routeScope('#/inbox',onScreen),{projectId:'p1',view:'metadata'});
-  assert.deepEqual(routeScope('',null),{view:'roadmap'});
+  assert.deepEqual(onScreen('#/board/TWO?search=x&assignee=u1'),{projectId:'p2',view:'board',filters},'a filtered Board comes with its cards');
+  assert.deepEqual(onScreen('#/board/TWO?search=x',{projectId:'p2'}),{projectId:'p2',view:'board',filters:normalizeBoardFilters({search:'x'})},'also for a load that names the project by its ID');
+  for(const scope of [{projectId:'p1'},{projectId:'p2',view:'board'}])assert.deepEqual(onScreen('#/board/TWO?search=x',scope),{view:'board',...scope},'a load that names another project or page leaves the filters out');
+  assert.deepEqual(onScreen('#/roadmap/TWO'),{projectId:'p2',view:'roadmap'});
+  assert.deepEqual(onScreen('#/knowledge/TWO/tree/guides'),{projectId:'p2',view:'metadata'});
+  assert.deepEqual(onScreen('#/inbox'),{projectId:'p1',view:'metadata'});
+  assert.deepEqual(routeScope('#/board/TWO',[],null),{projectId:'TWO',view:'board'},'before the projects load, the server finds the project');
+  assert.deepEqual(routeScope('',[],null),{view:'roadmap'});
 });
 
 test('an unavailable destination is reported to the caller instead of the page when asked',async()=>{
@@ -157,10 +160,26 @@ test('an unavailable destination is reported to the caller instead of the page w
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const missing=new ApiError('task not found',{status:404,code:'not_found'});
   const bootstrap={idle:async()=>{},load:async scope=>{if(scope.taskId)throw missing;return {stale:false};}};
-  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>({context:()=>context,refresh(){},updateDocumentTitle(){}}),getBridge:()=>null,getRecovery:()=>({handleRouteError:error=>routeErrors.push(error),refreshSucceeded(){}}),location:{hash:'#/inbox'}});
+  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>({context:()=>context,refresh(){},namePage(){}}),getBridge:()=>null,getRecovery:()=>({handleRouteError:error=>routeErrors.push(error),refreshSucceeded(){}}),location:{hash:'#/inbox'}});
   assert.deepEqual(await reload({taskId:'gone',routeErrors:false}),{stale:false,unavailable:true});
   assert.deepEqual(routeErrors,[]);
-  await reload({taskId:'gone'});assert.deepEqual(routeErrors,[missing]);
+  assert.deepEqual(await reload({taskId:'gone'}),{stale:false,error:missing},'so that Retry keeps the error page');
+  assert.deepEqual(routeErrors,[missing]);
+});
+
+test('a reload that brings what the address names opens its page, as after Retry or once someone has access',async()=>{
+  const context={view:'notfound',projectId:'p1'},steps=[],added=[];
+  const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
+  const bootstrap={idle:async()=>{},load:async()=>{const next=projection('p1');hydrateLegacyData(data,{...next,projects:[...next.projects,...added]});return {stale:false};}};
+  const app={context:()=>({...context}),resolveRoute(){if(data.projects.some(item=>item.key==='NEW'))Object.assign(context,{view:'board',projectId:'p3'});},refreshCounts(){},refreshAfterDialog:()=>steps.push('page'),namePage(){}};
+  let failure=null;const bridge={readPanel:async()=>{steps.push('panel');return {stale:false};},loadCurrentRoute:async options=>{steps.push(options);if(failure)throw failure;return {stale:false};}};
+  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared'),handleRouteError:error=>steps.push(error)}),location:{hash:'#/board/NEW'}});
+  await reload({background:true});assert.deepEqual(steps.splice(0),['panel'],'the project is still missing');
+  added.push({id:'p3',name:'New',taskPrefix:'NEW',revision:1});
+  await reload();assert.deepEqual(steps.splice(0),['error cleared','page',{reuseBootstrap:true,background:false}]);
+  // Its error page is gone by then, so a load that fails shows its own.
+  context.view='notfound';failure=new ApiError('Busy',{status:503});
+  await assert.rejects(reload({background:true}),failure);assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:true},failure]);
 });
 
 test('a full refresh of the Board uses the cards its bootstrap carries, unless a column shows more than its first page',async()=>{
@@ -217,7 +236,7 @@ test('a checklist hint gives its Board card the new counts with one task read',a
 /** A sign-in of `person` on a page that shows `context`; the bootstrap records each load and answers with `answer`. */
 function signInPage(context,answer=async()=>({stale:false}),person='u1'){
   const loads=[],bootstrap={load:async scope=>{loads.push(scope);return answer(scope);}};
-  const signIn=createSignInLoad({bootstrap,api:{},data:{session:{id:'s1',userId:person}},getApp:()=>context&&{context:()=>context},location:{get hash(){return context?.hash??'#/board';}}});
+  const signIn=createSignInLoad({bootstrap,api:{},data:{session:{id:'s1',userId:person},projects:[]},getApp:()=>context&&{context:()=>context},location:{get hash(){return context?.hash??'#/board';}}});
   return {signIn,loads};
 }
 
@@ -303,15 +322,13 @@ test('a new tab sends this browser\'s last switch with its one read, and shows t
 
 test('a switch to a project its person can no longer open is forgotten, but only by its person',async t=>{
   const remembered=storage({'oneloop.project':JSON.stringify({userId:'u1',projectId:'p2'})});useGlobals(t,{localStorage:remembered});
-  const gone=new ApiError('project not found',{status:404,code:'not_found'});
-  const other=signInPage({view:'board',projectId:null,board:{},hash:'#/board/p2'},async scope=>{if(scope.projectId)throw gone;return {stale:false};},'u2');
-  await other.signIn.load();
-  assert.equal(remembered.values.has('oneloop.project'),true,'someone else who can\'t open it leaves the switch alone');
-  // The server opens the first project instead of the one it can't.
-  const {signIn,loads}=signInPage(null,async()=>({stale:false,projection:{selectedProjectId:'p1'}}));
-  await signIn.load();
-  assert.deepEqual(loads,[{view:'board',lastSwitch:{userId:'u1',projectId:'p2'}}]);
-  assert.equal(remembered.values.has('oneloop.project'),false);
+  // The server opens the first project, for the person who can no longer open the switch as for anyone else.
+  for(const [person,kept] of [['u2',true],['u1',false]]){
+    const {signIn,loads}=signInPage(null,async()=>({stale:false,projection:{selectedProjectId:'p1'}}),person);
+    await signIn.load();
+    assert.deepEqual(loads,[{view:'board',lastSwitch:{userId:'u1',projectId:'p2'}}],person);
+    assert.equal(remembered.values.has('oneloop.project'),kept,person);
+  }
 });
 
 /** Lanes of p1 that hold most of 2026, with a view of March to May. */

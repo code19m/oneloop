@@ -8,7 +8,7 @@ import { markdownInto } from '../../src/features/files/file-views.js';
 import { dateHtml, field, multiHtml, selectHtml, setSelectValue } from './controls.js';
 import { I, UIAction, d, esc, setHTML } from './format.js';
 import {
-  App, canRoadmap, epicById, epics, projectMembers, runtime, state, tracks, userById, userHandle, visibleProjects,
+  App, canRoadmap, epicById, epics, projectMembers, runtime, state, taskLink, tracks, userById, userHandle, visibleProjects,
 } from './model.js';
 
 // ---------- descriptions ----------
@@ -22,10 +22,9 @@ const mountedReaders=new WeakSet();
 
 /** Show the Markdown of each description reader, `[data-markdown]`, which holds its text until the renderer is there. */
 function mountReaders(){
-  const prefixes=new Set(visibleProjects().flatMap(project=>[project.key,...project.earlierPrefixes])),scope=[...prefixes].sort().join(),kept=shownMarkdown;
+  const scope=visibleProjects().flatMap(project=>[project.key,...project.earlierPrefixes]).sort().join(),kept=shownMarkdown;
   // A line break in the text is a line break, as in descriptions written before they showed as Markdown.
-  // Task keys of the projects the person can see become links, with any prefix a project had; others stay text.
-  const context={breaks:true,taskLink:key=>prefixes.has(key.slice(0,key.indexOf('-')))?'#/task/'+encodeURIComponent(key):null};
+  const context={breaks:true,taskLink};
   shownMarkdown=new Map();
   for(const reader of document.querySelectorAll('.description-content[data-markdown]')){
     const text=reader.getAttribute('data-markdown'),key=`${reader.id}\n${scope}\n${text}`;
@@ -50,12 +49,31 @@ export function sizeDescription(animated = false) {
     const fullHeight=Math.max(input.tagName==='TEXTAREA'?96:0,input.scrollHeight+input.offsetHeight-input.clientHeight);
     const expandedLimit=Math.max(240,Math.round(innerHeight*.8));
     input.style.height=Math.min(fullHeight,expanded?expandedLimit:240)+'px';
-    input.style.overflowY=expanded?'auto':'hidden';input.scrollTop=expanded?scrollTop:0;
+    input.style.overflowY=expanded?'auto':'hidden';scrollText(input,expanded,scrollTop);
     toggle.hidden=fullHeight<=240;section.classList.toggle('is-collapsed',fullHeight>240&&!expanded);
     toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
     if(input.tagName!=='TEXTAREA'){if(fullHeight>240&&(!expanded||fullHeight>expandedLimit))input.setAttribute('tabindex','0');else input.removeAttribute('tabindex');}
     if(animated)UIMotion.height(input,before);
   });
+}
+
+// The browser scrolls a folded text to a link that the keyboard reaches in it.
+// Once no link in the text has the focus, it shows its start again.
+const holdsLink = (text, focused) => focused !== text && text.contains(focused);
+document.addEventListener('focusout', ({ target, relatedTarget }) => {
+  const text = target.closest?.('.is-collapsed > .description-preview > *');
+  // A link keeps the focus while another window has it.
+  if (text && document.activeElement !== target && !holdsLink(text, relatedTarget)) text.scrollTop = 0;
+});
+
+/** Scroll a description or comment that was just sized: an open one to where it was, a folded one to its start, or to the link in it that has the focus. */
+export function scrollText(text, expanded, scrollTop) {
+  const link = document.activeElement, atLink = !expanded && holdsLink(text, link);
+  text.scrollTop = expanded || atLink ? scrollTop : 0;
+  if (!atLink) return;
+  // Its new size may have moved the link past an edge, which it then clears by the 8px of `scroll-margin-block`.
+  const fold = text.getBoundingClientRect(), { top, bottom } = link.getBoundingClientRect(), above = top - 8 - fold.top, below = bottom + 8 - fold.bottom;
+  if (above < 0 !== below > 0) text.scrollTop += Math.abs(above) < Math.abs(below) ? above : below;
 }
 
 export function sizeDescriptionEditors() {

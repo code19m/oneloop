@@ -246,7 +246,8 @@ test('Back saves a field that saves itself before the page changes, and does not
 
 test('Back with typed text puts the address back and asks, also through a redraw; Discard then goes without asking again', async () => {
   const t = bootApp({ route: 'roadmap' });
-  t.A.nav('board'); await settle();
+  // An address that names the Board's project by its ID, which its prefix then replaces in place.
+  t.w.location.hash = '#/board/p1'; await waitFor(() => t.w.location.hash === '#/board/BIR', 'the Board opens');
   t.A.openTask('BIR-079'); await settle();
   type(t.d.getElementById('cmtIn'), 'Half a thought');
   await back(t);
@@ -263,7 +264,7 @@ test('Back with typed text puts the address back and asks, also through a redraw
   await waitFor(() => t.A.context().view !== 'task', 'Discard leaves the task');
   assert.equal(ask(t), null, 'Discard asks once');
   // Cancel left history as it was, so Back still leads to the Board.
-  assert.equal(t.w.location.hash, '#/board/p1'); assert.equal(t.A.context().view, 'board');
+  assert.equal(t.w.location.hash, '#/board/BIR'); assert.equal(t.A.context().view, 'board');
 });
 
 test('a link to another page with typed text asks once, and Discard follows it', async () => {
@@ -300,8 +301,8 @@ test('a comment on the page that shows, and the address that shows, keep typed t
 test('Back between two entries with the same address counts, so Back from the next page still asks and leads there', async () => {
   // Each link adds an entry, whose address then becomes that of the entry before it.
   for (const [route, link, undo] of [
-    ['roadmap/p1?scale=months', '#/roadmap/p1?scale=months&epic=e9', t => t.A.closePeek()],
-    ['board/p1', '#/board/p1?blocked=1', t => t.A.clearBoardFilters()],
+    ['roadmap/BIR?scale=months', '#/roadmap/BIR?scale=months&epic=e9', t => t.A.closePeek()],
+    ['board/BIR', '#/board/BIR?blocked=1', t => t.A.clearBoardFilters()],
   ]) {
     const t = bootApp({ route }), address = `#/${route}`;
     t.w.location.hash = link; await waitFor(() => t.w.location.hash === link, link); await settle();

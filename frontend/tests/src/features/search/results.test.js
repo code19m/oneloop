@@ -5,7 +5,7 @@ import { countOf, groupsHtml, knowledgeGroups, workGroups } from '../../../../sr
 
 const { JSDOM } = createRequire(import.meta.url)('../../../support/dom.cjs');
 
-const page = { projectId: 'p1', projects: [{ id: 'p1', name: 'Harbor' }, { id: 'p2', name: 'Doʻkon & Co' }], query: 'card limit', lead: 20 };
+const page = { projectId: 'p1', projects: [{ id: 'p1', key: 'HBR', name: 'Harbor', earlierPrefixes: [] }, { id: 'p2', key: 'DK', name: 'Doʻkon & Co', earlierPrefixes: [] }], query: 'card limit', lead: 20 };
 const hit = (fields) => ({ type: 'task', id: 'u1', key: 'HBR-1', title: 'Card limits', status: 'planning', projectId: 'p1', foundIn: 'title', excerpt: null, commentId: null, author: null, ...fields });
 const group = (items, fields = {}) => ({ words: ['card'], items, nextCursor: null, total: items.length, ...fields });
 
@@ -25,9 +25,9 @@ test('a task or epic says where its words are, in which project, and opens there
     [{ title: 'Limits', foundIn: 'comment', excerpt: 'New <b>card</b>', commentId: 'c 1', author: 'Priya Raman' },
       { href: '#/task/HBR-1?comment=c%201', text: 'HBR-1 Limits Priya Raman New <b>card</b> Planning', marks: ['card'] }],
     [{ type: 'epic', id: 'e1', key: null, title: 'Card controls', projectId: 'p2', status: 'active' },
-      { href: '#/roadmap/p2?epic=e1', text: 'Card controls Doʻkon & Co Epic', marks: ['Card'] }],
+      { href: '#/roadmap/DK?epic=e1', text: 'Card controls Doʻkon & Co Epic', marks: ['Card'] }],
     [{ type: 'epic', id: 'e1', key: null, title: 'Card controls', status: 'done' },
-      { href: '#/roadmap/p1?epic=e1', text: 'Card controls Epic, done', marks: ['Card'] }],
+      { href: '#/roadmap/HBR?epic=e1', text: 'Card controls Epic, done', marks: ['Card'] }],
     // A long text starts a little before its first match, at a whole word.
     [{ title: 'Limits', foundIn: 'description', excerpt: 'Every month the customer sees what each payment card has spent' },
       { href: '#/task/HBR-1', text: 'HBR-1 Limits … what each payment card has spent Planning', marks: ['card'] }],
@@ -62,9 +62,9 @@ test('Knowledge lists names first, then the documents with the words in their te
   };
   const [found] = knowledgeGroups(knowledge, page);
   assert.deepEqual(found.rows.map(read), [
-    { href: '#/knowledge/p1/blob/product/card-limits.md', text: 'card-limits.md product File', marks: ['card', 'limit'] },
-    { href: '#/knowledge/p1/tree/card/limit', text: 'limit card Folder', marks: ['limit'] },
-    { href: '#/knowledge/p1/blob/notes.md?section=cash', text: 'notes.md Cash A limit for each discard File', marks: ['limit', 'card'] },
+    { href: '#/knowledge/HBR/blob/product/card-limits.md', text: 'card-limits.md product File', marks: ['card', 'limit'] },
+    { href: '#/knowledge/HBR/tree/card/limit', text: 'limit card Folder', marks: ['limit'] },
+    { href: '#/knowledge/HBR/blob/notes.md?section=cash', text: 'notes.md Cash A limit for each discard File', marks: ['limit', 'card'] },
   ]);
   assert.deepEqual([found.heading, found.more, found.old, countOf([found])], ['Knowledge <span>3</span> <em>Harbor</em>', '', false, '3 results']);
   assert.deepEqual(knowledgeGroups({ ...knowledge, shown: 1 }, page)[0].rows.length, 1);

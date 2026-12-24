@@ -2,6 +2,8 @@
 /* The state of the views and the projection they read: the open page, data
    lookups and permissions. */
 
+import { projectIdOf, taskAddress } from '../../src/app/address.js';
+
 export const D = window.DATA;
 // What boot.js installs before the views load: Recovery (connection, conflict
 // and unsaved-input handling) and the collaboration and Knowledge controllers
@@ -81,6 +83,11 @@ const memberRecord = (userId, projectId) => {
   return (p.members || []).find((m) => m.userId === userId) || null;
 };
 export const canReadProject = id => !!(me()?.active && D.projects.some(p=>p.id===id) && (me().admin||memberRecord(me().id,id)));
+/**
+ * The address of the task that `key`, found in a text, names, if its project
+ * is one this person can see: by its prefix or one it had before.
+ */
+export const taskLink = key => canReadProject(projectIdOf(key.slice(0, key.indexOf('-')), D.projects)) ? taskAddress(key) : null;
 // A task's own project counts while its track loads, as after a move to a new track.
 export const canReadTask = task => {const id=taskTrack(task)?.projectId??task?.projectId;return !!id&&canReadProject(id);};
 export const hasPermission = (permission, projectId) => {
