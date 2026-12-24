@@ -6,8 +6,10 @@ for (const theme of ['light', 'dark']) {
   test(`views and open controls have no serious accessibility violations (${theme})`, { tag: theme === 'light' ? '@smoke' : [] }, async ({ page, instance }) => {
     test.setTimeout(90_000);
     page.setDefaultTimeout(10_000);
-    // The task page is scanned with a chat on it: someone else's comment and the owner's reply to it.
+    // The Board and the task page are scanned with a blocked task. Its page also has a chat:
+    // someone else's comment and the owner's reply to it.
     const chatTask = instance.projects[0].task;
+    await command(instance.api, 'task.block', { taskId: chatTask.id, reason: 'Waiting for the API', mentions: [] }, chatTask.revision);
     const [question] = (await command(instance.writer, 'discussion.comment.create', { taskId: chatTask.id, content: 'Which API do we call?', mentions: [] })).entities;
     await command(instance.api, 'discussion.comment.create', { taskId: chatTask.id, content: 'The new one.', replyToId: question.id, mentions: [] });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
@@ -17,6 +19,7 @@ for (const theme of ['light', 'dark']) {
     await scan(page, 'login');
     await openApp(page, instance, 'board');
     await page.evaluate(value => Theme.set(value), theme);
+    await expect(page.locator('.card .blocked-badge')).toBeVisible();
     await scan(page, 'Board');
     await page.getByRole('button', { name: 'Task', exact: true }).click();
     const task = page.getByRole('dialog', { name: 'New task' });
@@ -34,6 +37,7 @@ for (const theme of ['light', 'dark']) {
     for (const route of ['roadmap', `task/${chatTask.taskKey}`, 'knowledge', 'inbox', 'settings']) {
       await page.evaluate(value => { location.hash = `#/${value}`; }, route);
       await expect.poll(() => page.evaluate(() => App.context().view)).toBe(route.startsWith('task/') ? 'task' : route);
+      if (route.startsWith('task/')) await expect(page.locator('.task-block')).toBeVisible();
       await scan(page, route);
     }
   });
