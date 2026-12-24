@@ -46,6 +46,7 @@ pub(in crate::domain) const TRACK_CONTENTS_SQL: &str =
 
 #[derive(Clone, Debug, Default)]
 pub struct BootstrapQuery {
+    /// The project's ID, or a task prefix it has or had.
     pub project_id: Option<String>,
     pub task_id: Option<String>,
     pub view: Option<String>,

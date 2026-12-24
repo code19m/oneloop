@@ -16,8 +16,15 @@ part of that piece of work. A task without an epic stays on its track.
 Give an epic an end date when its work has one. Work that never ends, such as
 small fixes, needs no epic: keep those tasks on their track.
 
-The address of the **Board**, the **Roadmap**, **Knowledge** and **Settings**
-names the project, so a refresh, a bookmark or a link opens the same project.
+Every page has its own address, so a refresh, a bookmark or a link opens the
+same page. The address of the **Board**, the **Roadmap**, **Knowledge** and
+**Settings** names the project by the prefix of its task keys, such as
+`#/board/WEB`. A task's address has its key, such as `#/task/WEB-042`. You can
+leave out the `#/`: `https://tasks.example.com/task/WEB-042` opens the same
+task. Only an address in **Knowledge** that ends in a name with a dot, such as
+`guide.md`, needs it. Older addresses keep working, also after a project's
+prefix changes, and the current address takes their place.
+
 An address without a project, such as an older bookmark, opens the project you
 last switched to in this browser, or else your first project. A link to a
 project you can't open shows **Page not found**. When you sign out, the
@@ -191,7 +198,7 @@ and it doesn't save the page as a file, except from inside an HTML file preview.
   Task keys of your projects, such as `WEB-042`, link to their tasks. Boxes in
   a task list show what the text says; to tick one, edit the text.
 - Links to other sites open in a new tab. Links to oneloop pages, such as a
-  task, open in the same tab, in descriptions and in Markdown files alike.
+  task, open in the same tab.
 - **Track** and **Epic** show where the task is. An epic stays on one track,
   so moving a task to another track takes it out of its epic, and a note under
   **Epic** says why. **Epic** offers the open epics of the task's track;
@@ -232,6 +239,7 @@ When something stops the work, choose **Block task** and write the reason.
 Mention people in the reason with `@` to notify them. The card then shows a
 **Blocked** badge.
 
+- Web addresses and task keys in the reason are links on the task's page.
 - The task keeps its status while it is blocked. **Unblock task** removes the
   block and notifies the assignees.
 - Done tasks can't be blocked. If you move a blocked task to Done, oneloop
@@ -321,6 +329,8 @@ read-only Board.
 - **Reply** answers a comment. You write the reply in the box at the bottom,
   and it shows the comment it answers above its text; choose that line to go to
   the comment.
+- Web addresses and task keys of your projects are links, as in a description.
+  Other text shows as you typed it.
 - You can edit and delete your own comments. Admins can edit and delete any
   comment. You can [undo a deletion](#undo-a-deletion).
 - To mention someone, type `@` and pick the person from the list. Only people

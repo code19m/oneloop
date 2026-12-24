@@ -14,9 +14,9 @@ const files = [
 ];
 
 test('routes name a project, a folder or file and an optional section', () => {
-  assert.deepEqual(parseRoute('knowledge'), { projectId: null, mode: 'tree', path: '', section: '', valid: true });
+  assert.deepEqual(parseRoute('knowledge'), { project: null, mode: 'tree', path: '', section: '', valid: true });
   assert.deepEqual(parseRoute('knowledge/p%201/blob/guides/on%20boarding.md?section=first-day'),
-    { projectId: 'p 1', mode: 'blob', path: 'guides/on boarding.md', section: 'first-day', valid: true });
+    { project: 'p 1', mode: 'blob', path: 'guides/on boarding.md', section: 'first-day', valid: true });
   assert.equal(parseRoute('knowledge/p1/tree/guides').path, 'guides');
   for (const route of ['knowledge/p1/raw/x', 'knowledge/p1/blob', 'knowledge/p1/blob/../secret', 'knowledge/p1/tree/%E0%A4%A']) {
     assert.equal(parseRoute(route).valid, false, route);

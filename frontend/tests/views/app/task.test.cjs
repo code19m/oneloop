@@ -237,14 +237,14 @@ const describedTask = (desc, options = {}) => taskPage({ actions: true, ...optio
 const click = (t, element) => element.dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, cancelable: true }));
 
 test('a description shows as Markdown, and a click on its text opens the editor, at the end where the browser can\'t place the caret', () => {
-  const source = '## Plan\n\n- [ ] Write **tests**\n\nSee BIR-064 and XYZ-001, `BIR-065` and [the guide](https://example.invalid/guide).\nA new line, as the text has it.';
+  const source = '## Plan\n\n- [ ] Write **tests**\n\nSee BIR-064 and XYZ-001, `BIR-065` and [the guide](https://example.invalid/guide) or http://localhost/task/BIR-065.\nA new line, as the text has it.';
   const t = describedTask(source), reader = () => t.d.getElementById('task-description-content');
   assert.equal(t.d.getElementById('task-description'), null, 'no editor until the person opens it');
   assert.equal(reader().querySelector('.markdown-body h2').textContent, 'Plan');
   assert(reader().querySelector('p br'), 'a line break in the text is a line break');
   assert.equal(reader().querySelector('input[type=checkbox]').disabled, true, 'task lists stay read-only');
   assert.deepEqual([...reader().querySelectorAll('a')].map(link => [link.textContent, link.getAttribute('href'), link.className]),
-    [['BIR-064', '#/task/BIR-064', 'task-key-link'], ['the guide', 'https://example.invalid/guide', '']], 'keys of projects the person can see link to their tasks; other keys and code stay text');
+    [['BIR-064', '#/task/BIR-064', 'task-key-link'], ['the guide', 'https://example.invalid/guide', ''], ['http://localhost/task/BIR-065', '#/task/BIR-065', '']], 'keys of projects the person can see link to their tasks, as do addresses of oneloop; other keys and code stay text');
   // A click on a link follows it, and one that ends a selection keeps it.
   t.w.addEventListener('click', event => event.preventDefault(), { once: true });
   click(t, reader().querySelector('a[href^="https:"]'));

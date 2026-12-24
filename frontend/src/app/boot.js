@@ -3,6 +3,7 @@
 import { createBuildMonitor } from './build-info.js';
 import { showStartupError } from './main.js';
 
+import { addressIn } from './address.js';
 import { createApiClient, ApiError } from '../data/api-client.js';
 import { createBootstrapController } from '../data/bootstrap-controller.js';
 import { createCommandGateway } from '../data/command-gateway.js';
@@ -63,7 +64,7 @@ const bootstrap = createBootstrapController({ api, data, writes:gateway, onReady
 const reads = createReadController({api,data,writes:gateway,onBoard:()=>app?.context?.().view==='board'?app.refreshBoard():app?.refreshCounts(),onRoadmap:()=>app?.refreshRoadmap(),onPool:()=>app?.refreshPool(),onTask:(task)=>{const context=app?.context?.();if(context?.view==='task'&&context.taskId===task.id)app.refreshTask(task.id);},onEpic:()=>app?.refreshEpic(),onCounts:()=>app?.refreshCounts(),onError:()=>{}});
 const reloadProjection = createProjectionReload({data,bootstrap,reads,getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>recovery});
 const signInLoad = createSignInLoad({bootstrap,api,data,getApp:()=>app});
-const routeScope = (scope) => scopeOfRoute(location.hash, app, scope);
+const routeScope = (scope) => scopeOfRoute(location.hash, data.projects, app, scope);
 runtimeHooks = createRuntimeHooks({ api, gateway, data, reload: reloadProjection });
 
 const auth = createAuthController({
@@ -111,6 +112,9 @@ runtimeHooks.subscribe(change=>{
 
 try {
   void buildMonitor.check();
+  // An address without `#`, such as /task/WEB-042, gets it before anything reads the address.
+  const address=addressIn(location);
+  if(address!==null&&address!==location.hash)history.replaceState(history.state,'','/'+address);
   signInLoad.prefetch();
   await auth.initialize();
   ({ App: app } = await import('../../views/app.js'));

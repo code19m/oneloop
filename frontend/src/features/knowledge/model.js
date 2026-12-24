@@ -5,18 +5,18 @@
 import { escapeHtml } from '../../app/markup.js';
 
 /** @typedef {{path:string,size:number,kind:string|null,updatedAt:number,version?:string}} KnowledgeFile */
-/** @typedef {{projectId:string|null,mode:'tree'|'blob',path:string,section:string,valid:boolean}} KnowledgeRoute */
+/** @typedef {{project:string|null,mode:'tree'|'blob',path:string,section:string,valid:boolean}} KnowledgeRoute */
 /** @typedef {{name:string,path:string,folder:boolean,updatedAt:number,kind:string|null}} Entry */
 
-/** Parse a route such as `knowledge/<projectId>/blob/guides/setup.md?section=install`. */
+/** Parse a route such as `knowledge/WEB/blob/guides/setup.md?section=install`. Its project stays as the address names it. */
 export function parseRoute(route) {
   const [pathPart, query = ''] = String(route ?? '').replace(/^#?\/?/, '').split('?');
   const parts = pathPart.split('/');
   /** @type {KnowledgeRoute} */
-  const parsed = { projectId: null, mode: 'tree', path: '', section: '', valid: parts[0] === 'knowledge' };
+  const parsed = { project: null, mode: 'tree', path: '', section: '', valid: parts[0] === 'knowledge' };
   if (!parsed.valid) return parsed;
   try {
-    parsed.projectId = parts[1] ? decodeURIComponent(parts[1]) : null;
+    parsed.project = parts[1] ? decodeURIComponent(parts[1]) : null;
     if (parts.length > 2) {
       if (!['tree', 'blob'].includes(parts[2])) parsed.valid = false;
       parsed.mode = parts[2] === 'blob' ? 'blob' : 'tree';
@@ -30,11 +30,14 @@ export function parseRoute(route) {
   return parsed;
 }
 
-/** The hash for a folder (`tree`) or a file (`blob`), with an optional section anchor. */
-export function routeHash(projectId, mode = 'tree', path = '', section = '') {
+/**
+ * The hash for a folder (`tree`) or a file (`blob`) of the project that
+ * addresses call `project`, with an optional section anchor.
+ */
+export function routeHash(project, mode = 'tree', path = '', section = '') {
   const encoded = path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '';
   const query = section ? '?' + new URLSearchParams({ section }) : '';
-  return `#/knowledge/${encodeURIComponent(projectId)}/${mode}${encoded}${query}`;
+  return `#/knowledge/${encodeURIComponent(project)}/${mode}${encoded}${query}`;
 }
 
 export const baseName = (/** @type {string} */ path) => path.split('/').at(-1) ?? path;
@@ -77,13 +80,13 @@ export function iconKind(/** @type {string} */ path, folder = false) {
  * The Knowledge route for a relative Markdown link, or null when it leaves
  * the knowledge base or names nothing in it.
  */
-export function resolveLink(/** @type {string} */ value, /** @type {string} */ fromPath, /** @type {KnowledgeFile[]} */ files, /** @type {string} */ projectId) {
+export function resolveLink(/** @type {string} */ value, /** @type {string} */ fromPath, /** @type {KnowledgeFile[]} */ files, /** @type {string} */ project) {
   const target = relativeTarget(value, fromPath);
   if (!target) return null;
   // A link with only a fragment or query stays on its file; `''` is the root.
   const path = target.path ?? fromPath;
-  if (path && fileAt(files, path)) return routeHash(projectId, 'blob', path, target.fragment);
-  if (folderExists(files, path)) return routeHash(projectId, 'tree', path);
+  if (path && fileAt(files, path)) return routeHash(project, 'blob', path, target.fragment);
+  if (folderExists(files, path)) return routeHash(project, 'tree', path);
   return null;
 }
 

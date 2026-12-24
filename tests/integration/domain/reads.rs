@@ -415,6 +415,35 @@ async fn hidden_and_missing_resources_have_identical_http_errors() {
 }
 
 #[tokio::test]
+async fn a_bootstrap_opens_a_project_by_its_id_and_by_every_prefix_it_has_or_had() {
+    let f = fixture().await;
+    let payload = json!({"projectId":"p1","taskPrefix":"NEW"});
+    let rename = command(DomainOperation::UpdateProject, payload, "rename", Some(1));
+    f.service.execute(&f.admin, rename).await.unwrap();
+    // The member can open the first project only: the second one's names say
+    // no more than a name nobody has.
+    for (name, opened) in [
+        ("p1", Some("p1")),
+        ("NEW", Some("p1")),
+        ("new", Some("p1")),
+        ("ONE", Some("p1")),
+        ("one", Some("p1")),
+        ("p2", None),
+        ("TWO", None),
+        ("NONE", None),
+    ] {
+        let query = BootstrapQuery {
+            project_id: Some(name.into()),
+            ..BootstrapQuery::default()
+        };
+        match f.service.bootstrap(&f.member, query).await {
+            Ok(view) => assert_eq!(view.selected_project_id.as_deref(), opened, "{name}"),
+            Err(error) => assert_eq!((error.code(), opened), ("not_found", None), "{name}"),
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_bootstrap_opens_the_project_of_a_switch_only_for_its_person_while_they_can_open_it() {
     let f = fixture().await;
     let app = router(&f);
