@@ -1,0 +1,137 @@
+// HTML previews: a file's page runs its scripts, opens its links through the
+// app, and has no other way to reach another site.
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { test, expect, openApp } from '../support/test.mjs';
+import { listen, names, waysIn, waysPage } from '../support/ways-out.mjs';
+
+/** Attach the page and open it in the file view. */
+async function preview(page, name, html) {
+  await page.locator('#attIn').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(html) });
+  await page.locator('.attachment-title').filter({ hasText: name }).click();
+  await expect(page.locator('iframe.html-preview')).toBeVisible();
+}
+
+const report = `<!doctype html><title>Weekly report</title>
+<label>Filter <input name="filter"></label><ul><li>Slow export</li><li>Login fails</li></ul>
+<a href="https://code.example/pull/214">PR #214</a>
+<label>Order <input name="order"></label><button>Find order</button>
+<script>
+const [filter, order] = document.querySelectorAll('input');
+filter.oninput = () => {
+  localStorage.filter = filter.value;
+  for (const item of document.querySelectorAll('li')) item.hidden = !item.textContent.includes(localStorage.filter);
+};
+document.querySelector('button').onclick = () => open('https://shop.example/orders/' + order.value);
+</script>`;
+
+test('an HTML report runs its scripts, opens its links and asks about an address that a script made', { tag: '@smoke' }, async ({ page, context, instance }) => {
+  await context.route(/^https:\/\/(code|shop)\.example\//, (route) => route.fulfill({ body: 'Another site' }));
+  await page.clock.install();
+  await openApp(page, instance);
+  await preview(page, 'report.html', report);
+  const view = page.frameLocator('iframe.html-preview');
+  await view.getByLabel('Filter').fill('export');
+  await expect(view.getByRole('listitem')).toHaveText(['Slow export']);
+  // Its origin is its own, so it can't use the app around it.
+  expect(await view.getByRole('list').evaluate(() => origin)).toBe('null');
+
+  // A link that is written in the file opens at once.
+  let tab = context.waitForEvent('page');
+  await view.getByRole('link', { name: 'PR #214' }).click();
+  await expect(await tab).toHaveURL('https://code.example/pull/214');
+  await (await tab).close();
+
+  // The next one waits a second, and the question half a second for its reader.
+  await page.clock.fastForward(1000);
+  await view.getByLabel('Order').fill('1042');
+  await view.getByRole('button', { name: 'Find order' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Open shop.example?' });
+  await expect(question).toContainText('https://shop.example/orders/1042');
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.clock.fastForward(500);
+  tab = context.waitForEvent('page');
+  await question.getByRole('button', { name: 'Open' }).click();
+  await expect(await tab).toHaveURL('https://shop.example/orders/1042');
+  await (await tab).close();
+
+  // The report is as it was, and Escape in it closes the file.
+  await expect(view.getByRole('listitem')).toHaveText(['Slow export']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.attachment-title')).toBeFocused();
+});
+
+test('a newer version of the file that shows waits until its reader asks for it', async ({ page, instance }) => {
+  const upload = async (html) => {
+    const response = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
+      headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(html.length) },
+      multipart: { file: { name: 'plan.html', mimeType: 'text/html', buffer: Buffer.from(html) } },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const old = await upload('<h1>First plan</h1>');
+  await openApp(page, instance);
+  await page.locator('.attachment-title').click();
+  const heading = page.frameLocator('iframe.html-preview').getByRole('heading');
+  await expect(heading).toHaveText('First plan');
+  await upload('<h1>Second plan</h1>');
+  const removed = await instance.api.delete(`/api/attachments/${old.id}?expectedRevision=${old.revision}`, { headers: { 'Idempotency-Key': randomUUID() } });
+  expect(removed.ok(), await removed.text()).toBeTruthy();
+  const show = page.getByRole('dialog').getByRole('button', { name: 'Show new version' });
+  await expect(show).toBeVisible();
+  await expect(heading).toHaveText('First plan');
+  await show.click();
+  await expect(heading).toHaveText('Second plan');
+});
+
+/** Replace the page's frame with a copy for each way, and return what presses the button in the copy of one. */
+async function showWays(page) {
+  const centers = await page.evaluate(async (names) => {
+    const frame = document.querySelector('iframe'), host = frame.parentElement;
+    // Without the class, the app doesn't take them for the file it shows.
+    const copies = names.map((name) => Object.assign(frame.cloneNode(), { name, className: '', style: 'width: 100%; height: 100%; border: 0' }));
+    host.style.cssText = 'display: grid; grid-template-columns: repeat(10, 1fr); grid-auto-rows: 80px';
+    host.replaceChildren(...copies);
+    await Promise.all(copies.map((copy) => new Promise((resolve) => { copy.onload = resolve; })));
+    return Object.fromEntries(copies.map((copy) => { const box = copy.getBoundingClientRect(); return [copy.name, [box.x + box.width / 2, box.y + box.height / 2]]; }));
+  }, names);
+  return (name) => page.mouse.click(...centers[name]);
+}
+
+// Firefox and WebKit have no Connection-Allowlist yet, and nothing else stops a
+// call there. WebKit also connects ahead, for a hint and for a link that it then blocks.
+const mayGetOut = {
+  chromium: [],
+  firefox: ['rtc'],
+  webkit: ['rtc', 'rtcCandidate', 'preconnect', 'framePreconnect', 'linkInNewTab'],
+};
+
+test('an HTML preview reaches no other site, by any way that an unprotected page can', { tag: '@smoke' }, async ({ page, context, instance, browserName, browserErrors }) => {
+  // The console tells of each way that the browser stops.
+  browserErrors.stop();
+  const [inside, outside] = await Promise.all([listen(), listen()]);
+  const unprotected = createServer((request, response) => response.setHeader('Content-Type', 'text/html').end(request.url === '/' ? '<!doctype html><main><iframe src="/ways">' : waysPage(outside.urls)));
+  try {
+    await openApp(page, instance);
+    await preview(page, 'ways-out.html', waysPage(inside.urls));
+    const press = await showWays(page);
+    for (const name of names) await press(name);
+    // The same page without a policy, pressed later: when every way got out of
+    // that one, those of the preview had their time too.
+    await once(unprotected.listen(0, '127.0.0.1'), 'listening');
+    const other = await context.newPage();
+    await other.goto(`http://127.0.0.1:${unprotected.address().port}/`);
+    const pressOutside = await showWays(other), last = names.at(-1);
+    const waiting = expect.poll(() => waysIn(browserName).filter((name) => !outside.reached.has(name)), { message: 'ways that didn’t get out of the unprotected page', timeout: 20_000 });
+    for (const name of names.slice(0, -1)) await pressOutside(name);
+    await waiting.toEqual([last]);
+    await pressOutside(last);
+    await waiting.toEqual([]);
+    expect([...inside.reached].filter((name) => !mayGetOut[browserName].includes(name)), 'ways out of the preview').toEqual([]);
+  } finally {
+    unprotected.close(); inside.close(); outside.close();
+  }
+});

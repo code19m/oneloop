@@ -36,13 +36,16 @@ refuses unknown `ONELOOP_` variables, so a shell that exports it can't run
 ## Layout
 
 - `journeys/` groups tests by what a user does: `startup`, `board`, `roadmap`,
-  `task`, `attachments`, `pool`, `inbox`, `knowledge`, `administration`,
-  `accessibility`, `dates` and `integrations` (MCP and OAuth clients). Tag a
-  journey `{ tag: '@smoke' }` when it guards a core path and stays fast.
+  `task`, `attachments`, `html-previews`, `pool`, `inbox`, `knowledge`,
+  `administration`, `accessibility`, `dates` and `integrations` (MCP and OAuth
+  clients). Tag a journey `{ tag: '@smoke' }` when it guards a core path and
+  stays fast.
 - Journeys import `test`, `expect`, `command` and the helpers below from
   `support/test.mjs`. The Knowledge journeys also use `support/git-server.mjs`,
   a local HTTPS Git host that runs `git http-backend` with a self-signed
-  certificate from `openssl`.
+  certificate from `openssl`. The HTML preview journeys also use
+  `support/ways-out.mjs`, the ways for a page to reach another site. Add a new
+  one there.
 - `playwright.config.mjs` is the single configuration. Traces, screenshots and
   reports go to `target/e2e-results` and `target/e2e-report`.
 
