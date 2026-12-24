@@ -1431,7 +1431,7 @@ async fn upload_that_fails_during_a_backup_can_retry_with_its_key() {
         "{finished:?}"
     );
     sleep(Duration::from_secs(10)).await;
-    drop(backup);
+    backup.unlock().unwrap();
     let AttachmentUpload::Pending(mut retry) = begin().await.unwrap() else {
         panic!("a failed upload must not replay")
     };

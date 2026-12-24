@@ -40,7 +40,7 @@ use crate::{
     auth::Actor,
     blocking::{Lane, PerPerson},
     collaboration::{ActivityInput, record_activity_tx, record_system_activity_tx},
-    db::DataLayout,
+    db::{DataLayout, FileLock},
     disk::DiskAdmission,
 };
 
@@ -214,7 +214,7 @@ impl FileService {
         }
     }
 
-    async fn acquire_file_maintenance_gate(&self) -> AppResult<std::fs::File> {
+    async fn acquire_file_maintenance_gate(&self) -> AppResult<FileLock> {
         self.take_lock(DataLayout::file_maintenance_lock).await
     }
 
