@@ -1,4 +1,5 @@
 use oneloop::{
+    AppError,
     auth::ActorSource,
     collaboration::{
         ActivityInput, CollaborationRuntime, CollaborationService, InboxFilter, NotificationInput,
@@ -1232,8 +1233,8 @@ async fn personal_pool_activity_is_owner_private_even_from_members_and_admins() 
     assert!(seen["team"].contains("dave"));
 }
 
-/// Paused Tokio time lets the five-second writer admission timeout elapse
-/// without waiting for it in real time.
+/// The paused clock moves on whenever every task waits, so the worker's wait
+/// for the writer takes no real time.
 #[tokio::test(start_paused = true)]
 async fn a_writer_timeout_does_not_stop_notification_delivery() {
     let SeededProject {
@@ -1262,52 +1263,58 @@ async fn a_writer_timeout_does_not_stop_notification_delivery() {
     })
     .await
     .unwrap();
-    // Hold the single writer so the worker's first delivery times out.
+    // Hold the single writer from another runtime: a blocking operation of
+    // this one would stop the clock.
     let (entered, started) = tokio::sync::oneshot::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
     let writer_db = db.clone();
-    let writer = tokio::spawn(async move {
-        writer_db
-            .transaction(move |_| {
+    let writer = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(writer_db.transaction(move |_| {
                 entered.send(()).unwrap();
                 released.recv().unwrap();
                 Ok(())
-            })
-            .await
-            .unwrap();
+            }))
     });
     started.await.unwrap();
     let runtime = CollaborationRuntime::new(db.clone());
     let (stop, signal) = tokio::sync::watch::channel(false);
     let worker = runtime.spawn_worker(signal);
-    // The worker starts waiting for the writer on its first poll. Tokio does
-    // not auto-advance paused time while the blocking writer runs, so advance
-    // past the admission timeout explicitly, then let the worker observe the
-    // timeout before the writer is released.
-    tokio::task::yield_now().await;
-    tokio::time::advance(std::time::Duration::from_millis(5250)).await;
-    tokio::task::yield_now().await;
+    // The worker starts to wait first, so once this write is refused, the
+    // worker's was too.
+    let pause = std::time::Duration::from_millis(100);
+    tokio::time::sleep(pause).await;
+    let refused = db.transaction(|_| Ok(())).await;
+    assert!(
+        matches!(refused, Err(AppError::Unavailable(_))),
+        "{refused:?}"
+    );
     release.send(()).unwrap();
-    writer.await.unwrap();
+    writer.join().unwrap().unwrap();
     let service = CollaborationService::new(db);
-    loop {
-        assert!(
-            !worker.is_finished(),
-            "a writer timeout stopped notification delivery"
-        );
-        let inbox = service
-            .inbox(&bob, InboxFilter::default(), None, None)
-            .await
-            .unwrap();
-        if inbox
-            .items
-            .iter()
-            .any(|item| item.excerpt.as_deref() == Some("after the timeout"))
-        {
-            break;
+    let delivered = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        loop {
+            let inbox = service
+                .inbox(&bob, InboxFilter::default(), None, None)
+                .await
+                .unwrap();
+            if inbox
+                .items
+                .iter()
+                .any(|item| item.excerpt.as_deref() == Some("after the timeout"))
+            {
+                break;
+            }
+            tokio::time::sleep(pause).await;
         }
-        tokio::task::yield_now().await;
-    }
+    });
+    assert!(
+        delivered.await.is_ok(),
+        "a writer timeout stopped notification delivery"
+    );
     stop.send(true).unwrap();
     worker.await.unwrap().unwrap();
 }
