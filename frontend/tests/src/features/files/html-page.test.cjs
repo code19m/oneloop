@@ -6,7 +6,8 @@ const { bootApp, waitFor, settle } = require('../../../support/dom.cjs');
 /**
  * The file view with an HTML page, whose server lists `links` as the addresses
  * written in it, or can't when `links` is null. `say` sends the app a message
- * as the page does; `opened` lists the tabs it opens, and `clock` is its time.
+ * as the page does, and `ask` asks it to open an address a second later;
+ * `opened` lists the tabs it opens, and `clock` is its time.
  */
 async function withPage(links = []) {
   const opened = [], requests = [];
@@ -28,7 +29,7 @@ async function withPage(links = []) {
   const say = (data, source = frame().contentWindow) => t.w.dispatchEvent(new t.w.MessageEvent('message', { data, source }));
   return {
     ...t, clock, frame, opened, requests, say,
-    ask: address => say({ oneloop: 'open', address }),
+    ask: address => { clock.now += 1000; say({ oneloop: 'open', address }); },
     question: () => t.d.querySelector('.confirm-dialog'),
     view: () => t.d.querySelector('.file-overlay:not([data-motion-exiting])'),
   };
@@ -88,18 +89,32 @@ test('the question shows the whole address, and Open counts a press that starts 
   assert.match(question().textContent, /https:\/\/docs\.example\.com\/find\?q=%3Cb%3E1042%3C\/b%3E\s*A script made this address\. It can contain what you typed\./);
   assert.equal(d.activeElement.textContent, 'Cancel');
   assert(view().inert && d.getElementById('app').inert, 'nothing behind it takes input');
+  /** Press Open from `start` to `end`, in milliseconds after now. */
   const press = (start, end) => {
     const button = question().querySelector('[data-link-open]');
-    clock.now = start; button.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
-    clock.now = end; button.click();
+    clock.now += start; button.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+    clock.now += end - start; button.click();
   };
   press(100, 700); assert.deepEqual(opened, [], 'the second press of a double click');
-  // The page can't bring another address or open one while the question shows.
-  ask('https://example.com/other'); assert.equal(d.querySelectorAll('.confirm-dialog').length, 1); assert.match(question().textContent, /1042/);
-  press(800, 900); assert.deepEqual(opened, [[address, '_blank', 'noopener,noreferrer']]);
+  press(100, 200); assert.deepEqual(opened, [[address, '_blank', 'noopener,noreferrer']]);
+  await settle();
   assert.equal(question(), null); assert.equal(d.activeElement, frame()); assert(!view().inert); assert(d.getElementById('app').inert, 'the file still covers the page');
   // A press that assistive technology makes has no start.
   ask(address); clock.now += 600; question().querySelector('[data-link-open]').click(); assert.equal(opened.length, 2);
+});
+
+test('one press opens one address, and none while a question shows or behind another tab', async () => {
+  const { d, clock, opened, question, say } = await withPage(['https://example.com/a', 'https://example.com/b']);
+  const open = address => say({ oneloop: 'open', address });
+  open('https://example.com/a'); open('https://example.com/b'); clock.now += 999; open('https://example.com/b');
+  assert.deepEqual(opened.splice(0).map(([address]) => address), ['https://example.com/a']);
+  clock.now += 1; open('https://example.com/typed'); clock.now += 5000;
+  open('https://example.com/a'); open('https://example.com/other');
+  assert.equal(d.querySelectorAll('.confirm-dialog').length, 1); assert.match(question().textContent, /typed/);
+  question().querySelector('[data-link-cancel]').click(); open('https://example.com/a');
+  clock.now += 1000; Object.defineProperty(d, 'visibilityState', { configurable: true, value: 'hidden' }); open('https://example.com/a');
+  assert.deepEqual([opened, question()], [[], null]);
+  delete d.visibilityState; open('https://example.com/a'); assert.equal(opened.length, 1);
 });
 
 test('Escape closes the question, then the file, and the question goes with its file', async () => {

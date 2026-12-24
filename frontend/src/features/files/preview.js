@@ -11,7 +11,7 @@ import { displayText, escapeHtml } from '../../app/markup.js';
 import { UIMotion } from '../../app/motion.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 import { htmlView, markdownView, textView } from './file-views.js';
-import { closeLinkQuestion, installHtmlPages } from './html-page.js';
+import { closeLinkQuestion, focusPage, installHtmlPages } from './html-page.js';
 
 // The app's files, as this module's address names them: `/v/<version>/` in a
 // release, so PDF.js comes from the same version.
@@ -262,7 +262,8 @@ function renderHTML(host,file){
 function showHTML(host,file,source){
   htmlView(host,file,new TextDecoder().decode(source.buffer));
   // The page takes the keys, as in a tab of its own: Space scrolls it, and doesn't press Close.
-  if(document.activeElement===find(preview.layer,'[data-file-close]'))find(host,'iframe')?.focus({preventScroll:true});
+  const frame=find(host,'iframe');
+  if(frame&&document.activeElement===find(preview.layer,'[data-file-close]'))focusPage(frame);
 }
 
 async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialog')?.querySelector('.file-tools')){

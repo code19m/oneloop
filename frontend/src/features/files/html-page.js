@@ -19,10 +19,14 @@ const written = new WeakMap();
 const MAX_ASKED_LENGTH = 500;
 /** How long the question shows before Open takes a press. */
 const READING_MS = 500;
+/** How long after a link the app answers no other: Safari lets one press open any number of tabs for five seconds. */
+const LINK_PAUSE_MS = 1000;
 /** Links to a file, which go to the file in the app. */
 const FILE_LINK = /^\/api\/(?:attachments\/[^/]+|projects\/[^/]+\/knowledge)\/preview\/html$/;
 /** Closes the question about a link, while one shows. @type {(()=>void)|null} */
 let closeQuestion = null;
+/** When the app last opened a link or closed the question about one. */
+let answeredAt = -Infinity;
 
 /**
  * The frame that shows the HTML `file`. A `reload` gets a new copy.
@@ -57,10 +61,12 @@ export function installHtmlPages(doc, { onEscape, notify }) {
     const frame = [.../** @type {NodeListOf<HTMLIFrameElement>} */ (doc.querySelectorAll('iframe.html-preview'))].find((item) => item.contentWindow === source);
     if (!frame) return;
     if (data?.oneloop === 'escape') onEscape(frame);
-    // Only a press lets a page ask, and one that answers a question doesn't.
-    else if (data?.oneloop === 'open' && !closeQuestion && view.navigator.userActivation?.isActive !== false) followLink(frame, data.address, notify);
+    else if (data?.oneloop === 'open' && mayOpen(doc)) followLink(frame, data.address, notify);
   });
 }
+
+/** Whether a page may open a link now: right after a press, which opens one, and not behind the tab that it opened. @param {Document} doc */
+const mayOpen = (doc) => !closeQuestion && doc.visibilityState === 'visible' && doc.defaultView.navigator.userActivation?.isActive !== false && performance.now() - answeredAt >= LINK_PAUSE_MS;
 
 /** @param {HTMLIFrameElement} frame @param {string} address @param {(text:string)=>void} notify */
 function followLink(frame, address, notify) {
@@ -76,7 +82,7 @@ function followLink(frame, address, notify) {
 }
 
 /** @param {URL} url */
-function openTab(url) { window.open(url.href, '_blank', 'noopener,noreferrer'); }
+function openTab(url) { answeredAt = performance.now(); window.open(url.href, '_blank', 'noopener,noreferrer'); }
 
 /** Take the question about a link away, as when its page goes. */
 export function closeLinkQuestion() { closeQuestion?.(); }
@@ -89,8 +95,9 @@ function askToOpen(url) {
   setTrustedHTML(form, `<h2 id="link-question-title">Open ${escapeHtml(url.host)}?</h2><p id="link-question-address" class="confirm-address">${escapeHtml(url.href)}</p><p id="link-question-reason">A script made this address. It can contain what you typed.</p>
     <div class="modal-actions"><button type="button" class="btn quiet" data-link-cancel>Cancel</button><button type="button" class="btn primary" data-link-open>Open</button></div>`);
   const behind = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#app,.file-overlay,.toast-stack'));
-  const dialog = openDialog({ form, inert: [...behind], onEscape: closeLinkQuestion });
-  closeQuestion = () => { closeQuestion = null; dialog.close(); back?.focus({ preventScroll: true }); };
+  const answer = () => { closeLinkQuestion(); if (back) focusPage(back); };
+  const dialog = openDialog({ form, inert: [...behind], onEscape: answer });
+  closeQuestion = () => { closeQuestion = null; answeredAt = performance.now(); dialog.close(); };
   const cancel = /** @type {HTMLButtonElement} */ (form.querySelector('[data-link-cancel]')), open = /** @type {HTMLButtonElement} */ (form.querySelector('[data-link-open]'));
   // The second press of a double click on the page lands here before anyone
   // could read the address, so a press counts from when it started.
@@ -98,8 +105,11 @@ function askToOpen(url) {
   open.onpointerdown = open.onkeydown = () => { pressed = performance.now(); };
   open.onclick = () => {
     if ((pressed || performance.now()) - shown < READING_MS) { pressed = 0; return; }
-    closeLinkQuestion(); openTab(url);
+    answer(); openTab(url);
   };
-  cancel.onclick = closeLinkQuestion;
+  cancel.onclick = answer;
   cancel.focus();
 }
+
+/** Give a page the keys. Firefox refuses that while it handles a key, such as the Escape that closed a question. @param {HTMLElement} frame */
+export function focusPage(frame) { queueMicrotask(() => frame.focus({ preventScroll: true })); }
