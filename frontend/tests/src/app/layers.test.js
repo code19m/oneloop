@@ -35,6 +35,15 @@ test('a dialog keeps Tab among its enabled controls, answers Escape and gives th
   d.getElementById('behind').focus(); key(w, 'Escape'); assert.equal(escapes, 1, 'a closed dialog hears no keys');
 });
 
+test('a dialog that closes leaves alone what was inert before it, also when that was freed meanwhile', (t) => {
+  const w = page(t), d = w.document, app = d.getElementById('app'), file = d.createElement('div'); d.body.append(file);
+  app.inert = true;
+  const dialog = openDialog({ form: d.createElement('form'), inert: [app, file], onEscape() {} });
+  // A new address closes the file view, and this frees the page while the question over the view still shows.
+  app.inert = false; dialog.close();
+  assert(!app.inert); assert(!file.inert);
+});
+
 test('a layer goes below its anchor when it fits, above when it does not, and stays inside the view', (t) => {
   const w = page(t), d = w.document;
   Object.assign(w, { innerWidth: 400, innerHeight: 300 });

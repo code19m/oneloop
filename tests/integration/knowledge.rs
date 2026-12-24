@@ -685,10 +685,15 @@ async fn files_follow_the_attachment_safety_rules() {
 
     let links_url = "/api/projects/p1/knowledge/preview/links?path=page.html";
     let links = fixture.get(&fixture.member, links_url).await;
+    let etag = links.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_eq!(
         body_json(links).await,
         json!({ "links": ["https://example.com/"] })
     );
+    let current = fixture
+        .get_with(&fixture.member, links_url, &[("if-none-match", &etag)])
+        .await;
+    assert_eq!(current.status(), StatusCode::NOT_MODIFIED);
     for (url, headers) in [(preview_url, &[in_frame][..]), (links_url, &[])] {
         let outsider = fixture.get_with(&fixture.outsider, url, headers).await;
         assert_eq!(outsider.status(), StatusCode::NOT_FOUND, "{url}");

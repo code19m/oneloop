@@ -121,6 +121,17 @@ test('the file dialog closes when the session ends, whatever page opened it', ()
   assert.equal(t.d.getElementById('app').inert, false, 'the sign-in screen takes input');
 });
 
+test('a page that is loaded again shows its source as it is now', async () => {
+  // In Knowledge a sync can bring another version of the file while it shows.
+  let version = 1;
+  const t = bootApp({ route: 'board', setup: w => { w.fetch = async () => ({ ok: true, json: async () => ({ links: [] }), arrayBuffer: async () => new TextEncoder().encode(`<h1>${version}</h1>`).buffer }); } }), { d } = t;
+  const file = { id: 'guide', name: 'guide.html', size: 10, previewKind: 'html', url: '/guide', sourceUrl: '/guide', htmlPreviewUrl: '/preview/html', downloadUrl: '/download' };
+  t.module('src/features/files/preview.js').previewFile({ file, files: [file], details: '', canRead: () => true, session: () => t.D.session, open() {}, notify() {} });
+  const source = async text => { d.querySelector('[data-view-source]').click(); await waitFor(() => d.querySelector('.html-source').textContent === text, `the source is ${text}`); d.querySelector('[data-view-preview]').click(); };
+  await source('<h1>1</h1>'); version = 2; await source('<h1>1</h1>');
+  d.querySelector('[data-html-restart]').click(); await source('<h1>2</h1>');
+});
+
 test('inline image previews work outside the dialog and stop when disposed', async () => {
   const t = bootApp({ route: 'board' });
   const host = t.d.createElement('div'), tools = t.d.createElement('div');

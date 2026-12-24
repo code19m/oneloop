@@ -25,7 +25,7 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   const w = dom.window, d = w.document;
   w.TextDecoder = TextDecoder;
   w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-  const state = { context: { view: page, projectId: 'p1', modal: null }, toasts: [], fieldErrors: [], confirmations: [], closed: 0, requests: [], textRequests: [], commands: [], markdown: [], view };
+  const state = { context: { view: page, projectId: 'p1', modal: null }, toasts: [], fieldErrors: [], confirmations: [], closed: 0, requests: [], textRequests: [], commands: [], markdown: [], html: [], paints: 0, view };
   const listeners = new Set();
   const api = {
     async request(path) {
@@ -43,7 +43,7 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   dom.stubs = { 'src/features/files/file-views.js': {
     markdownView(host, file, text, _truncated, context) { state.markdown.push({ file, text, context }); host.innerHTML = '<article class="markdown-body"><h1 id="md-handbook">Handbook</h1><h2 id="md-setup">Setup</h2></article>'; },
     textView(host, _file, text) { host.textContent = text; },
-    htmlView(host) { host.textContent = 'html'; },
+    htmlView(host, file, view) { state.html.push({ file, ...view }); host.textContent = 'html'; },
   } };
   const { installKnowledgeController } = importModule(dom, 'src/features/knowledge/controller.js');
   const app = {
@@ -61,6 +61,7 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   });
   controller.route(route, 'p1');
   function paint() {
+    state.paints++;
     controller.beforeRender();
     const main = d.getElementById('main');
     main.innerHTML = state.context.view === 'knowledge' ? controller.render(state.context.projectId) : controller.settingsHtml(state.context.projectId);
@@ -415,6 +416,8 @@ test('a refresh that only moves the sync time keeps the reader, its preview and 
   assert.equal(t.d.querySelector('.knowledge-workspace'), workspace);
   assert.equal(t.d.querySelector('.knowledge-reader').scrollTop, 500);
   assert.equal(t.state.markdown.length, 1, 'the file is not rendered again');
+  // Moving the workspace in the document would start an HTML page in it anew.
+  assert.equal(t.state.paints, 2, 'the page is not drawn again');
 
   t.state.view = handbook();
   t.state.view.files[1].version = 'b3';
@@ -422,4 +425,14 @@ test('a refresh that only moves the sync time keeps the reader, its preview and 
   await settle(); await settle();
   assert.notEqual(t.d.querySelector('.knowledge-workspace'), workspace, 'a new version renders again');
   assert.equal(t.state.markdown.length, 2);
+});
+
+test('an HTML file shows at once, and its source is read when it asks', async () => {
+  const t = fixture({ view: { ...handbook(), files: [{ path: 'guide.html', size: 40, kind: 'html', version: 'a1' }] }, route: 'knowledge/p1/blob/guide.html' });
+  await painted(t);
+  const [{ file, readSource, notify }] = t.state.html;
+  assert.equal(file.htmlPreviewUrl, '/api/projects/p1/knowledge/preview/html?path=guide.html'); assert.equal(t.state.textRequests.length, 0);
+  assert.equal(await readSource(false), '# Handbook\n\n## Setup\n'); await readSource(false); assert.equal(t.state.textRequests.length, 1);
+  await readSource(true); assert.equal(t.state.textRequests.length, 2, 'a reload can bring a newer version');
+  notify('This link leads to another file, so it didn’t open.'); assert.deepEqual(t.state.toasts, [['This link leads to another file, so it didn’t open.', 'info']]);
 });

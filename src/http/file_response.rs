@@ -5,6 +5,7 @@
 use std::io::SeekFrom;
 
 use axum::{
+    Json,
     body::{Body, Bytes},
     extract::Request,
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
@@ -18,7 +19,7 @@ use url::Url;
 
 use crate::{
     AppError, AppResult,
-    files::{ConditionalRead, FileRead, LeasedFile, PreviewPage},
+    files::{ConditionalRead, FileRead, LeasedFile, PAGE_SCRIPT, PreviewPage, written_links},
 };
 
 /// How the browser treats a file.
@@ -251,13 +252,26 @@ pub(crate) fn html_preview_not_modified(etag: String) -> Response {
     response
 }
 
+/// The addresses written in the HTML file of `chunks`, which the app opens at
+/// once. Caches check them with the server, as they do the file's page.
+pub(crate) async fn html_preview_links<S, B, E>(chunks: S, etag: String) -> Result<Response, E>
+where
+    S: Stream<Item = Result<B, E>> + Unpin,
+    B: AsRef<[u8]>,
+{
+    let links = written_links(chunks).await?;
+    let mut response = Json(serde_json::json!({ "links": links })).into_response();
+    protect(response.headers_mut(), Caching::Revalidate(etag));
+    Ok(response)
+}
+
 /// Marks the page of `html_preview_error`, which API errors keep as it is.
 #[derive(Clone, Copy)]
 pub(crate) struct PreviewErrorPage;
 
 /// What the preview frame shows when `error` stops a preview: a short, fixed
-/// page that says why and points to **Reload preview**. It has the preview's
-/// own headers, so the frame may show it, and keeps the status and
+/// page that says why. It has the preview's own headers, so the frame may show
+/// it, and its script, so Escape closes the file. It keeps the status and
 /// `Retry-After` of the error.
 pub(crate) fn html_preview_error(error: AppError) -> Response {
     let reference = error.log_server_error();
@@ -274,14 +288,14 @@ pub(crate) fn html_preview_error(error: AppError) -> Response {
         .map(|reference| format!("<p class=reference>Reference: {reference}</p>"))
         .unwrap_or_default();
     let page = format!(
-        "<!doctype html><html lang=en><meta charset=utf-8>\
+        "<!doctype html><html lang=en><meta charset=utf-8>{PAGE_SCRIPT}\
          <meta name=color-scheme content=\"light dark\"><title>Preview unavailable</title>\
          <style>:root{{color-scheme:light dark}}body{{margin:0;min-height:100vh;display:grid;\
          place-items:center;background:Canvas;color:CanvasText;font:15px/1.6 system-ui,sans-serif}}\
          main{{max-width:44ch;padding:32px 20px;text-align:center}}h1{{margin:0 0 8px;font-size:17px}}\
          p{{margin:8px 0}}.reference{{font-size:13px;opacity:.75}}</style>\
          <main><h1>Preview unavailable</h1><p>{problem}</p>\
-         <p>Use <strong>Reload preview</strong> to try again.</p>{reference}</main>"
+         <p>Reload the preview to try again.</p>{reference}</main>"
     );
     let mut response = (error.status(), page).into_response();
     response.extensions_mut().insert(PreviewErrorPage);

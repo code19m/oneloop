@@ -1,14 +1,14 @@
 // @ts-nocheck: the views are untyped, and tsc reaches them through boot.js.
 /* A task's attachments: the list on its page, uploads, order and retention,
-   and opening them in the file dialog. */
+   and opening them in the file view. */
 
 import { errorMessage, retryableFailure } from '../../src/app/action-feedback.js';
 import { displayText } from '../../src/app/markup.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { sortable } from '../../src/app/sortable.js';
 import {
-  byteSize as size, canPreview, closePreview, fileExtension as extension, fileIcons as icons, forgetPreview,
-  offerNewVersion, previewFile, shownPreview,
+  byteSize as size, canPreview, closePreview, fileExtension as extension, fileIcons as icons, followFiles,
+  forgetPreview, offerNewVersion, previewFile, shownPreview,
 } from '../../src/features/files/preview.js';
 import { UIAction, esc, formatInstant, setHTML } from './format.js';
 import { App, D, canReadTask, hasPermission, recovery, runtime, taskById, taskTrack } from './model.js';
@@ -99,13 +99,17 @@ function loadAttachments(taskId,force=false,background=false){
 /**
  * Keep the file view with the files of its task, which were read again. When
  * the shown file is gone, a newer one with its name took its place, such as
- * the next version of a report, and the view offers that one. Without one,
- * it closes and says why.
+ * the next version of a report, and the view offers that one until the shown
+ * file is back, as after an Undo. Without a newer one, it closes and says why.
  */
 function followShownFile(taskId){
   const shown=shownPreview();if(shown?.key!==taskId)return;
   const files=taskById(taskId).attachments,file=files.find(item=>item.id===shown.file.id);
-  if(file&&isAvailable(file)){syncRetention(taskId,file);return;}
+  if(file&&isAvailable(file)){
+    if(shown.outdated)previewAttachment(taskId,file.id);
+    else{followFiles(available(taskById(taskId)));syncRetention(taskId,file);}
+    return;
+  }
   const newer=files.filter(item=>isAvailable(item)&&item.name===shown.file.name&&item.uploadedAt>=shown.file.uploadedAt).sort((a,b)=>b.uploadedAt-a.uploadedAt)[0];
   if(newer){offerNewVersion(()=>previewAttachment(taskId,newer.id));return;}
   closePreview();reportUnavailable(file);
@@ -214,7 +218,7 @@ function previewAttachment(taskId,fileId){
   if(!canPreview(file)){downloadOriginal(taskId,fileId);return;}
   const editable=canEdit(taskId);
   const details=`<dt>File name</dt><dd>${escape(file.name)}</dd><dt>Type</dt><dd>${escape(file.name.split('.').pop().toUpperCase())}</dd><dt>Size</dt><dd>${size(file.size)}</dd><dt>Uploaded by</dt><dd>${escape(D.users.find(u=>u.id===file.uploadedBy)?.name||'Unavailable')}</dd><dt>Uploaded</dt><dd>${file.uploadedAt?formatInstant(file.uploadedAt):'Unavailable'}</dd><dt>Retention</dt><dd class="file-retention-control"><span data-file-retention>${file.ephemeral?'Temporary':'Permanent'}</span>${editable?`${retentionSwitch(taskId,file,true)}<span class="retention-help"><button type="button" class="btn icon" aria-label="About temporary files" aria-expanded="false" aria-describedby="retention-help-text">${icons.info}</button><span id="retention-help-text" role="tooltip">Allow this file to be removed when storage is low.</span></span>`:''}</dd>`;
-  previewFile({file,place:taskId,files:available(task),details,key:taskId,canRead:()=>canReadTask(taskById(taskId)),session:()=>D.session,open:id=>previewAttachment(taskId,id),download:event=>download(event,taskId,fileId)});
+  previewFile({file,place:taskId,files:available(task),details,key:taskId,canRead:()=>canReadTask(taskById(taskId)),session:()=>D.session,open:id=>previewAttachment(taskId,id),notify:text=>App.toast(text,'info'),download:event=>download(event,taskId,fileId)});
   if(editable)syncRetention(taskId,file);
 }
 function download(event,taskId,fileId){const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);if(!D.session||!canReadTask(taskById(taskId))||!(file?.downloadUrl||file?.url)||file.state&&file.state!=='available'){event.preventDefault();App.toast('File unavailable','error');return false;}return true;}

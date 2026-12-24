@@ -21,7 +21,7 @@ use crate::{
     files::{
         AttachmentList, AttachmentPatch, AttachmentReorder, AttachmentRestore, AttachmentView,
         ConditionalRead, MAX_ATTACHMENT_BYTES, MAX_AVATAR_BYTES, NewAttachment, ReadMode,
-        ThumbnailRead, UploadDeadline, check_attachment_size, written_links,
+        ThumbnailRead, UploadDeadline, check_attachment_size,
     },
 };
 
@@ -382,13 +382,20 @@ async fn html_preview_links(
     State(state): State<AppState>,
     Extension(actor): Extension<Actor>,
     Path(attachment_id): Path<String>,
-) -> AppResult<Json<serde_json::Value>> {
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let validator = file_response::validator(&headers);
     let read = state
         .files
-        .open_for_read(&actor, &attachment_id, ReadMode::HtmlPreview)
+        .open_for_read_conditional(&actor, &attachment_id, ReadMode::HtmlPreview, validator)
         .await?;
-    let links = written_links(file_response::chunks(read.file, read.size)).await?;
-    Ok(Json(serde_json::json!({ "links": links })))
+    Ok(match read {
+        ConditionalRead::NotModified(etag) => file_response::not_modified(etag),
+        ConditionalRead::Modified(read) => {
+            let chunks = file_response::chunks(read.file, read.size);
+            file_response::html_preview_links(chunks, read.etag).await?
+        }
+    })
 }
 
 async fn upload_avatar(

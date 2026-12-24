@@ -1025,15 +1025,18 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .confirmation-layer { position:fixed;inset:0;z-index:140; }
 .confirmation-wrap { position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px; }
 .confirmation-layer > .scrim { z-index:0; }
-.confirm-dialog { position:relative;width:min(460px,100%);max-height:calc(100dvh - 32px);overflow:auto;margin:0;padding:24px;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface-glass);backdrop-filter:blur(32px);box-shadow:var(--shadow-modal);animation:modal-in var(--motion-normal) var(--ease-out); }
-.confirm-dialog h2 { margin:0 0 12px;font-size:var(--text-heading);font-weight:500; }
+.confirm-dialog { position:relative;width:min(460px,100%);max-height:calc(100dvh - 32px);overflow:auto;margin:0;padding:24px;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface-glass);backdrop-filter:blur(32px);-webkit-backdrop-filter:blur(32px);box-shadow:var(--shadow-modal);animation:modal-in var(--motion-normal) var(--ease-out); }
+.confirm-dialog h2 { margin:0 0 12px;font-size:var(--text-heading);font-weight:500;overflow-wrap:anywhere; }
 .confirm-dialog p { margin:0;color:var(--ink-muted);font-size:var(--text-label);line-height:1.5;overflow-wrap:anywhere; }
+/* The question about a link: the whole address, with its answers in view however long it is, and a mark on the one that Enter gives. */
 .confirm-dialog .confirm-address { margin-bottom:12px;color:var(--ink);font-weight:500; }
+.confirm-dialog:has(.confirm-address) .modal-actions { position:sticky;bottom:-24px;margin:0 -24px -24px;padding:20px 24px 24px;background:var(--surface-raised); }
+.confirm-dialog [data-link-cancel]:focus { outline:2px solid var(--focus-ring);outline-offset:2px; }
 .confirmation-match-label { display:block;margin:20px 0 8px;font-size:var(--text-label);color:var(--ink-muted);overflow-wrap:anywhere; }
 .confirmation-match-label strong { font-weight:600;color:var(--ink); }
 .confirm-dialog .ctl { width:100%;padding:10px 12px; }
 .confirm-dialog .modal-actions { flex-wrap:wrap; }
-@media(prefers-reduced-transparency:reduce) { .confirm-dialog { background:var(--surface-raised);backdrop-filter:none; } }
+@media(prefers-reduced-transparency:reduce) { .confirm-dialog { background:var(--surface-raised);backdrop-filter:none;-webkit-backdrop-filter:none; } }
 
 /* Board chrome and columns share a centered workspace on wide monitors. */
 :root { --board-width:2000px; }
@@ -1197,20 +1200,22 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-download { text-decoration:none;padding:5px 8px;border-radius:6px; }.file-download:hover{background:var(--fill-hover)}
 /* The file view: one bar, and the file in the rest of the window. Details show on demand. */
 .file-overlay { position:fixed;inset:0;z-index:110; }
-.file-dialog { width:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface-raised); }
+.file-dialog { --file-action:36px;--file-tool:32px;width:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface-raised); }
 .file-dialog>header { display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line-strong);flex-shrink:0; }
 .file-preview-symbol { display:grid;place-items:center;width:34px;height:36px;border:1px solid var(--line-strong);border-radius:8px;color:var(--ink-muted);flex-shrink:0; }.file-preview-symbol svg { width:20px;height:20px; }
 .file-preview-heading { flex:1;min-width:0; }
-.file-preview-heading h2 { font-size:var(--text-ui);font-weight:500;line-height:1.4;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.file-preview-heading h2 { font-size:var(--text-ui);font-weight:500;line-height:1.4;margin:0;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap; }
 .file-preview-heading>span { display:block;margin-top:1px;color:var(--ink-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.file-dialog>header>.btn { height:36px;min-height:36px;border-radius:8px;font-size:13px;gap:7px;white-space:nowrap;text-decoration:none;flex-shrink:0; }
-.file-dialog>header>.btn.icon { width:36px;padding:8px; }.file-dialog>header>[data-file-close] { margin-left:4px; }
+.file-dialog>header>.btn { height:var(--file-action);min-height:var(--file-action);border-radius:8px;font-size:13px;gap:7px;white-space:nowrap;text-decoration:none;flex-shrink:0; }
+.file-dialog>header>.btn.icon { width:var(--file-action);padding:0; }.file-dialog>header>[data-file-close] { margin-left:4px; }
 .file-details-toggle[aria-expanded=true] { background:var(--fill-selected);color:var(--ink); }
-/* The step to another file, then the tools of the file's format. */
+/* The tools of the file's format, then the step to another file, which stays at one place while the tools change. */
 .file-toolbar { display:flex;align-items:center;gap:16px;margin-right:8px;flex-shrink:0; }
-.file-toolbar .btn { height:32px;min-height:32px;padding:5px 10px;border-radius:6px;font-size:13px;white-space:nowrap; }
-.file-toolbar .btn.icon { width:32px;padding:7px; }
-.file-navigation { display:flex;align-items:center;gap:4px; }
+.file-toolbar:not(:has(.file-tools>*,.file-navigation:not([hidden]))) { display:none; }
+:is(.file-toolbar,.file-navigation) .btn { height:var(--file-tool);min-height:var(--file-tool);padding:5px 10px;border-radius:6px;font-size:13px;white-space:nowrap; }
+:is(.file-toolbar,.file-navigation) .btn.icon { width:var(--file-tool);padding:0; }
+.file-navigation { display:flex;align-items:center;gap:4px;margin-right:8px;flex-shrink:0; }
+.file-toolbar .file-navigation { margin:0; }
 .file-navigation[hidden] { display:none; }
 .file-navigation .preview-position { min-width:72px; }
 .image-controls,.pdf-controls,.html-preview-tools { display:flex;align-items:center;justify-content:space-between;gap:12px; }
@@ -1229,20 +1234,26 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .image-canvas[hidden] { display:none; }
 .image-stage img { display:block;flex-shrink:0;max-width:none;object-fit:contain;user-select:none;pointer-events:none; }
 .preview-unavailable { margin:auto;padding:32px;max-width:44ch;text-align:center;color:var(--ink-muted);font-size:14px;line-height:1.6; }
-/* A narrower bar keeps its icons. A picture or PDF is read with its tools, so they get a row of their own. */
+/* A narrower bar keeps its icons. */
 @media(max-width:1180px) {
-  .file-dialog>header>:is([data-file-details],[data-file-download]) { width:36px;padding:8px; }.file-dialog>header>.btn>span,.file-dialog>header .file-position-word { display:none; }
-  .file-dialog.keeps-tools>header { flex-wrap:wrap;row-gap:4px; }.keeps-tools .file-toolbar { order:1;width:100%;margin:0;overflow-x:auto; }.keeps-tools .file-tools { flex:1; }.keeps-tools .image-controls { justify-content:flex-end; }
+  .file-dialog>header>.btn:is([data-file-details],[data-file-download]) { width:var(--file-action);padding:0; }.file-dialog>header>.btn>span,.file-dialog>header .file-position-word { display:none; }
+  .file-navigation .preview-position { min-width:48px; }
   .file-preview-body { --file-details-width:250px; }
+}
+/* A picture or PDF is read with its tools, so they get a row of their own where the bar has no room. It scrolls, with space for the focus rings that this would cut. */
+@media(max-width:1024px) {
+  .file-dialog.keeps-tools>header { flex-wrap:wrap;row-gap:4px; }.keeps-tools .file-toolbar { order:1;width:calc(100% + 8px);margin:-4px;padding:4px;overflow-x:auto; }.keeps-tools .file-tools { flex:1; }.keeps-tools .image-controls { justify-content:flex-end; }
 }
 /* On a phone the details cover the file. */
 @media(max-width:600px) {
-  .file-dialog>header { padding:8px 12px;column-gap:6px; }.file-preview-symbol { display:none; }
-  .file-dialog>header>.btn { height:40px;min-height:40px;margin:0; }.file-dialog>header>:is([data-file-details],[data-file-download],[data-file-close]) { width:40px;padding:10px; }
-  .file-toolbar { gap:8px; }.file-toolbar .btn { height:40px;min-height:40px; }.file-toolbar .btn.icon { width:40px; }.preview-control-group,.keeps-tools .file-navigation { gap:0; }.file-dialog>header .preview-position { min-width:44px; }.pdf-controls .btn span span { display:none; }
+  .file-dialog { --file-action:40px;--file-tool:40px; }.file-dialog>header { padding:8px 12px;column-gap:6px; }.file-dialog>header>[data-file-close] { margin:0; }.file-preview-symbol { display:none; }
+  .file-toolbar { gap:8px; }.preview-control-group,.keeps-tools .file-navigation { gap:0; }.file-dialog>header .preview-position { min-width:36px; }.pdf-controls .btn span span { display:none; }
   .file-preview-body,.file-preview-body.has-details { display:block; }.file-preview-body>.file-preview-content { height:100%; }.file-info { position:absolute;inset:0;z-index:2;width:100%;height:100%;padding:20px;border:0; }
   .file-preview-content pre { padding:20px 16px;font-size:13px; }.file-preview-content .btn { height:40px;min-height:40px; }
 }
+/* Fingers need larger targets. A phone has no width to give its tools. */
+@media(pointer:coarse) { .file-dialog { --file-action:44px;--file-tool:44px; } }
+@media(pointer:coarse) and (max-width:600px) { .file-toolbar .file-tools .btn.icon,.keeps-tools .file-navigation .btn.icon { width:40px; } }
 
 
 /* Instance-wide Inbox and project-scoped navigation. */
@@ -1387,7 +1398,10 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-integrity .file-checksum { padding-top:10px;overflow-wrap:anywhere; }
 @media(prefers-reduced-motion:reduce) { .file-integrity-content,.file-integrity-toggle svg { transition:none; } }
 .html-preview { display:block;width:100%;flex:1;min-height:0;border:0;background:white; }
-.document-preview { display:flex;flex:1;min-height:0;overflow:hidden; }
+/* A page starts unseen behind its note, at its full size. It can take the focus as soon as it starts, which `visibility` would refuse. */
+.document-preview { position:relative;display:flex;flex:1;min-height:0;overflow:hidden; }
+.preview-unavailable:has(+.html-preview) { position:absolute;inset:0;display:grid;place-content:center;max-width:none; }
+.preview-unavailable+.html-preview { opacity:0; }
 .document-preview[hidden],.html-preview[hidden],.html-source[hidden] { display:none; }
 @container(max-width:520px) {
   .attachment-card { grid-template-columns:minmax(0,1fr);gap:10px;padding:12px; }

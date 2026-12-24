@@ -7,7 +7,7 @@
 mod detect;
 mod models;
 mod preview;
-pub(crate) use preview::{PreviewPage, html_preview_etag, written_links};
+pub(crate) use preview::{PAGE_SCRIPT, PreviewPage, html_preview_etag, written_links};
 mod service;
 mod storage;
 

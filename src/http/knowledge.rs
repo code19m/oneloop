@@ -19,7 +19,6 @@ use serde::Deserialize;
 use crate::{
     AppError, AppResult, AppState,
     auth::Actor,
-    files::written_links,
     knowledge::{FileMode, KnowledgeView, SearchResults},
 };
 
@@ -153,15 +152,18 @@ async fn html_preview_links(
     Extension(actor): Extension<Actor>,
     Path(project_id): Path<String>,
     ApiQuery(query): ApiQuery<FileQuery>,
-) -> AppResult<Json<serde_json::Value>> {
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let validator = file_response::validator(&headers);
     let mode = FileMode::HtmlPreview;
     let read = state
         .knowledge
-        .file(&actor, &project_id, &query.path, mode, None)
+        .file(&actor, &project_id, &query.path, mode, validator)
         .await?;
-    let body = read.body.expect("no validator, so never a current copy");
-    let links = written_links(body.into_stream()).await?;
-    Ok(Json(serde_json::json!({ "links": links })))
+    Ok(match read.body {
+        None => file_response::not_modified(read.etag),
+        Some(body) => file_response::html_preview_links(body.into_stream(), read.etag).await?,
+    })
 }
 
 async fn file(

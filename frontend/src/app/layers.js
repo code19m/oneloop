@@ -19,8 +19,9 @@ export function trapFocus(event, controls) {
  * Show `form` as a modal dialog, in a layer with a scrim over the page. The
  * `inert` elements, such as #app, take no input while it shows. Tab stays
  * among the form's enabled inputs and buttons, and Escape runs `onEscape`.
- * `close()` takes the layer away and gives each element back the inert state
- * it had; focus is the caller's to return.
+ * `close()` takes the layer away and gives the elements their input back,
+ * except those that were inert already: these belong to the layer that made
+ * them so. Focus is the caller's to return.
  * @param {{form:HTMLElement,className?:string,inert:(HTMLElement|null)[],onEscape:()=>void}} options
  */
 export function openDialog({ form, className = 'confirmation-layer', inert, onEscape }) {
@@ -28,9 +29,8 @@ export function openDialog({ form, className = 'confirmation-layer', inert, onEs
   const layer = doc.createElement('div'), scrim = doc.createElement('div'), wrap = doc.createElement('div');
   layer.className = className; scrim.className = 'scrim'; wrap.className = 'confirmation-wrap';
   wrap.append(form); layer.append(scrim, wrap);
-  /** @type {[HTMLElement,boolean][]} */
-  const inerted = inert.filter((element) => !!element).map((element) => [element, element.inert]);
-  for (const [element] of inerted) element.inert = true;
+  const inerted = /** @type {HTMLElement[]} */ (inert.filter((element) => element && !element.inert));
+  for (const element of inerted) element.inert = true;
   /** @param {KeyboardEvent} event */
   const keydown = (event) => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); onEscape(); }
@@ -43,7 +43,7 @@ export function openDialog({ form, className = 'confirmation-layer', inert, onEs
     close() {
       doc.removeEventListener('keydown', keydown, true);
       layer.remove();
-      for (const [element, wasInert] of inerted) element.inert = wasInert;
+      for (const element of inerted) element.inert = false;
     },
   });
 }

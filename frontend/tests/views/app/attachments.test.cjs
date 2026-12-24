@@ -58,7 +58,7 @@ test('HTML attachments keep their file name and preview in a frame of their own 
   detailsButton.click(); assert(!d.querySelector('.file-info').hidden); assert.equal(detailsButton.getAttribute('aria-expanded'), 'true'); assert.equal(d.querySelector('.html-preview'), frame);
   detailsButton.click(); assert(d.querySelector('.file-info').hidden);
   d.querySelector('[data-html-source]').click(); assert(d.querySelector('.document-preview').hidden);
-  assert(d.querySelector('.html-source').textContent.includes('<script>')); assert(!d.querySelector('.html-source script'));
+  await waitFor(() => d.querySelector('.html-source').textContent.includes('<script>'), 'the source shows'); assert(!d.querySelector('.html-source script'));
   d.querySelector('[data-html-rendered]').click(); assert(!frame.closest('.document-preview').hidden);
   assert(!d.querySelector('#attachment-display-name')); assert.equal(d.querySelector('[data-file-download]').download, 'receipt-preview.html'); assert.equal(d.querySelector('#file-preview-title').textContent, 'receipt-preview.html');
 });
@@ -468,44 +468,111 @@ test('a live reload of the files waits for a press on the page to end, so its cl
   await waitFor(() => card() !== pressed, 'the files are drawn again once the press ends');
 });
 
-test('a file that a newer one with its name replaces stays open and offers that one, and one that is gone closes and says so', async () => {
-  const next = (id, uploadedAt, overrides = {}) => serverFile(id, 'report.txt', 'text', { uploadedAt, ...overrides });
-  let files = [next('v1', 5), serverFile('notes', 'notes.txt', 'text')];
+/** A task page whose server lists `files` until `change` gives it another list and a live hint of that. */
+async function withLiveFiles(files, contents, options = {}) {
   const none = async () => ({ items: [] });
-  const t = await withServerFiles(files, { '/source/v1': 'One', '/source/v3': 'Three' }, { api: { attachments: async () => ({ items: files }), comments: none, activity: none } });
-  const { d, A } = t, view = () => d.querySelector('.file-overlay:not([data-motion-exiting])'), text = () => view().querySelector('pre')?.textContent;
-  const change = async list => { files = list; filesChanged(t); await waitFor(() => t.task.attachments.map(file => file.id).join() === list.map(file => file.id).join(), 'the files are read again'); };
+  const t = await withServerFiles(files, contents, { ...options, api: { attachments: async () => ({ items: files }), comments: none, activity: none } });
+  const ids = list => list.map(file => file.id + file.state).join();
+  return {
+    ...t,
+    change: async list => { files = list; filesChanged(t); await waitFor(() => ids(t.task.attachments) === ids(list), 'the files are read again'); },
+    view: () => t.d.querySelector('.file-overlay:not([data-motion-exiting])'),
+    said: () => [...t.d.querySelectorAll('.toast')].map(toast => toast.textContent).join(),
+  };
+}
+const report = (id, uploadedAt, overrides = {}) => serverFile(id, 'report.txt', 'text', { uploadedAt, ...overrides });
+
+test('a file that a newer one with its name replaces stays open and offers that one, and one that is gone closes and says so', async () => {
+  const { d, A, change, view, said } = await withLiveFiles([report('v1', 5), serverFile('notes', 'notes.txt', 'text')], { '/source/v1': 'One', '/source/v3': 'Three' });
+  const text = () => view().querySelector('pre')?.textContent, offer = () => d.querySelector('[data-file-new-version]');
+  const opener = d.querySelector('.attachment-title'); opener.focus();
   A.previewAttachment('BIR-079', 'v1'); await waitFor(() => text() === 'One', 'the file shows');
   const details = d.querySelector('[data-file-details]'); details.focus(); details.click();
-  const offer = () => d.querySelector('[data-file-new-version]');
-  await change([next('v0', 4), next('v1', 5)]); assert.equal(offer(), null, 'the file is still there');
-  await change([next('v0', 4), next('v2', 6)]);
-  assert.equal(text(), 'One', 'nobody loses their place'); assert.equal(d.querySelector('[data-file-meta]').textContent, 'BIR-079 · Old version');
+  await change([report('v0', 4), report('v1', 5)]); assert.equal(offer(), null, 'the file is still there');
+  // Two uploads can come in one second.
+  await change([report('v0', 4), report('v2', 5)]);
+  assert.equal(text(), 'One', 'nobody loses their place'); assert.equal(d.querySelector('[data-file-meta]').textContent, 'Old version · BIR-079'); assert.equal(d.querySelector('[data-file-status]').textContent, 'Old version');
   assert.equal(offer().textContent, 'Show new version'); assert.equal(d.activeElement, offer(), 'focus moves on from the control that went');
-  assert.deepEqual(['[data-file-details]', '[data-file-download]', '.file-toolbar', '.has-details'].map(selector => view().querySelector(selector)), [null, null, null, null], 'what needs the old file goes');
+  assert.deepEqual(['[data-file-details]', '[data-file-download]', '.file-navigation', '.file-toolbar', '.has-details'].map(selector => view().querySelector(selector)), [null, null, null, null, null], 'what needs the old file goes');
+  await change([report('v1', 5), report('v2', 5)]); assert.equal(offer(), null, 'an Undo brings the file back'); assert.equal(text(), 'One'); assert(d.querySelector('[data-file-details]'));
   // A version later, the same button leads to the newest.
-  await change([next('v3', 7), next('v2', 6)]); offer().click();
+  await change([report('v2', 6)]); await change([report('v3', 7), report('v2', 6)]); offer().click();
   await waitFor(() => text() === 'Three', 'the newest file shows'); assert.equal(offer(), null); assert(d.querySelector('[data-file-details]') && d.querySelector('[data-file-download]'));
+  assert(!opener.isConnected); d.querySelector('[data-file-close]').click();
+  assert.equal(d.activeElement.className, 'attachment-title', 'focus goes back to the file by its name, as its ID is another'); assert.equal(d.activeElement.textContent, 'report.txt');
 
-  const said = () => [...d.querySelectorAll('.toast')].map(toast => toast.textContent).join();
-  await change([next('v2', 6)]); assert.equal(view(), null, 'an older file with the name is no new version'); assert.match(said(), /This attachment is no longer available/);
-  await change([next('v3', 7)]); A.previewAttachment('BIR-079', 'v3'); assert(view());
-  await change([next('v3', 7, { state: 'cleaned' })]); await waitFor(() => !view(), 'a cleaned up file closes'); assert.match(said(), /This temporary file was cleaned up/);
+  A.previewAttachment('BIR-079', 'v3');
+  await change([report('v2', 6)]); assert.equal(view(), null, 'an older file with the name is no new version'); assert.match(said(), /This attachment is no longer available/);
+  await change([report('v3', 7)]); A.previewAttachment('BIR-079', 'v3'); assert(view());
+  await change([report('v3', 7, { state: 'cleaned' })]); await waitFor(() => !view(), 'a cleaned up file closes'); assert.match(said(), /This temporary file was cleaned up/);
+});
+
+test('an old version keeps the tools that it is read with', async () => {
+  const page = (id, uploadedAt) => serverFile(id, 'plan.html', 'html', { uploadedAt, htmlPreviewUrl: `/api/attachments/${id}/preview/html` }), picture = (id, uploadedAt) => serverFile(id, 'chart.png', 'image', { uploadedAt });
+  const { d, A, change } = await withLiveFiles([page('v1', 1), picture('p1', 1)]), $ = selector => d.querySelector(`.file-dialog ${selector}`);
+  A.previewAttachment('BIR-079', 'v1'); await change([page('v2', 2), picture('p1', 1)]);
+  assert.equal($('.file-toolbar'), null, 'a page needs none');
+  $('[data-file-new-version]').click(); $('[data-view-source]').click(); await change([page('v3', 3), picture('p1', 1)]);
+  assert($('header .file-toolbar [data-view-preview]'), 'its source has a way back'); assert.equal($('[data-html-restart]'), null, 'the server has no copy left');
+  $('[data-view-preview]').click(); assert(!$('.document-preview').hidden);
+  A.previewAttachment('BIR-079', 'p1'); await change([page('v3', 3), picture('p2', 2)]);
+  assert($('header .file-toolbar .image-controls')); assert.equal($('.file-navigation'), null);
+});
+
+test('Previous and Next say which file shows, keep the focus and follow the task\'s files', async () => {
+  const file = name => serverFile(name, `${name}.txt`, 'text'), { d, A, change } = await withLiveFiles(['a', 'b', 'c'].map(file));
+  const $ = selector => d.querySelector(`.file-dialog ${selector}`), focused = () => d.activeElement.getAttribute('aria-label');
+  A.previewAttachment('BIR-079', 'a'); assert.equal($('[data-file-status]').textContent, '');
+  $('[data-file-next]').click(); assert.equal($('[data-file-status]').textContent, 'b.txt, file 2 of 3'); assert.equal(focused(), 'Next file');
+  $('[data-file-next]').click(); assert.equal($('[data-file-status]').textContent, 'c.txt, file 3 of 3'); assert.equal(focused(), 'Previous file', 'the last file has no next one');
+  await change(['a', 'b', 'c', 'd'].map(file)); assert.equal($('[data-file-position]').textContent, 'File 3 of 4'); assert(!$('[data-file-next]').disabled); $('[data-file-next]').focus();
+  await change(['b', 'c'].map(file)); assert.equal($('[data-file-position]').textContent, 'File 2 of 2'); assert.equal(focused(), 'Previous file');
+  await change(['c'].map(file)); assert($('.file-navigation').hidden); assert.equal(focused(), 'Close file preview');
 });
 
 /** What the page's width queries answer in a window `width` pixels wide. */
 const windowOf = width => query => width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1]);
 
+test('the way to other files stays at one place in the bar, and a phone finds room for it by what else shows', async () => {
+  const files = [serverFile('notes', 'notes.md', 'markdown'), serverFile('receipt', 'receipt.pdf', 'pdf'), serverFile('photo', 'photo.png', 'image')];
+  for (const [width, ...places] of [
+    [1280, 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]'],
+    [768, 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]'],
+    [390, '.file-info > .file-toolbar > .file-tools + .file-navigation', '.file-info > .file-navigation', 'header > .file-toolbar > .file-navigation + .file-tools'],
+  ]) {
+    const { d, A } = await withServerFiles(files, {}, { media: windowOf(width) });
+    A.previewAttachment('BIR-079', 'notes');
+    for (const [index, place] of places.entries()) {
+      assert(d.querySelector(`.file-dialog ${place}`), `${files[index].name} at ${width}px`); d.querySelector('[data-file-next]').click();
+    }
+    assert(d.querySelector('header .file-toolbar .image-controls'), 'a picture is read with its tools');
+  }
+});
+
+test('a tool keeps the focus as it moves with the width of the window', async () => {
+  let width = 1280; const queries = [];
+  const { d, A } = await withServerFiles([serverFile('notes', 'notes.md', 'markdown'), serverFile('data', 'data.txt', 'text')], { '/source/notes': '# Notes' }, {
+    setup: w => {
+      w.fetch = async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('# Notes').buffer });
+      w.matchMedia = query => { const list = { get matches() { return windowOf(width)(query); }, addEventListener: (_, run) => queries.push(run), removeEventListener() {} }; return list; };
+    },
+  });
+  const resize = to => { width = to; for (const run of queries) run(); }, $ = selector => d.querySelector(`.file-dialog ${selector}`);
+  A.previewAttachment('BIR-079', 'notes'); await waitFor(() => $('[data-view-source]'), 'the file shows');
+  $('[data-view-source]').focus(); resize(768); assert.equal(d.activeElement, $('[data-file-details]'), 'the closed details hold it now');
+  $('[data-file-details]').click(); $('[data-view-source]').focus(); resize(1280); assert.equal(d.activeElement, $('header [data-view-source]'));
+  $('[data-file-next]').focus(); resize(390); assert.equal(d.activeElement, $('.file-info [data-file-next]'));
+});
+
 test('on a phone, the details cover the file and hold the tools that it can be read without', async () => {
   const t = await withServerFiles([serverFile('notes', 'notes.md', 'text'), serverFile('data', 'data.txt', 'text')], { '/source/notes': '# Notes', '/source/data': 'data' }, { media: windowOf(390) });
-  const { d, A } = t, image = withImage(t), $ = selector => d.querySelector(selector);
+  const { d, A } = t, $ = selector => d.querySelector(selector);
   A.previewAttachment('BIR-079', 'notes'); await waitFor(() => $('[data-view-source]'), 'the file shows');
   assert($('.file-info[hidden] .file-toolbar [data-view-source]'), 'the bar has one row');
   $('[data-file-details]').click(); assert($('.file-preview-content').inert, 'the details cover the file');
-  $('[data-view-source]').click(); assert($('.file-info').hidden && !$('.file-preview-content').inert, 'a used tool shows the file'); assert(!$('.html-source').hidden);
+  $('[data-view-source]').focus(); $('[data-view-source]').click(); assert($('.file-info').hidden && !$('.file-preview-content').inert, 'a used tool shows the file'); assert(!$('.html-source').hidden); assert.equal(d.activeElement, $('[data-file-details]'), 'and gives its focus to the way back to it');
   $('[data-file-details]').click(); $('[data-file-next]').click();
   assert.equal($('#file-preview-title').textContent, 'data.txt'); assert($('.file-info').hidden, 'the next file shows');
-  A.previewAttachment('BIR-079', image.id); assert($('header .file-toolbar .image-controls') && $('header .file-navigation'), 'a picture is read with its tools');
 });
 
 test('on a tablet, the details hold the same tools next to the file', async () => {
@@ -515,14 +582,6 @@ test('on a tablet, the details hold the same tools next to the file', async () =
   $('[data-file-details]').click(); assert(!$('.file-preview-content').inert, 'the file stays in reach');
   $('[data-view-source]').click(); assert(!$('.file-info').hidden && !$('.html-source').hidden, 'a used tool leaves the details open');
   $('[data-file-next]').click(); assert.equal($('#file-preview-title').textContent, 'data.txt'); assert(!$('.file-info').hidden, 'the details stay open for the next file');
-});
-
-test('on a phone, a PDF keeps its own tools in the bar and the way to other files in the details', async () => {
-  for (const [width, place] of [[1280, 'header .file-toolbar'], [768, 'header .file-toolbar'], [390, '.file-info']]) {
-    const t = await withServerFiles([serverFile('receipt', 'receipt.pdf', 'pdf'), serverFile('notes', 'notes.txt', 'text')], {}, { media: windowOf(width) });
-    t.A.previewAttachment('BIR-079', 'receipt');
-    assert(t.d.querySelector(`${place} > .file-navigation`), `${width}px`); assert(t.d.querySelector('header .file-tools'), 'its own tools stay in the bar');
-  }
 });
 
 test('a live re-read of attachments that lost access stays quiet', async () => {

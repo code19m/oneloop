@@ -360,22 +360,26 @@ async fn the_app_learns_which_addresses_an_html_page_holds() {
     let (page, _) = f
         .upload_page("<a href=\"https://example.com/pull/214\">PR</a>")
         .await;
-    let links = |id: &str, cookie: &str| {
+    let links = |id: &str, cookie: &str, known: &str| {
         let request = Request::builder()
             .uri(format!("/api/attachments/{id}/preview/links"))
-            .header(header::COOKIE, cookie);
+            .header(header::COOKIE, cookie)
+            .header(header::IF_NONE_MATCH, known);
         f.app.clone().oneshot(request.body(Body::empty()).unwrap())
     };
-    let listed = links(&page.id, &f.manager_cookie).await.unwrap();
+    let listed = links(&page.id, &f.manager_cookie, "").await.unwrap();
+    let etag = listed.headers()[header::ETAG].to_str().unwrap().to_owned();
     assert_eq!(
         body_json(listed).await,
         serde_json::json!({ "links": ["https://example.com/pull/214"] })
     );
-    let hidden = links(&page.id, &f.outsider_cookie).await.unwrap();
+    let current = links(&page.id, &f.manager_cookie, &etag).await.unwrap();
+    assert_eq!(current.status(), StatusCode::NOT_MODIFIED);
+    let hidden = links(&page.id, &f.outsider_cookie, &etag).await.unwrap();
     assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
     let (_, bytes) = f.upload("text", "notes.txt", b"https://example.com").await;
     let text: AttachmentView = serde_json::from_slice(&bytes).unwrap();
-    let other = links(&text.id, &f.manager_cookie).await.unwrap();
+    let other = links(&text.id, &f.manager_cookie, "").await.unwrap();
     assert_eq!(other.status(), StatusCode::NOT_FOUND);
 }
 
@@ -494,7 +498,7 @@ async fn html_preview_errors_are_pages_the_frame_shows_that_say_why() {
         assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
         let page = String::from_utf8(body_bytes(response).await.to_vec()).unwrap();
         assert!(page.contains(problem), "{page}");
-        assert!(page.contains("<strong>Reload preview</strong>"), "{page}");
+        assert!(page.contains("Reload the preview to try again."), "{page}");
         assert!(!page.contains("<form"), "{page}");
     }
     // Every other route answers as before.

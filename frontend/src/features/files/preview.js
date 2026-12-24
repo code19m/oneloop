@@ -11,7 +11,6 @@ import { displayText, escapeHtml } from '../../app/markup.js';
 import { UIMotion } from '../../app/motion.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 import { htmlView, markdownView, textView } from './file-views.js';
-import { closeLinkQuestion, focusPage, installHtmlPages } from './html-page.js';
 
 // The app's files, as this module's address names them: `/v/<version>/` in a
 // release, so PDF.js comes from the same version.
@@ -93,38 +92,44 @@ function mountRetentionHelp(layer,owner){
 function disposePreview(owner){if(!owner)return;owner.disposed=true;owner.sourceController?.abort();clearTimeout(owner.sourceTimeout);owner.retentionHelpOff?.();owner.zoomWheelOff?.();clearTimeout(owner.pdfWheelTimer);clearTimeout(owner.pdfTimeout);clearTimeout(owner.pdfResizeTimer);owner.pdfResize?.disconnect();owner.imageResize?.disconnect();owner.detailsOff?.();owner.pdfRender?.cancel();owner.pdfLoading?.destroy()?.catch?.(()=>{});}
 /**
  * The control that opened the file view. A live update can draw it again while
- * the view shows; then its copy runs the same action and has the same name.
+ * the view shows; then its copy runs the same action and has the same name. A
+ * newer version of the file has another ID.
  * @param {any} el
  */
-const opener=el=>!el||el.isConnected?el:[...document.querySelectorAll(`${el.tagName}[data-action]`)].find(other=>['data-action','data-args','aria-label'].every(name=>other.getAttribute(name)===el.getAttribute(name)));
+const opener=el=>{
+  if(!el||el.isConnected)return el;
+  const like=(/** @type {string[]} */ ...names)=>[...document.querySelectorAll(`${el.tagName}[data-action]`)].find(other=>names.every(name=>other.getAttribute(name)===el.getAttribute(name)));
+  return like('data-action','data-args','aria-label')??like('data-action','aria-label');
+};
 /** Close the file view, and give focus back to where it was. */
 export function closePreview(){
-  // The question gives the page behind it back first.
-  closeLinkQuestion();
   if(!preview)return;
   const {layer,focus}=preview;
   disposePreview(preview);preview=null;
   UIMotion.remove(layer);document.getElementById('app').inert=false;
   opener(focus)?.focus({preventScroll:true});
 }
+/** Escape hides the hint that shows, and otherwise closes the file view. */
+const stepBack=()=>{if(!preview.hideRetentionHelp?.())closePreview();};
+/** What stands in place of a file that can't be shown. */
+const unavailable=(host,text)=>setTrustedHTML(host,`<div class="preview-unavailable">${text}</div>`);
 
 /** The file view: one bar, and under it the file and its details. */
 const viewHtml=({file,place,details})=>`<section class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
   <header>
     <span class="file-preview-symbol" aria-hidden="true">${fileIcons.document}</span>
-    <div class="file-preview-heading"><h2 id="file-preview-title" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span aria-live="polite" data-file-meta>${metaHtml(place,fileExtension(file).toUpperCase(),byteSize(file.size))}</span></div>
-    <div class="file-toolbar">
-      <div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" data-file-next>${fileIcons.right}</button></div>
-      <div class="file-tools"></div>
-    </div>
+    <div class="file-preview-heading"><h2 id="file-preview-title" dir="auto" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span data-file-meta>${metaHtml(place,fileExtension(file).toUpperCase(),byteSize(file.size))}</span></div>
+    <div class="file-toolbar"><div class="file-tools"></div></div>
+    <div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" title="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" title="Next file" data-file-next>${fileIcons.right}</button></div>
     <button class="btn quiet file-details-toggle" aria-label="File details" aria-expanded="false" aria-controls="file-preview-details" data-tip="Details" data-tip-overflow data-file-details>${fileIcons.info}<span>Details</span></button>
     <a class="btn primary" href="${escape(file.downloadUrl||file.url||'#')}" download="${escape(file.name)}" aria-label="Download ${escape(file.name)}" data-tip="Download" data-tip-overflow data-file-download>${fileIcons.download}<span>Download</span></a>
-    <button class="btn icon" aria-label="Close file preview" data-file-close title="Close preview (Esc)">${fileIcons.close}</button>
+    <button class="btn icon" aria-label="Close file preview" title="Close preview (Esc)" data-file-close>${fileIcons.close}</button>
   </header>
   <div class="file-preview-body">
     <div class="file-preview-content"></div>
     <aside class="file-info" id="file-preview-details" hidden><h3>File details</h3><dl>${details}</dl>${file.checksum?`<div class="file-integrity"><button type="button" class="file-integrity-toggle" aria-expanded="false" aria-controls="file-checksum-value"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m4 2 5 4-5 4z"/></svg>File checksum</button><div class="file-integrity-content" id="file-checksum-value" aria-hidden="true" inert><div><div class="file-checksum">${escape(file.checksum)}</div></div></div></div>`:''}</aside>
   </div>
+  <p class="sr-only" role="status" data-file-status></p>
 </section>`;
 const metaHtml=(...parts)=>parts.map(escape).join('<span aria-hidden="true"> · </span>');
 
@@ -132,9 +137,10 @@ const metaHtml=(...parts)=>parts.map(escape).join('<span aria-hidden="true"> · 
  * Show `file` in the file view, or switch the view that shows to it. `place`
  * names where the file is, such as its task. Previous and Next step through
  * `files`, and `open(id)` shows one of them; `details` is the list the Details
- * panel shows. While the view shows, `canRead` says whether the person may
- * still see the file, and `key` names what opened it, such as its task.
- * @param {{file:any,place:string,files:any[],details:string,canRead:()=>boolean,session:()=>any,open:(id:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
+ * panel shows, and `notify` says why a link in the file didn't open. While the
+ * view shows, `canRead` says whether the person may still see the file, and
+ * `key` names what opened it, such as its task.
+ * @param {{file:any,place:string,files:any[],details:string,canRead:()=>boolean,session:()=>any,open:(id:string)=>void,notify:(text:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
  */
 export function previewFile(request){
   const {file}=request,previous=preview;
@@ -155,6 +161,8 @@ export function previewFile(request){
   const closeButton=find(layer,'[data-file-close]');closeButton.onclick=closePreview;closeButton.focus();
   if(request.download)find(layer,'[data-file-download]').onclick=request.download;
   mountNavigation(layer,request);
+  // Someone who can't see the view hears which file took the last one's place.
+  if(previous)announce(displayText(file.name)+positionText(request));
   const checksumToggle=find(layer,'.file-integrity-toggle');
   if(checksumToggle)checksumToggle.onclick=()=>{const open=checksumToggle.getAttribute('aria-expanded')!=='true',content=find(layer,'.file-integrity-content');checksumToggle.setAttribute('aria-expanded',String(open));content.setAttribute('aria-hidden',String(!open));content.inert=!open;checksumToggle.closest('.file-integrity').classList.toggle('is-expanded',open);};
   const host=find(layer,'.file-preview-content'),ext=fileExtension(file),kind=file.previewKind||(['png','jpg','jpeg','webp','gif','avif'].includes(ext)?'image':ext==='pdf'?'pdf':['html','htm'].includes(ext)?'html':['md','markdown'].includes(ext)?'markdown':'text');
@@ -162,23 +170,36 @@ export function previewFile(request){
   // A picture or PDF is read with its tools, so these stay in reach.
   owner.keepsTools=['image','pdf'].includes(kind);find(layer,'.file-dialog').classList.toggle('keeps-tools',owner.keepsTools);
   mountRetentionHelp(layer,owner);mountDetails(layer,owner,kind,phone,detailsOpen);
-  if(!file.url){setTrustedHTML(host,'<div class="preview-unavailable">File bytes are unavailable. Try downloading the file again.</div>');return;}
+  if(!file.url){unavailable(host,'File bytes are unavailable. Try downloading the file again.');return;}
   if(kind==='image')renderImage(host,file,preview,find(layer,'.file-tools'));
   else if(kind==='html')renderHTML(host,file);
   else if(kind==='pdf')renderPDF(host,file);
   else if(canPreview(file))renderText(host,file,ext);
-  else setTrustedHTML(host,'<div class="preview-unavailable">Preview is not available for this format. Download the original file.</div>');
+  else unavailable(host,'Preview is not available for this format. Download the original file.');
 }
+/** Say `text` to a screen reader while the file view shows. @param {string} text */
+const announce=text=>{find(preview.layer,'[data-file-status]').textContent=text;};
+/** The files that can be shown, and where the shown one is among them. */
+const steps=({file,files})=>{const shown=files.filter(canPreview);return {shown,index:shown.findIndex(item=>item.id===file.id)};};
+const positionText=request=>{const {shown,index}=steps(request);return shown.length>1?`, file ${index+1} of ${shown.length}`:'';};
 /** Previous and Next, and where the file stands among those that can be shown. */
-function mountNavigation(layer,{file,files,open}){
-  const shown=files.filter(canPreview),index=shown.indexOf(file);
+function mountNavigation(layer,request){
+  const {shown,index}=steps(request);
   setTrustedHTML(find(layer,'[data-file-position]'),`<span class="file-position-word">File </span>${index+1} of ${shown.length}`);
   find(layer,'.file-navigation').hidden=shown.length<2;
   for(const [selector,target] of /** @type {[string,any][]} */ ([['[data-file-prev]',shown[index-1]],['[data-file-next]',shown[index+1]]])){
     const button=/** @type {HTMLButtonElement} */ (find(layer,selector));
     button.disabled=!target;
-    button.onclick=()=>{open(target.id);find(layer,`${selector}:not(:disabled)`)?.focus({preventScroll:true});};
+    button.onclick=()=>{request.open(target.id);focusStep(selector);};
   }
+}
+/** Focus the step `selector` of the file that shows now. The last file has no next one, so there the way back takes the focus. @param {string} selector */
+const focusStep=selector=>[selector,'.file-navigation button','[data-file-close]'].map(name=>find(preview.layer,`${name}:not(:disabled)`)).find(control=>control)?.focus({preventScroll:true});
+/** Step through `files` from now on, as the shown file's list changed. @param {any[]} files */
+export function followFiles(files){
+  const focused=document.activeElement;
+  preview.files=files;mountNavigation(preview.layer,preview);
+  if(focused?.matches('.file-navigation :disabled'))focusStep('.file-navigation button');
 }
 /**
  * The Details panel. Where the bar is too narrow for a file's tools and its
@@ -191,34 +212,42 @@ function mountDetails(layer,owner,kind,phone,open){
   const cover=()=>{const covered=phone.matches&&owner.detailsOpen;host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};
   const setOpen=(/** @type {boolean} */ value)=>{owner.detailsOpen=value;button.setAttribute('aria-expanded',String(value));body.classList.toggle('has-details',value);cover();};
   const arrange=()=>{
-    const moved=narrow.matches&&!owner.keepsTools;
-    if(moved)panel.prepend(toolbar);else button.before(toolbar);
-    // In the panel, the file's own tools come first. A PDF's row on a phone has room for its pages only.
-    if(moved)toolbar.append(navigation);else if(phone.matches&&kind==='pdf')panel.prepend(navigation);else toolbar.prepend(navigation);
+    const moved=narrow.matches&&!owner.keepsTools,focused=/** @type {HTMLElement} */ (document.activeElement);
+    if(moved)panel.prepend(toolbar);else find(layer,'.file-preview-heading').after(toolbar);
+    // The way to other files stays at one place in the bar, whatever file
+    // shows. A phone has no room for it there: it goes to the panel, after the
+    // file's own tools, or beside those of a picture.
+    if(!phone.matches)button.before(navigation);else if(moved)toolbar.append(navigation);else if(kind==='pdf')panel.prepend(navigation);else toolbar.prepend(navigation);
+    // A control that moved lost the focus. One that is now in the closed panel leaves it to the button that opens this.
+    if(toolbar.contains(focused)||navigation.contains(focused))(panel.contains(focused)&&!owner.detailsOpen?button:focused).focus({preventScroll:true});
     cover();
   };
   panel.hidden=!open;setOpen(open);arrange();
   owner.showDetails=(/** @type {boolean} */ value)=>{owner.hideRetentionHelp?.();UIMotion.visibility(panel,value);setOpen(value);};
   button.onclick=()=>owner.showDetails(!owner.detailsOpen);
-  toolbar.addEventListener('click',event=>{if(phone.matches&&panel.contains(toolbar)&&/** @type {Element} */ (event.target).closest('.file-tools button'))owner.showDetails(false);});
+  toolbar.addEventListener('click',event=>{if(phone.matches&&panel.contains(toolbar)&&/** @type {Element} */ (event.target).closest('.file-tools button')){owner.showDetails(false);button.focus({preventScroll:true});}});
   for(const size of [narrow,phone])size.addEventListener('change',arrange);
   owner.detailsOff=()=>{for(const size of [narrow,phone])size.removeEventListener('change',arrange);};
 }
 /**
  * A newer file took the place of the one that shows. The old one stays, so
  * nobody loses their place in it, and `show` opens the new one. Its details
- * and download go, and the tools that it can be read without.
+ * and download go, and the tools that it can be read without. Someone in its
+ * source keeps the way back to the preview.
  * @param {()=>void} show
  */
 export function offerNewVersion(show){
-  const {layer,place}=preview,panel=find(layer,'.file-info'),focused=document.activeElement;
+  const {layer,place}=preview,panel=find(layer,'.file-info'),toolbar=find(layer,'.file-toolbar'),focused=document.activeElement;
   let button=/** @type {HTMLButtonElement|null} */ (find(layer,'[data-file-new-version]'));
   if(!button){
     button=document.createElement('button');button.type='button';button.className='btn primary';button.textContent='Show new version';button.setAttribute('data-file-new-version','');
     if(preview.detailsOpen)preview.showDetails(false);
-    preview.detailsOff();find(layer,'[data-file-details]').remove();find(layer,'[data-file-download]').replaceWith(button);
-    find(layer,preview.keepsTools?'.file-navigation':'.file-toolbar').remove();
-    setTrustedHTML(find(layer,'[data-file-meta]'),metaHtml(place,'Old version'));
+    preview.outdated=true;preview.detailsOff();find(layer,'[data-file-details]').remove();find(layer,'[data-file-download]').replaceWith(button);
+    find(layer,'.file-navigation').remove();
+    if(preview.keepsTools||find(layer,'.html-source:not([hidden])')){
+      find(layer,'[data-html-restart]')?.remove();find(layer,'.file-preview-heading').after(toolbar);find(layer,'.file-dialog').classList.add('keeps-tools');
+    }else toolbar.remove();
+    setTrustedHTML(find(layer,'[data-file-meta]'),metaHtml('Old version',place));announce('Old version');
     if(!focused?.isConnected||panel.contains(focused))button.focus({preventScroll:true});
   }
   button.onclick=show;
@@ -252,33 +281,35 @@ async function sourceFor(file,url,owner=preview,host=null){
 function renderText(host,file,ext){
   const current=cachedSource(file.id);if(current){showText(host,file,ext,current);return;}
   setTrustedHTML(host,'<p class="access-note" role="status">Loading preview…</p>');
-  sourceFor(file,file.sourceUrl).then(source=>{if(!source||preview?.file.id!==file.id)return;showText(host,file,ext,source);}).catch(()=>{if(preview?.file.id===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
+  sourceFor(file,file.sourceUrl).then(source=>{if(!source||preview?.file.id!==file.id)return;showText(host,file,ext,source);}).catch(()=>{if(preview?.file.id===file.id)unavailable(host,'Preview unavailable. Download the original file.');});
 }
 function showText(host,file,ext,source){
   host.replaceChildren();const text=new TextDecoder().decode(source.buffer.slice(0,200000));if(['md','markdown'].includes(ext)){markdownView(host,file,text,file.size>200000,file.markdownContext);return;}textView(host,file,text,file.size>200000);
 }
 function renderHTML(host,file){
-  const current=cachedSource(file.id);if(current){showHTML(host,file,current);return;}
-  sourceFor(file,file.sourceUrl).then(source=>{if(preview?.file.id!==file.id)return;if(!source){setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');return;}showHTML(host,file,source);}).catch(()=>{if(preview?.file.id===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
-}
-// The server decides whether a page has a preview: `htmlView` shows it only
-// with the file's preview address.
-function showHTML(host,file,source){
-  htmlView(host,file,new TextDecoder().decode(source.buffer));
-  // The page takes the keys, as in a tab of its own: Space scrolls it, and doesn't press Close.
-  const frame=find(host,'iframe');
-  if(frame&&document.activeElement===find(preview.layer,'[data-file-close]'))focusPage(frame);
+  const owner=preview,close=find(owner.layer,'[data-file-close]');
+  htmlView(host,file,{
+    readSource:async fresh=>{
+      // A reload can bring a newer version of a file in Knowledge.
+      if(fresh)sources.delete(file.id);
+      return new TextDecoder().decode((await sourceFor(file,file.sourceUrl,owner,host)).buffer);
+    },
+    // The page takes the keys, as in a tab of its own: Space scrolls it, and doesn't press Close.
+    takesFocus:()=>[close,document.body].includes(/** @type {HTMLElement} */ (document.activeElement)),
+    onEscape:()=>{if(preview===owner&&!owner.layer.inert)stepBack();},
+    notify:owner.notify,
+  });
 }
 
 async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialog')?.querySelector('.file-tools')){
   let source=cachedSource(file.id);setTrustedHTML(host,'<p class="access-note" role="status">Loading PDF…</p>');
 
-  if(!source)try{source=await sourceFor(file,file.contentUrl,owner,host);}catch{}if(!source){setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');return;}
+  if(!source)try{source=await sourceFor(file,file.contentUrl,owner,host);}catch{}if(!source){unavailable(host,'Preview unavailable. Download the original file.');return;}
   try{
     const root=new URL('vendor/pdfjs/',assetBase),pdfjs=await import(new URL('pdf.mjs',root).href);
     if(!previewActive(owner,host))return;pdfjs.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.mjs',root).href;
     owner.pdfLoading=pdfjs.getDocument({data:new Uint8Array(source.buffer.slice(0)),isEvalSupported:false,enableXfa:false,useWasm:false,useSystemFonts:false,useWorkerFetch:false,standardFontDataUrl:new URL('standard_fonts/',root).href,cMapUrl:new URL('cmaps/',root).href,cMapPacked:true});
-    owner.pdfTimeout=setTimeout(()=>{if(previewActive(owner,host)){disposePreview(owner);host.textContent='PDF preview took too long. Download the original file.';}},30000);
+    owner.pdfTimeout=setTimeout(()=>{if(previewActive(owner,host)){disposePreview(owner);unavailable(host,'PDF preview took too long. Download the original file.');}},30000);
     const pdf=await owner.pdfLoading.promise;if(!previewActive(owner,host))return;clearTimeout(owner.pdfTimeout);
     let pageNumber=1,zoom=1,sequence=0,requestedKey=null,paintedPage=null;
     setTrustedHTML(host,`<div class="pdf-controls"><div class="preview-control-group"><button class="btn icon" aria-label="Previous page" data-pdf-prev>${fileIcons.left}</button><span data-pdf-page aria-live="polite"></span><button class="btn icon" aria-label="Next page" data-pdf-next>${fileIcons.right}</button></div><div class="preview-control-group"><button class="btn quiet" data-pdf-fit><span>Fit<span> width</span></span></button><button class="btn icon" aria-label="Zoom out" data-pdf-out>−</button><button class="btn icon" aria-label="Zoom in" data-pdf-in>+</button></div></div><div class="pdf-surface" tabindex="0" role="region" aria-label="PDF page"></div>`);
@@ -291,34 +322,28 @@ async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialo
         const scale=Math.min(fit*zoom,8192/natural.width/density,8192/natural.height/density,Math.sqrt(8e6/(natural.width*natural.height*density*density))),viewport=page.getViewport({scale});
         const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width*density);canvas.height=Math.ceil(viewport.height*density);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';canvas.setAttribute('aria-label',`Page ${pageNumber} of ${pdf.numPages}`);
         owner.pdfRender=page.render({canvasContext:canvas.getContext('2d'),viewport,transform:density===1?null:[density,0,0,density,0,0],annotationMode:0});
-        owner.pdfTimeout=setTimeout(()=>{if(previewActive(owner,host)){owner.pdfRender?.cancel();host.querySelector('.pdf-surface').textContent='This page is too complex to preview. Download the original.';}},30000);
+        owner.pdfTimeout=setTimeout(()=>{if(previewActive(owner,host)){owner.pdfRender?.cancel();unavailable(host.querySelector('.pdf-surface'),'This page is too complex to preview. Download the original file.');}},30000);
         await owner.pdfRender.promise;if(!previewActive(owner,host)||seq!==sequence)return;host.querySelector('.pdf-surface').replaceChildren(canvas);if(paintedPage!==pageNumber)UIMotion.fade(canvas);paintedPage=pageNumber;clearTimeout(owner.pdfTimeout);
-      }catch(error){if(!previewActive(owner,host)||seq!==sequence)return;clearTimeout(owner.pdfTimeout);requestedKey=null;if(error.name!=='RenderingCancelledException')host.querySelector('.pdf-surface').textContent='Unable to preview this page. Download the original file.';}
+      }catch(error){if(!previewActive(owner,host)||seq!==sequence)return;clearTimeout(owner.pdfTimeout);requestedKey=null;if(error.name!=='RenderingCancelledException')unavailable(host.querySelector('.pdf-surface'),'Unable to preview this page. Download the original file.');}
     };
     bindWheelZoom(host.querySelector('.pdf-surface'),owner,amount=>{const next=Math.max(.5,Math.min(4,zoom+amount));if(next===zoom)return;zoom=next;controls.querySelector('[data-pdf-out]').disabled=zoom===.5;controls.querySelector('[data-pdf-in]').disabled=zoom===4;if(!owner.pdfWheelTimer)owner.pdfWheelTimer=setTimeout(()=>{owner.pdfWheelTimer=null;if(previewActive(owner,host))paint();},80);});
     controls.querySelector('[data-pdf-prev]').onclick=()=>{if(pageNumber>1){pageNumber--;paint();}};controls.querySelector('[data-pdf-next]').onclick=()=>{if(pageNumber<pdf.numPages){pageNumber++;paint();}};controls.querySelector('[data-pdf-fit]').onclick=()=>{zoom=1;paint();};controls.querySelector('[data-pdf-out]').onclick=()=>{zoom=Math.max(.5,zoom-.25);paint();};controls.querySelector('[data-pdf-in]').onclick=()=>{zoom=Math.min(4,zoom+.25);paint();};if(window.ResizeObserver){let observedWidth=Math.round(host.clientWidth);owner.pdfResize=new ResizeObserver(()=>{const width=Math.round(host.clientWidth);if(width===observedWidth)return;observedWidth=width;clearTimeout(owner.pdfResizeTimer);owner.pdfResizeTimer=setTimeout(()=>{if(previewActive(owner,host))paint();},120);});owner.pdfResize.observe(host);}await paint();
-  }catch(error){clearTimeout(owner.pdfTimeout);if(previewActive(owner,host))host.textContent=error.name==='PasswordException'?'This PDF is password protected. Download it to open it.':'Unable to preview this PDF. Download the original file.';}
+  }catch(error){clearTimeout(owner.pdfTimeout);if(previewActive(owner,host))unavailable(host,error.name==='PasswordException'?'This PDF is password protected. Download it to open it.':'Unable to preview this PDF. Download the original file.');}
 }
 
 /**
  * Close the file view with Escape and on a new address, and keep Tab inside it
  * while it shows. When the session ends or another person signs in, close it
- * and forget the cached file bytes, whatever page opened it. Also answer the
- * HTML pages that show here or inside a page, where `notify` says why a link
- * didn't open.
- * @param {Document} doc
- * @param {{data:{session?:{id?:string}|null},subscribe:(listener:(change:any)=>void)=>unknown}} transport
- * @param {(text:string)=>void} notify
+ * and forget the cached file bytes, whatever page opened it.
+ * @param {Document} doc @param {{data:{session?:{id?:string}|null},subscribe:(listener:(change:any)=>void)=>unknown}} transport
  */
-export function installPreviews(doc,transport,notify){
-  const escape=()=>{if(!preview.hideRetentionHelp?.())closePreview();};
+export function installPreviews(doc,transport){
   doc.addEventListener('keydown',e=>{
     // A question over the view takes the keys.
     if(!preview||preview.layer.inert)return;
-    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();escape();}
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stepBack();}
     trapFocus(e,/** @type {HTMLElement[]} */ ([...doc.querySelectorAll('.file-dialog button:not(:disabled),.file-dialog a[href],.file-dialog input:not(:disabled),.file-dialog summary,.file-dialog [tabindex="0"]')]).filter(el=>!el.closest('[hidden]')&&el.getClientRects().length));
   },true);
-  installHtmlPages(doc,{notify,onEscape:frame=>{if(preview?.layer.contains(frame)&&!preview.layer.inert)escape();}});
   doc.defaultView.addEventListener('hashchange',closePreview);
   let session=transport.data.session?.id;
   transport.subscribe(change=>{if(change?.type==='auth'&&session!==transport.data.session?.id){session=transport.data.session?.id;resetPreviews();}});
@@ -336,8 +361,8 @@ export function mountInlinePreview(host,file,tools,session){
   return ()=>disposePreview(owner);
 }
 
-/** The file that the file view shows, and what opened it, or null. */
-export const shownPreview=()=>preview?{file:preview.file,key:preview.key??null}:null;
+/** The file that the file view shows, whether a newer one took its place, and what opened it, or null. */
+export const shownPreview=()=>preview?{file:preview.file,outdated:!!preview.outdated,key:preview.key??null}:null;
 
 /** Close the file view when the person may no longer see its file. */
 export function checkPreviewAccess(){if(preview&&!preview.canRead())closePreview();}

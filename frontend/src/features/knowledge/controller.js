@@ -106,6 +106,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const context = () => app()?.context() ?? {};
   const isAdmin = () => !!runtime.data?.users?.find?.((/** @type {any} */ user) => user.id === runtime.data?.session?.userId)?.admin;
   const toast = (/** @type {string} */ text, kind = 'success') => app()?.toast(text, kind);
+  const notify = (/** @type {string} */ text) => toast(text, 'info');
   const errorText = (/** @type {unknown} */ error, fallback = 'The request could not be completed.') => errorMessage(error, fallback) || fallback;
   const instant = (/** @type {number} */ seconds) => formatInstant(seconds * 1000, runtime.data?.timeZone || 'UTC', (message) => toast(message, 'info'));
   const dateOf = (/** @type {number|null|undefined} */ seconds) => seconds ? instant(seconds).slice(0, 10) : '—';
@@ -158,6 +159,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
       return;
     }
     if (entry) entry.unpainted = false;
+    // Drawing the page again would start a shown HTML page anew, so a sync that changed nothing in view, as most do, leaves it alone.
+    if (current.view === 'knowledge' && documentObject.querySelector('.knowledge-workspace')?.getAttribute('data-knowledge-key') === workspaceKey(workspaceHtml(projectId))) return;
     app()?.refresh();
   }
 
@@ -405,8 +408,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     };
   }
 
-  async function textOf(/** @type {string} */ projectId, /** @type {KnowledgeFile} */ file) {
-    const key = `${projectId}:${file.path}:${file.version ?? ''}`, cached = texts.get(key);
+  async function textOf(/** @type {string} */ projectId, /** @type {KnowledgeFile} */ file, fresh = false) {
+    const key = `${projectId}:${file.path}:${file.version ?? ''}`, cached = fresh ? null : texts.get(key);
     if (cached) return cached;
     // Name the person the page shows, as API requests do, so a tab that still
     // shows someone who signed out can't read as whoever signed in after them.
@@ -433,12 +436,12 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
       return;
     }
     if (!file.kind) { unavailable('Preview is not available for this format. Download the original file.'); return; }
+    if (file.kind === 'html') { htmlView(host, viewer, { readSource: async (fresh) => (await textOf(projectId, file, fresh)).text, notify }); moveTools(); return; }
     setTrustedHTML(host, '<p class="access-note" role="status">Loading preview…</p>');
     textOf(projectId, file).then(({ text, truncated }) => {
       if (!host.isConnected) return;
       host.replaceChildren();
       if (file.kind === 'markdown') { markdownView(host, viewer, text, truncated, viewer.markdownContext); enhanceMarkdown(host); }
-      else if (file.kind === 'html') htmlView(host, viewer, text);
       else textView(host, viewer, text, truncated);
       moveTools();
     }).catch(() => { if (host.isConnected) unavailable('Preview unavailable. Download the original file.'); });
@@ -493,7 +496,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     const viewer = viewerFile(projectId, file);
     // A synced file has a path and a date, never an uploader or a retention choice.
     const details = `<dt>File name</dt><dd>${esc(displayText(viewer.name))}</dd><dt>Path</dt><dd>${esc(displayText(viewer.path || viewer.name))}</dd><dt>Size</dt><dd>${byteSize(viewer.size)}</dd>${viewer.updatedAt ? `<dt>Updated</dt><dd>${instant(viewer.updatedAt)}</dd>` : ''}`;
-    previewFile({ file: viewer, place: 'Knowledge', files: [viewer], details, canRead, session: () => runtime.data.session, open: () => {} });
+    previewFile({ file: viewer, place: 'Knowledge', files: [viewer], details, canRead, session: () => runtime.data.session, open: () => {}, notify });
     documentObject.querySelector('.file-overlay:not([data-motion-exiting])')?.classList.add('knowledge-full-view');
   }
 

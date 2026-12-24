@@ -12,7 +12,7 @@ use tokio_stream::{Stream, StreamExt};
 use url::Url;
 
 /// Runs before any script of the page itself.
-const PAGE_SCRIPT: &str = concat!(
+pub(crate) const PAGE_SCRIPT: &str = concat!(
     "<script>",
     include_str!("../../frontend/views/html-preview.js"),
     "</script>"
