@@ -69,6 +69,25 @@ test('an HTML report runs its scripts, opens its links and asks about an address
   await expect(page.locator('.attachment-title')).toBeFocused();
 });
 
+test('a page that writes itself anew keeps its links, and one that goes to another address says why it stays', async ({ page, context, instance, allowedConsoleErrors }) => {
+  allowedConsoleErrors.push(/frame-src/);
+  await context.route('https://code.example/**', (route) => route.fulfill({ body: 'Another site' }));
+  await page.clock.install();
+  await openApp(page, instance);
+  await preview(page, 'steps.html', `<!doctype html><button onclick="document.write(next.innerHTML); document.close()">Next step</button>
+    <template id="next"><a href="https://code.example/pull/214">PR #214</a><button onclick="location.href = 'https://code.example/pull/214'">Go to the PR</button></template>`);
+  const view = page.frameLocator('iframe.html-preview');
+  await view.getByRole('button', { name: 'Next step' }).click();
+  const tab = context.waitForEvent('page');
+  await view.getByRole('link', { name: 'PR #214' }).click();
+  await expect(await tab).toHaveURL('https://code.example/pull/214');
+  await (await tab).close();
+  await page.clock.fastForward(1000);
+  await view.getByRole('button', { name: 'Go to the PR' }).click();
+  await expect(page.locator('#toast-region .toast').filter({ hasText: 'A preview can’t go to another address.' })).toBeVisible();
+  await expect(view.getByRole('button')).toBeVisible();
+});
+
 test('a newer version of the file that shows waits until its reader asks for it', async ({ page, instance }) => {
   const upload = (content) => attachFile(instance.api, instance.projects[0].task.id, { name: 'plan.html', mimeType: 'text/html', content });
   const old = await upload('<h1>First plan</h1>');

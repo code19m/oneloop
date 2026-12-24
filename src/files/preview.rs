@@ -4,12 +4,15 @@
 
 use std::{
     collections::BTreeSet,
+    ops::Range,
     pin::Pin,
     task::{Context, Poll, ready},
 };
 
 use tokio_stream::{Stream, StreamExt};
 use url::Url;
+
+use crate::markdown::entity;
 
 /// Runs before any script of the page itself.
 pub(crate) const PAGE_SCRIPT: &str = concat!(
@@ -110,10 +113,12 @@ fn find(text: &[u8], pattern: &[u8]) -> Option<usize> {
         .position(|window| window == pattern)
 }
 
-/// A page with more addresses than this lists none.
-const MAX_LINKS: usize = 1_000;
 /// A longer address isn't listed.
-const MAX_LINK_BYTES: usize = 2_048;
+const MAX_LINK_BYTES: usize = 8 * 1024;
+/// A file whose addresses take more than this in all lists none.
+const MAX_LIST_BYTES: usize = 1024 * 1024;
+/// No website has a longer name, and a long international one is slow to parse.
+const MAX_HOST_BYTES: usize = 255;
 /// What the search looks at before the `:` of an address: a quote and `https`.
 const LINK_LEAD_BYTES: usize = 6;
 
@@ -126,6 +131,7 @@ where
     B: AsRef<[u8]>,
 {
     let mut links = BTreeSet::new();
+    let mut list_bytes = 0;
     let mut text = Vec::new();
     let mut searched = 0;
     loop {
@@ -136,52 +142,85 @@ where
             text.extend_from_slice(chunk.as_ref());
             ready = text.len().saturating_sub(MAX_LINK_BYTES);
         }
-        for colon in (searched..ready).filter(|&at| text[at] == b':') {
-            links.extend(link_at(&text, colon));
-            if links.len() > MAX_LINKS {
-                return Ok(Vec::new());
+        while let Some(colon) = (searched..ready).find(|&at| text[at] == b':') {
+            let Some(written) = written_at(&text, colon) else {
+                searched = colon + 1;
+                continue;
+            };
+            // The search goes on after the address, so each byte is read only
+            // a few times. Text in quotes may only start with an address, so
+            // there it goes on from the first space.
+            let word = text[written.clone()]
+                .iter()
+                .position(u8::is_ascii_whitespace);
+            searched = word.map_or(written.end, |length| written.start + length);
+            if let Some(link) = address(&text[written])
+                && !links.contains(&link)
+            {
+                list_bytes += link.len();
+                if list_bytes > MAX_LIST_BYTES {
+                    return Ok(Vec::new());
+                }
+                links.insert(link);
             }
         }
         if chunk.is_none() {
             return Ok(links.into_iter().collect());
         }
-        let done = ready.saturating_sub(LINK_LEAD_BYTES);
+        searched = searched.max(ready);
+        let done = searched.saturating_sub(LINK_LEAD_BYTES);
         text.drain(..done);
-        searched = ready - done;
+        searched -= done;
     }
 }
 
-/// The address whose scheme ends at `colon`. In quotes or brackets it goes on
-/// until they close, and otherwise until the word ends.
-fn link_at(text: &[u8], colon: usize) -> Option<String> {
+/// Where the address stands whose scheme ends at `colon`. In quotes it goes on
+/// until they close, and otherwise until its brackets close or the word ends.
+/// One that is too long ends a byte after the limit.
+fn written_at(text: &[u8], colon: usize) -> Option<Range<usize>> {
     if !text[colon..].starts_with(b"://") {
         return None;
     }
-    let scheme = ["https", "http"]
-        .into_iter()
-        .find(|scheme| text[..colon].ends_with(scheme.as_bytes()))?;
-    let start = colon - scheme.len();
+    let start = ["https", "http"].into_iter().find_map(|scheme| {
+        let start = colon.checked_sub(scheme.len())?;
+        text[start..colon]
+            .eq_ignore_ascii_case(scheme.as_bytes())
+            .then_some(start)
+    })?;
     let (quoted, close) = match text[..start].last() {
         Some(quote @ (b'"' | b'\'' | b'`')) => (true, *quote),
         Some(b'(') => (false, b')'),
         _ => (false, b' '),
     };
     let word = &text[start..text.len().min(start + MAX_LINK_BYTES + 1)];
-    let end = word
-        .iter()
-        .position(|byte| {
-            *byte == close
-                || *byte == b'\\'
-                || !quoted && (byte.is_ascii_whitespace() || b"\"'`<>".contains(byte))
-        })
-        .unwrap_or(word.len());
-    if end > MAX_LINK_BYTES {
+    let length = word.iter().position(|byte| {
+        *byte == close
+            || *byte == b'\\'
+            || !quoted && (byte.is_ascii_whitespace() || b"\"'`<>".contains(byte))
+    });
+    Some(start..start + length.unwrap_or(word.len()))
+}
+
+/// The address that a browser opens for a `written` one.
+fn address(written: &[u8]) -> Option<String> {
+    if written.len() > MAX_LINK_BYTES {
         return None;
     }
-    let written = std::str::from_utf8(&word[..end]).ok()?;
-    Url::parse(&written.replace("&amp;", "&"))
-        .ok()
-        .map(String::from)
+    // Markup writes some characters as references, such as `&amp;`.
+    let mut rest = std::str::from_utf8(written).ok()?;
+    let mut text = String::with_capacity(rest.len());
+    while let Some(at) = rest.find('&') {
+        let (character, length) = entity(&rest.as_bytes()[at..]).unwrap_or(('&', 1));
+        text.push_str(&rest[..at]);
+        text.push(character);
+        rest = &rest[at + length..];
+    }
+    text.push_str(rest);
+    let mut parts = text.split(['/', '?', '#']).filter(|part| !part.is_empty());
+    if parts.nth(1)?.len() > MAX_HOST_BYTES {
+        return None;
+    }
+    Url::parse(&text).ok().map(String::from)
 }
 
 #[cfg(test)]

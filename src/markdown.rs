@@ -565,7 +565,7 @@ fn pair_emphasis(pieces: &mut [Piece]) {
 /// A character reference at the start of `bytes`: a decimal or hexadecimal
 /// number, or one of the names common in prose. Returns it and its length.
 /// A reference is ASCII, so its length in bytes is its length in characters.
-fn entity(bytes: &[u8]) -> Option<(char, usize)> {
+pub(crate) fn entity(bytes: &[u8]) -> Option<(char, usize)> {
     let end = bytes.iter().take(34).position(|c| *c == b';')?;
     let body = std::str::from_utf8(&bytes[1..end]).ok()?;
     let decoded = if let Some(number) = body.strip_prefix('#') {

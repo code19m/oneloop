@@ -46,7 +46,7 @@ export function askConfirmation({ title, text, action, match, confirm, cancel, l
   setHTML(form,`<h2 id="confirmation-title">${esc(title)}</h2><p id="confirmation-description">${esc(text)}</p>
     ${match !== undefined ? `<label class="confirmation-match-label" for="confirmation-match">Type <strong>${esc(match)}</strong> to confirm</label><input id="confirmation-match" class="ctl" autocomplete="off" spellcheck="false" required>` : ''}
     <div class="modal-actions"><button type="button" class="btn quiet" data-confirm-cancel>Cancel</button><button type="submit" class="btn danger" data-confirm-accept ${match !== undefined ? 'disabled' : ''}>${esc(action)}</button></div>`);
-  const dialog = openDialog({ form, inert:[...document.querySelectorAll('#app, #toast-region .toast-stack')], onEscape:() => close(false) });
+  const dialog = openDialog({ form, inert:[...document.querySelectorAll('#app, .file-overlay, #toast-region .toast-stack')], onEscape:() => close(false) });
   const record = { session:D.session?.id, hash:location.hash, close:null }; pendingConfirmation = record;
   const close = (accepted, restoreFocus = true) => {
     if (pendingConfirmation !== record) return;
@@ -212,6 +212,9 @@ export function focusRests() {
   return !active || active === document.body || active.matches('.topbar h1');
 }
 
+/** Put focus on the page's heading, from which what is on its way takes it. */
+export function restFocus() { document.querySelector('.topbar h1')?.focus({ preventScroll:true }); }
+
 const overlayControls = panel => [...panel.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')]
   .filter(el => !el.closest('[hidden],[inert]') && el.getAttribute('tabindex') !== '-1');
 export function syncSidebar() {
@@ -228,7 +231,7 @@ export function syncSidebar() {
   app.querySelector('.menu-btn')?.setAttribute('aria-expanded', String(innerWidth <= 900 ? !!state.sideOpen : !state.rail));
 }
 
-export function syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, oldPeekKey, oldPanelFocus }) {
+export function syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, oldPeekKey, oldPanelFocus, newPage }) {
   const app = document.getElementById('app');
   const modal = app.querySelector('.modal'), peek = app.querySelector('.peek');
   const shellInert = !!(modal || peek);
@@ -249,7 +252,7 @@ export function syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, old
       const preferred = modal?.querySelector('[autofocus]:not(:disabled)') || (state.modal?.type === 'pool' ? modal?.querySelector('#poolAdd:not([hidden])') : null) || (peek && !modal ? peek.querySelector('button') : null);
       (preferred || overlayControls(panel)[0] || panel)?.focus({preventScroll:true});
     }
-  } else if (oldModal || oldPeek) {
+  } else if ((oldModal || oldPeek) && !newPage) {
     const opener = overlayReturn.modal || overlayReturn.peek;
     // An address may have named the epic of the panel, whatever opened the panel first, so that epic takes focus.
     if (!oldPeekKey || opener?.epic === oldPeekKey || !App.focusEpic(oldPeekKey)) restoreOpener(opener);
@@ -317,6 +320,7 @@ Object.assign(App, {
   },
   confirm: askConfirmation,
   askToDiscard,
+  focusRests,
   showBlocked(title, text) { state.modal = { type:'confirm', title, text, blocked:true }; App.refreshOverlays(); },
   // With `wait`, a password that arrives while another dialog is open shows
   // when that dialog closes, so it neither replaces the dialog nor gets lost.

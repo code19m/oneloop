@@ -32,8 +32,8 @@ import {
 } from './app/model.js';
 import {
   POP, askToDiscard, closePop, dismissMenu, hideEpicTip, openMenu, overlayKey, pendingConfirmation,
-  placeMenu, placePop, rememberOpener, renderMenu, restoreOpener, showWaitingPassword, stampOverlays, syncOverlayFocus,
-  syncSidebar,
+  placeMenu, placePop, rememberOpener, renderMenu, restFocus, restoreOpener, showWaitingPassword, stampOverlays,
+  syncOverlayFocus, syncSidebar,
 } from './app/overlays.js';
 import {
   mountRoadmap, renderPeek, renderRoadmap, resetRoadmapScale, roadmapAddressScale, roadmapMovePending,
@@ -164,6 +164,8 @@ function refreshAfterDialog(){
   if(state.modal){dialogPaintOwed=true;return;}
   render();
 }
+/** Take the closed dialog off the page, and paint what changed under it. */
+function uncoverPage(){if(dialogPaintOwed)render();else renderOverlays();}
 // Keep live metadata current without removing an active control or overlay.
 function refreshBackground(){
   clearTimeout(backgroundRenderTimer);
@@ -330,14 +332,15 @@ function renderContent() {
 
   mountTaskPage();
   mountDescription();
-  if (state.view === 'task') mountAttachments(state.taskId, paintedPage !== pageScope());
+  const newPage = paintedPage !== pageScope();
+  if (state.view === 'task') mountAttachments(state.taskId, newPage);
   if (state.view === 'roadmap' && !error) mountRoadmap();
   knowledge.mount();
   finishRenderMotion(renderMotion);
   stampOverlays();
   if (state.menu) placeMenu();
   mountCollaboration();
-  syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, oldPeekKey, oldPanelFocus });
+  syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, oldPeekKey, oldPanelFocus, newPage });
 }
 
 // ---------- actions ----------
@@ -348,8 +351,6 @@ Object.assign(App, {
    * that shows still waits for the server.
    */
   context() { return { view:state.view, taskId:state.taskId, projectId:state.projectId, poolTab:state.poolTab, peek:state.peek, board:{trackIds:[...state.boardTracks],epicIds:[...state.boardEpics],assigneeIds:[...state.boardAssignees],search:state.boardQ,blocked:state.boardBlocked}, modal:state.modal ? { ...state.modal } : null, movePending:state.view==='board'?boardMovePending():state.view==='roadmap'?roadmapMovePending():false }; },
-  /** Whether a window is over the page: a form, a question, Search or a file. */
-  covered: () => !!state.modal || document.getElementById('app').inert,
   namePage,
   replaceAddress,
   /**
@@ -458,7 +459,7 @@ Object.assign(App, {
     if(taskId&&taskById(taskId)===target)rewriteAddress(address);else setLocalHash(address);
     render();
   },
-  closeOverlays() { if (state.menu&&!state.modal&&!state.peek){dismissMenu();return;}if (state.modal?.poolId) { App.returnToPool(); return; } state.peek = state.peek && state.modal ? state.peek : null; state.modal = null; state.menu = null; if (dialogPaintOwed) render(); else renderOverlays(); },
+  closeOverlays() { if (state.menu&&!state.modal&&!state.peek){dismissMenu();return;}if (state.modal?.poolId) { App.returnToPool(); return; } state.peek = state.peek && state.modal ? state.peek : null; state.modal = null; state.menu = null; uncoverPage(); },
   /** Close the epic panel. Under a dialog it goes when the dialog closes, which keeps what is typed there. */
   closePeek() { state.peek = null; if (!state.modal) { state.menu = null; renderOverlays(); } },
 
@@ -604,7 +605,7 @@ function showPart({ commentId, file, epicId }) {
     rewriteAddress(taskAddress(state.taskId, { commentId, file }));
     showNamedFile(state.taskId);
     // As on a page that comes, the heading has focus until the comment takes it.
-    if (commentId) document.querySelector('.topbar h1')?.focus({ preventScroll:true });
+    if (commentId) restFocus();
     showTarget(commentId ? { commentId } : null);
     return;
   }
@@ -666,17 +667,23 @@ window.addEventListener('hashchange',(event)=>{
   // An entry without a place is new: a link, or an address typed by hand.
   const typed=typeof placeOf()!=='number';
   if(typed)markPlace(shownPlace+1);
+  const place=readAddress(location.hash),form=state.modal;
+  // Staying keeps the page, so the route loader must not load the new one either.
+  if(!staysOnPage(place)&&!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
+  noteShown();
+  // A form closes on any address, which can name the page behind it.
+  state.modal=null;
   // Another comment or file of the task, or another epic, shows in place: the
   // page keeps what is typed in it, and needs no load.
-  const place=readAddress(location.hash);
   if(staysOnPage(place)){
-    discardedFor=null;noteShown();event.stopImmediatePropagation();showPart(place);
+    discardedFor=null;event.stopImmediatePropagation();
+    if(form)uncoverPage();
+    showPart(place);
   }else{
-    // Staying keeps the page, so the route loader must not load the new one either.
-    if(!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
-    noteShown();
     recovery.clearPageError();
-    state.peek=null;state.modal=null;state.menu=null;resolveRoute();render();
+    // The comment or the file takes focus once the page has it, also from a control that stays.
+    if(place.commentId||place.file)restFocus();
+    state.peek=null;state.menu=null;resolveRoute();render();
   }
   // An older name of the page that showed is no step of its own: go back onto that page's entry.
   if(typed&&location.href===event.oldURL){shownPlace--;history.back();}

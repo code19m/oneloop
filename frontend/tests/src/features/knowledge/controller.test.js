@@ -25,7 +25,7 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   const w = dom.window, d = w.document;
   w.TextDecoder = TextDecoder;
   w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-  const state = { context: { view: page, projectId: 'p1', modal: null }, toasts: [], fieldErrors: [], confirmations: [], closed: 0, requests: [], textRequests: [], commands: [], markdown: [], html: [], paints: 0, view };
+  const state = { context: { view: page, projectId: 'p1', modal: null }, toasts: [], fieldErrors: [], confirmations: [], closed: 0, requests: [], textRequests: [], commands: [], markdown: [], html: [], paints: 0, ways: 0, view };
   const listeners = new Set();
   const api = {
     async request(path) {
@@ -48,7 +48,8 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   const { installKnowledgeController } = importModule(dom, 'src/features/knowledge/controller.js');
   const app = {
     context: () => state.context,
-    covered: () => d.getElementById('app').inert,
+    focusRests: () => d.activeElement === d.body,
+    makeWay: () => { state.ways++; },
     replaceAddress: () => w.history.replaceState(null, '', controller.address()),
     namePage: () => { state.named = (state.named ?? 0) + 1; },
     refresh: () => paint(),
@@ -229,22 +230,42 @@ test('the full view of a file has an address, which opens it, comes with it and 
     await settle(); await settle();
     assert.equal(fullView(t).querySelector('h2').textContent, name);
     assert.equal(t.w.location.hash, at(path, true)); assert.equal(fullView(t).querySelector('[data-file-tab]').getAttribute('href'), at(path, true));
-    const { named } = t.state;
-    t.paint(); assert.equal(t.d.querySelectorAll('.knowledge-full-view').length, 1, 'a refresh of the page opens no second one');
-    fullView(t).querySelector('[data-file-close]').click();
-    assert.equal(fullView(t), null); assert.equal(t.w.location.hash, at(path)); assert(t.state.named > named, 'the tab follows');
+    const { named } = t.state, content = () => fullView(t).querySelector('.file-preview-content'), shown = content();
+    t.paint(); assert.equal(content(), shown, 'a refresh of the page leaves it as it is'); assert.equal(t.state.textRequests.length, 0, 'the page behind it loads no copy of its own');
+    fullView(t).querySelector('[data-file-close]').click(); await settle();
+    assert.equal(fullView(t), null); assert.equal(t.w.location.hash, at(path)); assert(t.state.named > named, 'the tab follows'); assert.equal(t.state.markdown.length, 1);
     t.paint(); assert.equal(fullView(t), null);
     t.d.querySelector('[data-knowledge-action="full-view"]').click(); assert(fullView(t)); assert.equal(t.w.location.hash, at(path, true));
+    assert.equal(t.state.ways, 2, 'each time, what was open on the page makes way');
   }
 });
 
-test('a full view that can\'t show leaves the page, and one that comes late leaves the window that someone opened meanwhile', async () => {
+test('a link followed in a full view shows its target on the page, and the address of another full view opens that one', async () => {
+  const t = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md?view=full' }); await painted(t); assert(fullView(t));
+  const go = async (route) => { t.controller.route(route, 'p1'); importModule(t.dom, 'src/features/files/preview.js').checkPreview(); t.paint(); await settle(); };
+  await go('knowledge/p1/blob/README.md');
+  assert.equal(fullView(t), null); assert.equal(t.d.querySelector('.knowledge-file-title strong').textContent, 'README.md'); assert.equal(t.state.markdown.length, 1);
+  for (const [route, name] of [['blob/guides/onboarding.md', 'onboarding.md'], ['blob/README.md', 'README.md'], ['blob/guides/onboarding.md', 'onboarding.md']]) {
+    await go(`knowledge/p1/${route}?view=full`); assert.equal(fullView(t).querySelector('h2').textContent, name); assert.equal(t.d.querySelectorAll('.file-overlay:not([data-motion-exiting])').length, 1);
+  }
+});
+
+test('the address keeps its section while the file fills the window and after it, and the page goes there once', async () => {
+  const t = fixture({ route: 'knowledge/p1/blob/README.md?section=setup' }), page = '#/knowledge/WEB/blob/README.md';
+  let reveals = 0; t.w.Element.prototype.scrollTo = () => { reveals++; };
+  await painted(t); assert.equal(reveals, 1);
+  t.d.querySelector('[data-knowledge-action="full-view"]').click(); assert.equal(t.w.location.hash, `${page}?view=full&section=setup`);
+  fullView(t).querySelector('[data-file-close]').click(); assert.equal(t.w.location.hash, `${page}?section=setup`);
+  t.paint(); await settle(); assert.equal(reveals, 1, 'a refresh leaves the reader where they are');
+});
+
+test('a full view that can\'t show leaves the page, and one that comes late leaves someone at what they went on to meanwhile', async () => {
   const archive = fixture({ route: 'knowledge/p1/blob/brand-kit.zip?view=full' });
   await painted(archive); assert.equal(fullView(archive), null); assert.match(archive.d.querySelector('.knowledge-preview-body').textContent, /not available for this format/);
 
   const late = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md?view=full' });
-  late.paint(); late.d.getElementById('app').inert = true; await settle(); await settle();
-  late.d.getElementById('app').inert = false; late.paint();
+  const field = late.d.body.appendChild(late.d.createElement('input'));
+  late.paint(); field.focus(); await settle(); await settle(); assert.equal(late.d.activeElement, field);
   assert.equal(fullView(late), null); assert.equal(late.w.location.hash, '#/knowledge/WEB/blob/guides/onboarding.md');
 });
 

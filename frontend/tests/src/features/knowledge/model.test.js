@@ -23,6 +23,7 @@ test('routes name a project, a folder or file, and a section or the full view of
   }
   assert.equal(routeHash('p 1', 'blob', 'guides/on boarding.md', { section: 'first-day' }), '#/knowledge/p%201/blob/guides/on%20boarding.md?section=first-day');
   assert.equal(routeHash('p1', 'blob', 'plan.html', { full: true }), '#/knowledge/p1/blob/plan.html?view=full');
+  assert.equal(routeHash('p1', 'blob', 'a.md', { full: true, section: 'q&a' }), '#/knowledge/p1/blob/a.md?view=full&section=q%26a');
   assert.deepEqual(['?view=full', '?view=other', ''].map((query) => parseRoute(`knowledge/p1/blob/plan.html${query}`).full), [true, false, false]);
   assert.deepEqual(parseRoute(routeHash('p1', 'blob', 'a#b?.md').slice(2)).path, 'a#b?.md');
 });

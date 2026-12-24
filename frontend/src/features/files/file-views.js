@@ -453,7 +453,7 @@ function renderMarkdown(view,text,context){
  * @param {{readSource:(fresh:boolean)=>Promise<string>,takesFocus?:()=>boolean,onEscape?:()=>void,notify:(text:string)=>void}} app
  */
 export function htmlView(host,file,{readSource,...app}){
-  const {name,htmlPreviewUrl}=file,ui=shell(host,'HTML','Source truncated to 200,000 characters.');
+  const {name,htmlPreviewUrl}=file,ui=shell(host,'HTML','Source truncated to 200 KB.');
   // Preserve existing selectors used by callers and checks.
   ui.tools.querySelector('[data-view-preview]').setAttribute('data-html-rendered','');ui.tools.querySelector('[data-view-source]').setAttribute('data-html-source','');
   const restart=document.createElement('button');restart.className='btn icon';restart.type='button';restart.title='Reload preview';restart.setAttribute('aria-label','Reload preview');setTrustedHTML(restart,'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg>');restart.setAttribute('data-html-restart','');restart.hidden=!htmlPreviewUrl;ui.tools.append(restart);
@@ -467,7 +467,7 @@ export function htmlView(host,file,{readSource,...app}){
     try{
       const {showPage}=await import('./html-page.js');
       // Another Reload may have come first.
-      if(ui.view.isConnected&&!ui.view.querySelector('iframe'))showPage(ui.view,{name,htmlPreviewUrl},{...app,restart:start},reload);
+      if(ui.view.isConnected&&!ui.view.querySelector('iframe'))showPage(ui.view,{name,htmlPreviewUrl},{...app,restart:start,unavailable},reload);
     }catch{if(ui.view.isConnected)unavailable();}
   };
   let fresh=false,cut=false,reading=/** @type {Promise<string>|null} */ (null);

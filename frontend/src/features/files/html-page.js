@@ -32,9 +32,10 @@ let answeredAt = -Infinity;
 
 /**
  * What a page needs from the view that shows it: whether it takes the keys as
- * it starts, what Escape in it does, where to say why a link didn't open, and
- * how to show it again after it left its frame.
- * @typedef {{takesFocus?:()=>boolean,onEscape?:()=>void,notify:(text:string)=>void,restart:()=>void}} PageView
+ * it starts, what Escape in it does, where to say why an address didn't open,
+ * how to show it again after it left its frame, and how to say that it can't
+ * show.
+ * @typedef {{takesFocus?:()=>boolean,onEscape?:()=>void,notify:(text:string)=>void,restart:()=>void,unavailable:()=>void}} PageView
  */
 
 /**
@@ -51,11 +52,12 @@ export function showPage(view, file, app, reload = false) {
   frame.setAttribute('referrerpolicy', 'no-referrer');
   /** The addresses written in the file. Until the server has listed them, every link to another site asks first. @type {Set<string>} */
   let written = new Set();
+  let loadedAt = Infinity, started = false;
   fetch(url.href.replace('/preview/html', '/preview/links'), { credentials: 'same-origin', redirect: 'error', headers: { 'X-Oneloop-Background': '1' } })
-    .then(async (response) => { if (response.ok) written = new Set((await response.json()).links); })
+    // Without a server, the frame would show the browser's own error, or nothing.
+    .then(async (response) => { if (response.ok) written = new Set((await response.json()).links); }, () => { if (frame.isConnected && !started) app.unavailable(); })
     .catch(() => {});
 
-  let loadedAt = Infinity;
   frame.addEventListener('load', () => { loadedAt = performance.now(); note.remove(); }, { once: true });
   const leave = () => {
     if (question?.frame === frame) question.close();
@@ -69,24 +71,32 @@ export function showPage(view, file, app, reload = false) {
     if (!frame.isConnected) return;
     if (event.data?.oneloop === 'left') leave();
     else if (event.data?.oneloop === 'escape') app.onEscape?.();
-    else if (event.data?.oneloop === 'open' && mayOpen(event)) { answeredAt = performance.now(); followLink(event.data.address, written, frame, app.notify); }
+    else if (event.data?.oneloop === 'open' && mayAnswer() && pressedInPage(event)) { answeredAt = performance.now(); followLink(event.data.address, written, frame, app.notify); }
   };
   /** The page's first message brings the port for all others. @param {MessageEvent} event */
   const start = ({ source, ports: [port] }) => {
-    if (!frame.isConnected) { window.removeEventListener('message', start); return; }
+    if (!frame.isConnected) { window.removeEventListener('message', start); document.removeEventListener('securitypolicyviolation', refused); return; }
     if (source !== frame.contentWindow || !port) return;
     port.onmessage = answer;
+    started = true;
     note.remove();
     if (app.takesFocus?.()) frame.focus({ preventScroll: true });
   };
+  /** A page went to another address by itself, which the browser refused without a word. @param {SecurityPolicyViolationEvent} event */
+  const refused = (event) => {
+    if (!frame.isConnected || event.effectiveDirective !== 'frame-src' || performance.now() - loadedAt < STAY_MS || navigator.userActivation?.isActive === false || !mayAnswer()) return;
+    answeredAt = performance.now();
+    app.notify('A preview can’t go to another address. Download the page and open it to do that.');
+  };
   window.addEventListener('message', start);
+  document.addEventListener('securitypolicyviolation', refused);
   if (reload) url.searchParams.set('reload', '1');
   frame.src = url.href;
   view.append(frame);
 }
 
-/** Whether a page may open a link now: right after a press in it, which opens one, and not behind the tab that it opened. @param {MessageEvent} event */
-const mayOpen = (event) => !question && document.visibilityState === 'visible' && performance.now() - answeredAt >= LINK_PAUSE_MS && pressedInPage(event);
+/** Whether the app may answer a page now: one press gets one answer, and none behind the tab that it opened. */
+const mayAnswer = () => !question && document.visibilityState === 'visible' && performance.now() - answeredAt >= LINK_PAUSE_MS;
 
 /**
  * Whether someone just pressed something in the page that sent `event`. Chrome
@@ -99,8 +109,11 @@ const pressedInPage = (event) => 'userActivation' in event ? !!event.userActivat
 
 /** @param {string} address @param {Set<string>} written @param {HTMLElement} frame @param {(text:string)=>void} notify */
 function followLink(address, written, frame, notify) {
+  const toFile = () => notify('This link leads to another file, so it didn’t open.');
+  // A link from the root can lead to a page of this oneloop, as on its pages.
+  const rooted = String(address).startsWith('/');
   let url;
-  try { url = new URL(address); } catch { notify('This link leads to another file, so it didn’t open.'); return; }
+  try { url = new URL(address, rooted ? location.origin : undefined); } catch { toFile(); return; }
   if (/^(?:blob|data):$/.test(url.protocol)) { notify('A preview can’t save files. Download the page and open it to do that.'); return; }
   if (!/^https?:$/.test(url.protocol)) { notify('This link doesn’t lead to a website, so it didn’t open.'); return; }
   const own = linkAddress(url.href);
@@ -108,6 +121,7 @@ function followLink(address, written, frame, notify) {
   // the app's own pages tell no one else. Any other can carry what was typed.
   if (own) openTab(`/${own}`);
   else if (url.origin === location.origin && FILE_LINK.test(url.pathname) || written.has(url.href)) openTab(url.href);
+  else if (rooted && url.origin === location.origin) toFile();
   else if (readable(url).length > MAX_ASKED_LENGTH) notify('This link is too long to check, so it didn’t open.');
   else askToOpen(url, frame);
 }

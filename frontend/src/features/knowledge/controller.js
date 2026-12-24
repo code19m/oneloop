@@ -70,7 +70,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const api = runtime.api, view = /** @type {any} */ (windowObject);
   const isElement = (/** @type {unknown} */ value) => value instanceof view.Element;
   const S = {
-    projectId: /** @type {string|null} */ (null), mode: /** @type {'tree'|'blob'} */ ('tree'), path: '', section: '', full: false, valid: true,
+    projectId: /** @type {string|null} */ (null), mode: /** @type {'tree'|'blob'} */ ('tree'), path: '', section: '', reveal: false, full: false, valid: true,
     finding: false, query: '', scope: /** @type {'all'|'files'|'content'} */ ('all'), searchScroll: 0, suppressFocus: false,
     results: /** @type {{query:string,data:any}|null} */ (null), searching: false,
   };
@@ -101,7 +101,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   /** The address of a folder (`tree`) or a file (`blob`) of a project's knowledge base. */
   const addressOf = (/** @type {string} */ projectId, mode = 'tree', path = '', part = {}) => routeHash(projectNameOf(projectId, projects()), mode, path, part);
   /** The address of the page that shows. */
-  const address = () => addressOf(String(S.projectId), S.mode, S.path, { full: S.full });
+  const address = () => addressOf(String(S.projectId), S.mode, S.path, { section: S.section, full: S.full });
 
   // ---------- data ----------
 
@@ -136,6 +136,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   function repaint(/** @type {string} */ projectId) {
     const current = context(), entry = cache.get(projectId);
     if (current.projectId !== projectId || !['knowledge', 'settings'].includes(current.view)) return;
+    // Someone who went on to something else before the file came, such as Search, stays at it.
+    if (inKnowledge() && S.full && !shownPreview() && !app()?.focusRests()) { S.full = false; nameView(); }
     if (current.modal) {
       // A repaint would reset the dialog, so only fill a deploy key it waits
       // for; the page behind it repaints when the dialog closes.
@@ -183,7 +185,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=|?view=full]`; returns the ID of the project it names. */
   function route(/** @type {string} */ hashRoute, /** @type {string|null} */ currentProjectId) {
     const parsed = parseRoute(hashRoute);
-    Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, full: parsed.full, valid: parsed.valid, finding: false, query: '', results: null });
+    Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, reveal: !!parsed.section, full: parsed.full, valid: parsed.valid, finding: false, query: '', results: null });
     S.projectId = parsed.project ? projectIdOf(parsed.project, projects()) : currentProjectId;
     if (S.projectId && S.mode === 'blob' && parsed.valid) {
       recents.set(S.projectId, [S.path, ...(recents.get(S.projectId) ?? []).filter((path) => path !== S.path)].slice(0, RECENT_FILES));
@@ -216,7 +218,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   };
 
   function render(/** @type {string} */ projectId) {
-    if (S.projectId !== projectId) { S.projectId = projectId; S.mode = 'tree'; S.path = ''; S.section = ''; S.full = false; S.valid = true; S.finding = false; S.query = ''; S.results = null; }
+    if (S.projectId !== projectId) { S.projectId = projectId; S.mode = 'tree'; S.path = ''; S.section = ''; S.reveal = false; S.full = false; S.valid = true; S.finding = false; S.query = ''; S.results = null; }
     const entry = cache.get(projectId);
     if (entry) entry.unpainted = false;
     const html = workspaceHtml(projectId);
@@ -436,6 +438,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     }).catch(() => { if (host.isConnected) unavailable('Preview unavailable. Download the original file.'); });
   }
 
+  function mountPreviews() { for (const host of documentObject.querySelectorAll('[data-knowledge-preview]')) mountPreview(host); }
+
   /** Add copy-link anchors to section headings and scroll to a requested section once Markdown renders. */
   function enhanceMarkdown(/** @type {Element} */ host) {
     const apply = () => {
@@ -461,11 +465,11 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   function revealSection() {
     const reader = documentObject.querySelector('.knowledge-reader');
     if (!reader) return;
-    if (S.section) {
+    if (S.reveal) {
       const target = documentObject.getElementById('md-' + S.section);
       if (!target) return;
       reader.scrollTo({ top: reader.scrollTop + target.getBoundingClientRect().top - reader.getBoundingClientRect().top - 20, behavior: 'auto' });
-      S.section = '';
+      S.reveal = false;
       pendingScroll = null;
     } else if (pendingScroll !== null) { reader.scrollTop = pendingScroll; pendingScroll = null; }
   }
@@ -482,9 +486,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   function fullView() {
     const { projectId, mode, path } = S, data = viewOf(projectId), file = data && pageFile(data);
     if (!file?.kind || !projectId || !runtime.data.session) return;
-    // Someone who opened a window over the page before its file came stays in it.
-    S.full = !app()?.covered();
-    if (!S.full) return nameView();
+    S.full = true;
+    app()?.makeWay();
     const viewer = viewerFile(projectId, file);
     // A synced file has a path and a date, never an uploader or a retention choice.
     const details = `<dt>File name</dt><dd>${esc(displayText(viewer.name))}</dd><dt>Path</dt><dd>${esc(displayText(viewer.path || viewer.name))}</dd><dt>Size</dt><dd>${byteSize(viewer.size)}</dd>${viewer.updatedAt ? `<dt>Updated</dt><dd>${instant(viewer.updatedAt)}</dd>` : ''}`;
@@ -492,7 +495,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
       file: viewer, address: address(), place: 'Knowledge', files: [viewer], details, session: () => runtime.data.session, open: () => {}, notify,
       // A link followed in the file shows its target on the page.
       stays: () => inKnowledge() && S.full && S.projectId === projectId && S.mode === mode && S.path === path,
-      closed: () => { S.full = false; nameView(); },
+      closed: () => { S.full = false; nameView(); mountPreviews(); },
     });
     documentObject.querySelector('.file-overlay:not([data-motion-exiting])')?.classList.add('knowledge-full-view');
     nameView();
@@ -525,10 +528,11 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     const entry = cache.get(current.projectId);
     if (current.projectId && ['knowledge', 'settings'].includes(current.view) && (entry?.stale || !entry?.data && !entry?.error)) void load(current.projectId, { invalidate: !!entry?.stale });
     if (current.view !== 'knowledge') { schedulePoll(); return; }
-    for (const host of documentObject.querySelectorAll('[data-knowledge-preview]')) mountPreview(host);
-    // A preview that has yet to render reveals its section itself; one that stayed on screen can show another now.
-    if (S.section || !documentObject.querySelector('[data-knowledge-preview]')) revealSection();
     if (S.full && !shownPreview()) fullView();
+    // Behind the file view, the page's own copy of the file waits.
+    if (!shownPreview()) mountPreviews();
+    // A preview that has yet to render reveals its section itself; one that stayed on screen can show another now.
+    if (S.reveal || !documentObject.querySelector('[data-knowledge-preview]')) revealSection();
     schedulePoll();
   }
 
@@ -643,7 +647,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     toast(source ? 'Knowledge base saved' : 'Repository connected');
     cache.delete(projectId);
     if (!completeForm(form, () => app()?.closeOverlays())) { void load(projectId, { background: true }); return; }
-    S.mode = 'tree'; S.path = ''; S.section = '';
+    S.mode = 'tree'; S.path = ''; S.section = ''; S.reveal = false;
     const target = addressOf(projectId);
     if (windowObject.location.hash === target) { app()?.refresh(); void load(projectId); }
     else windowObject.location.hash = target;

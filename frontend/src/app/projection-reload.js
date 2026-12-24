@@ -156,7 +156,9 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       // new to this tab. Its page then loads as it does after a sign-in.
       const missing=app.context().view==='notfound';
       if(missing)app.resolveRoute();
-      const current=app.context(),found=missing&&current.view!=='notfound',bridge=getBridge();
+      // Only the server knows the task of a file's address, whose page loads once more unless the server refused it.
+      const {page,taskId}=readAddress(location.hash),unknownTask=page==='task'&&!taskId&&!['403','404'].includes(recovery?.pageError);
+      const current=app.context(),found=missing&&(current.view!=='notfound'||unknownTask),bridge=getBridge();
       if(found){recovery?.clearPageError();app.refreshAfterDialog();}
       const readOptions={background:!!scope.background};
       // The bootstrap replaces only its own projection. Reload every window

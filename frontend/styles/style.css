@@ -1028,8 +1028,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .confirm-dialog h2 { margin:0 0 12px;font-size:var(--text-heading);font-weight:500;overflow-wrap:anywhere; }
 .confirm-dialog p { margin:0;color:var(--ink-muted);font-size:var(--text-label);line-height:1.5;overflow-wrap:anywhere; }
 /* The question about a link: the whole address, with its answers in view however long it is, and a mark on the one that Enter gives. */
+.confirm-dialog:has(.confirm-address) { background:var(--surface-raised);backdrop-filter:none;-webkit-backdrop-filter:none; }
 .confirm-dialog .confirm-address { margin-bottom:12px;color:var(--ink);font-weight:500; }
-.confirm-dialog:has(.confirm-address) .modal-actions { position:sticky;bottom:-24px;margin:0 -24px -24px;padding:20px 24px 24px;background:var(--surface-raised); }
+.confirm-dialog:has(.confirm-address) .modal-actions { position:sticky;bottom:-24px;margin:0 -24px -24px;padding:20px 24px 24px;background:inherit; }
 .confirm-dialog [data-link-cancel]:focus { outline:2px solid var(--focus-ring);outline-offset:2px; }
 .confirmation-match-label { display:block;margin:20px 0 8px;font-size:var(--text-label);color:var(--ink-muted);overflow-wrap:anywhere; }
 .confirmation-match-label strong { font-weight:600;color:var(--ink); }
@@ -1225,7 +1226,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-preview-content:focus-visible { outline:2px solid var(--focus-ring);outline-offset:-3px; }
 .file-info { width:var(--file-details-width);min-width:0;padding:24px;border-left:1px solid var(--line-strong);overflow:auto;overscroll-behavior:contain;background:var(--surface-raised); }
 .file-info[hidden] { display:none; }.file-info dl { margin:0 0 24px;font-size:var(--text-label);line-height:1.5; }.file-info dt { color:var(--ink-muted);margin-top:20px; }.file-info dd { margin:4px 0;overflow-wrap:anywhere; }.file-checksum { font-family:var(--font-mono);font-size:var(--text-xs); }
-.file-info-tools { display:flex;flex-direction:column;gap:12px;margin:0 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line); }.file-info-tools:empty { display:none; }.file-info-tools>:is(.file-toolbar,.file-navigation) { margin:0;justify-content:space-between; }.file-info-tools .file-tools { flex:1; }.file-info-tools>[data-file-tab] { height:var(--file-action);padding:0 12px;justify-content:flex-start;text-decoration:none; }
+.file-info-tools { display:flex;flex-direction:column;gap:12px;margin:0 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line); }.file-info-tools:empty { display:none; }.file-info-tools>:is(.file-toolbar,.file-navigation) { margin:0;justify-content:space-between; }.file-info-tools .file-tools { flex:1; }.file-info-tools>[data-file-tab] { height:var(--file-action);margin:0 -13px;padding:0 12px;justify-content:flex-start;text-decoration:none; }
 .file-preview-content pre { white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.75 var(--font-mono);margin:0;padding:28px 32px;overflow:auto;overscroll-behavior:contain;min-height:0;flex:1;tab-size:4; }
 .file-preview-content .btn { border-radius:6px;font-size:13px;min-height:32px;height:32px;padding:5px 10px; }
 .image-stage { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:none; }.image-stage.is-zoomed { cursor:grab; }.image-stage.is-zoomed:active { cursor:grabbing; }
@@ -1252,7 +1253,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 /* Fingers need larger targets. A phone has no width to give its tools. */
 @media(pointer:coarse) { .file-dialog { --file-action:44px;--file-tool:44px; } }
-@media(pointer:coarse) and (max-width:600px) { .file-toolbar .file-tools .btn.icon,.keeps-tools .file-navigation .btn.icon { width:40px; } }
+@media(pointer:coarse) and (max-width:600px) { .file-toolbar .file-tools .btn.icon,.keeps-tools .file-navigation .btn.icon { width:40px;min-width:40px; } }
 
 
 /* Instance-wide Inbox and project-scoped navigation. */
@@ -1391,7 +1392,8 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-integrity.is-expanded .file-integrity-content { grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s; }
 .file-integrity .file-checksum { padding-top:10px;overflow-wrap:anywhere; }
 @media(prefers-reduced-motion:reduce) { .file-integrity-content,.file-integrity-toggle svg { transition:none; } }
-.html-preview { display:block;width:100%;flex:1;min-height:0;border:0;background:white; }
+/* A page without a background of its own shows this one: white, or dark under a page that turned dark. */
+.html-preview { display:block;width:100%;flex:1;min-height:0;border:0;background:Canvas; }
 /* A page starts unseen behind its note, at its full size. It can take the focus as soon as it starts, which `visibility` would refuse. */
 .document-preview { position:relative;display:flex;flex:1;min-height:0;overflow:hidden; }
 .preview-unavailable:has(+.html-preview) { position:absolute;inset:0;display:grid;place-content:center;max-width:none; }

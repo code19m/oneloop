@@ -77,6 +77,12 @@ test('a file\'s address without its task opens the file over the task that the s
   }
 });
 
+test('the answer about a file\'s task that comes after the person left leaves the page they went to', async () => {
+  const answer = deferred(), t = bootApp({ route: 'file/v1', api: { attachment: () => answer.promise } }), loaded = t.bridge.loadCurrentRoute();
+  t.A.nav('inbox'); answer.resolve({ id: 'v1', taskId: 'bir-079', name: 'plan.txt' });
+  assert.deepEqual(await loaded, { stale: true }); assert.equal(t.w.location.hash, '#/inbox'); assert.equal(t.A.context().view, 'inbox');
+});
+
 test('an older name of the page that shows adds no step to Back', async () => {
   const id = '01a2a3e7-5290-7074-82fd-a9d1084b757c';
   for (const [page, older] of [['#/board/BIR', '#/board/p1'], ['#/board/BIR', '#/board'], ['#/task/BIR-079', `#/task/${id}`]]) {

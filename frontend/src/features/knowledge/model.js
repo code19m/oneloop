@@ -37,12 +37,12 @@ export function parseRoute(route) {
 
 /**
  * The hash for a folder (`tree`) or a file (`blob`) of the project that
- * addresses call `project`: at a section, or with its file in full view.
+ * addresses call `project`: with its file in full view, and at a section.
  */
 export function routeHash(project, mode = 'tree', path = '', { section = '', full = false } = {}) {
   const encoded = path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '';
-  const query = section ? '?' + new URLSearchParams({ section }) : full ? '?view=full' : '';
-  return `#/knowledge/${encodeURIComponent(project)}/${mode}${encoded}${query}`;
+  const query = String(new URLSearchParams([...full ? [['view', 'full']] : [], ...section ? [['section', section]] : []]));
+  return `#/knowledge/${encodeURIComponent(project)}/${mode}${encoded}${query && `?${query}`}`;
 }
 
 export const baseName = (/** @type {string} */ path) => path.split('/').at(-1) ?? path;

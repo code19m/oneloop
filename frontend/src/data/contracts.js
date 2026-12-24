@@ -16,7 +16,7 @@
  * @typedef {{
  *   context:()=>LegacyContext, refresh:()=>void, toast:(message:string,kind?:string,options?:{action?:{label:string,run:()=>void}})=>void,
  *   acceptMoreBoard:ViewMethod, acceptMoreUsers:ViewMethod, askToDiscard:ViewMethod, clearAddress:ViewMethod,
- *   clearTaskSaving:ViewMethod, closeOverlays:ViewMethod, closePeek:ViewMethod, composerDraft:ViewMethod, confirm:ViewMethod, covered:()=>boolean, fieldError:ViewMethod,
+ *   clearTaskSaving:ViewMethod, closeOverlays:ViewMethod, closePeek:ViewMethod, composerDraft:ViewMethod, confirm:ViewMethod, fieldError:ViewMethod, focusRests:()=>boolean,
  *   followAddress:ViewMethod, isRendering:ViewMethod, keepKnownFilters:ViewMethod, keepsPage:(address:string)=>boolean, makeWay:()=>(()=>void), namePage:ViewMethod, nav:ViewMethod, noteTaskSaved:ViewMethod, noteTaskSaving:ViewMethod,
  *   offerUndo:ViewMethod, openModal:ViewMethod, openPeek:ViewMethod, openSearch:ViewMethod, openTask:ViewMethod, pageAfterSwitch:ViewMethod, prepareBlock:ViewMethod,
  *   redrawDialog:ViewMethod, refreshAfterDialog:ViewMethod, refreshBackground:ViewMethod, refreshBoard:ViewMethod,

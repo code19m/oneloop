@@ -123,7 +123,7 @@ const viewHtml=({file,address,place,details})=>`<section class="file-dialog" rol
     <div class="file-preview-heading"><h2 id="file-preview-title" dir="auto" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span data-file-meta>${metaHtml(place,fileExtension(file).toUpperCase(),byteSize(file.size))}</span></div>
     <div class="file-toolbar"><div class="file-tools"></div></div>
     <div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" title="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" title="Next file" data-file-next>${fileIcons.right}</button></div>
-    <a class="btn quiet" href="${escape(address)}" target="_blank" rel="noopener" aria-label="Open in new tab" title="Open in new tab" data-file-tab>${fileIcons.newTab}<span>Open in new tab</span></a>
+    <a class="btn quiet" href="${escape(address)}" target="_blank" rel="noopener" aria-label="Open in new tab" data-tip="Open in new tab" data-tip-overflow data-file-tab>${fileIcons.newTab}<span>Open in new tab</span></a>
     <button class="btn quiet file-details-toggle" aria-label="File details" aria-expanded="false" aria-controls="file-preview-details" data-tip="Details" data-tip-overflow data-file-details>${fileIcons.info}<span>Details</span></button>
     <a class="btn primary" href="${escape(file.downloadUrl||file.url||'#')}" download="${escape(file.name)}" aria-label="Download ${escape(file.name)}" data-tip="Download" data-tip-overflow data-file-download>${fileIcons.download}<span>Download</span></a>
     <button class="btn icon" aria-label="Close file preview" title="Close preview (Esc)" data-file-close>${fileIcons.close}</button>
@@ -134,7 +134,7 @@ const viewHtml=({file,address,place,details})=>`<section class="file-dialog" rol
   </div>
   <p class="sr-only" role="status" data-file-status></p>
 </section>`;
-const metaHtml=(...parts)=>parts.map(escape).join('<span aria-hidden="true"> · </span>');
+const metaHtml=(...parts)=>parts.map(escape).join(' <span aria-hidden="true">·</span> ');
 
 /**
  * Show `file` in the file view, or switch the view that shows to it. `address`
@@ -161,7 +161,7 @@ export function previewFile(request){
     layer=previous.layer;
   }else{document.body.append(layer);UIMotion.enter(find(layer,'.file-dialog'));}
   /** @type {any} */
-  const owner=preview={...request,layer,scale:1,focus:previous?previous.focus:document.activeElement};file.lastAccessAt=Date.now();
+  const owner=preview={...request,layer,scale:1,focus:previous?previous.focus:document.activeElement===document.body?null:document.activeElement};file.lastAccessAt=Date.now();
   find(document,'#app').inert=true;
   const closeButton=find(layer,'[data-file-close]');closeButton.onclick=leave;closeButton.focus();
   if(request.download)find(layer,'[data-file-download]').onclick=request.download;
@@ -213,7 +213,7 @@ export function followFiles(files,address){
  */
 function mountDetails(layer,owner,kind,phone,open){
   const button=find(layer,'[data-file-details]'),panel=find(layer,'.file-info'),body=find(layer,'.file-preview-body'),host=find(layer,'.file-preview-content'),toolbar=find(layer,'.file-toolbar'),navigation=find(layer,'.file-navigation'),newTab=find(layer,'[data-file-tab]'),tools=find(layer,'.file-info-tools');
-  const narrow=matchMedia('(max-width:800px)');
+  const narrow=matchMedia('(max-width:800px),(pointer:coarse) and (max-width:900px)');
   const cover=()=>{const covered=phone.matches&&owner.detailsOpen;host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};
   const setOpen=(/** @type {boolean} */ value)=>{owner.detailsOpen=value;button.setAttribute('aria-expanded',String(value));body.classList.toggle('has-details',value);cover();};
   const arrange=()=>{
@@ -254,7 +254,9 @@ export function offerNewVersion(show){
       find(layer,'[data-html-restart]')?.remove();find(layer,'.file-preview-heading').after(toolbar);find(layer,'.file-dialog').classList.add('keeps-tools');
     }else toolbar.remove();
     setTrustedHTML(find(layer,'[data-file-meta]'),metaHtml('Old version',place));announce('Old version');
-    if(!focused?.isConnected||panel.contains(focused))button.focus({preventScroll:true});
+    // A tool that moved lost the focus.
+    const keeper=focused?.isConnected&&!panel.contains(focused)?/** @type {HTMLElement} */(focused):button;
+    if(document.activeElement!==keeper)keeper.focus({preventScroll:true});
   }
   button.onclick=show;
 }

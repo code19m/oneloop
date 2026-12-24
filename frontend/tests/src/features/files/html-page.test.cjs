@@ -1,24 +1,25 @@
 // src/features/files/html-page.js: the frame of an uploaded HTML page, and what the page asks of the app.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, waitFor, settle } = require('../../../support/dom.cjs');
+const { bootApp, deferred, waitFor, settle } = require('../../../support/dom.cjs');
 
 const DOCS = 'https://example.com/docs';
 
 /**
  * The file view with an HTML page that has started, unless `starts` is false.
- * The server lists `links` as the addresses written in it, or can't when
- * `links` is null. `say` gives the app a message as the page does, and `ask`
- * asks it to open an address a second later; `opened` lists the tabs it opens,
- * and `clock` is its time.
+ * The server lists `links` as the addresses written in it, can't when `links`
+ * is null, and is out of reach once `offline` settles. `say` gives the app a
+ * message as the page does, and `ask` asks it to open an address a second later;
+ * `opened` lists the tabs it opens, and `clock` is its time.
  */
-async function withPage(links = [], { starts = true } = {}) {
+async function withPage(links = [], { starts = true, offline = null } = {}) {
   const opened = [], requests = [], notices = [];
   const t = bootApp({
     setup: w => {
       w.open = (...args) => { opened.push(args); };
       w.fetch = async (url, options) => {
         requests.push([new URL(url, w.location.href).pathname, options]);
+        if (offline) { await offline; throw new TypeError('Failed to fetch'); }
         return { ok: !url.endsWith('/links') || !!links, json: async () => ({ links }) };
       };
     },
@@ -28,7 +29,7 @@ async function withPage(links = [], { starts = true } = {}) {
   let stays = true;
   previews.previewFile({ file, address: '#/task/BIR-079?file=x', place: 'BIR-079', files: [file], details: '', stays: () => stays, session: () => t.D.session, open() {}, closed() {}, notify: text => notices.push(text) });
   const frame = () => t.d.querySelector('iframe');
-  await waitFor(frame, 'the page is on its way');
+  await waitFor(() => requests.length, 'the page is on its way');
   const clock = { now: 0 }; t.w.performance.now = () => clock.now;
   /** The page's own first message, or another window's, brings a port. */
   const start = (source = frame().contentWindow, port = {}) => { t.w.dispatchEvent(Object.defineProperty(new t.w.MessageEvent('message', { data: { oneloop: 'start' }, source }), 'ports', { value: [port] })); return port; };
@@ -76,15 +77,16 @@ test('an address written in the file and the app\'s own pages open at once in a 
   for (const [address, opens = new URL(address).href] of [
     ['https://example.com/docs#start'], ['https://EXAMPLE.com:443/docs#start'], ['http://localhost/#/task/BIR-079', '/#/task/BIR-079'], ['http://localhost/?typed#/board', '/#/board'],
     ['http://localhost/api/attachments/other/preview/html'], ['http://localhost/api/projects/p1/knowledge/preview/html?path=a.html'],
+    ['/#/task/BIR-079', '/#/task/BIR-079'], ['/task/BIR-079', '/#/task/BIR-079'], ['/api/attachments/other/preview/html', 'http://localhost/api/attachments/other/preview/html'],
   ]) {
     ask(address);
     assert.deepEqual(opened.splice(0), [[opens, '_blank', 'noopener,noreferrer']], address);
     assert.equal(question(), null);
   }
-  for (const address of ['https://example.com/docs#typed', 'https://example.com/docs?typed#start', 'http://localhost/api/attachments/other/content', 'http://localhost:81/#/board']) {
+  for (const [address, asks = address] of [['https://example.com/docs#typed'], ['https://example.com/docs?typed#start'], ['http://localhost/api/attachments/other/content'], ['http://localhost:81/#/board'], ['//example.com/docs', 'http://example.com/docs']]) {
     ask(address);
     assert.deepEqual(opened, [], address);
-    assert.equal(question().querySelector('.confirm-address').textContent, new URL(address).href);
+    assert.equal(question().querySelector('.confirm-address').textContent, asks);
     question().querySelector('[data-link-cancel]').click();
     assert.equal(question(), null);
   }
@@ -99,7 +101,7 @@ test('without the list of its links, a page\'s every link to another site asks f
 test('a link that can\'t open says why', async () => {
   const { ask, notices, opened, question } = await withPage();
   for (const [address, why] of [
-    ['notes.html', 'This link leads to another file, so it didn’t open.'],
+    ['notes.html', 'This link leads to another file, so it didn’t open.'], ['/img/logo.png', 'This link leads to another file, so it didn’t open.'], ['/', 'This link leads to another file, so it didn’t open.'],
     ['mailto:ann@example.com', 'This link doesn’t lead to a website, so it didn’t open.'], ['javascript:alert(1)', 'This link doesn’t lead to a website, so it didn’t open.'],
     ['data:text/csv,a', 'A preview can’t save files. Download the page and open it to do that.'], ['blob:null/1', 'A preview can’t save files. Download the page and open it to do that.'],
     [`https://example.com/${'a'.repeat(481)}`, 'This link is too long to check, so it didn’t open.'],
@@ -181,6 +183,27 @@ test('a page that leaves its frame shows again, unless it leaves as it opens', a
 
   const quick = await withPage(); quick.say({ oneloop: 'left' });
   assert.match(quick.shown().textContent, /goes to another address as it opens/, 'a page that leaves before it has loaded');
+});
+
+test('a page that goes to another address after a press gets a word about it, which the browser gives to nobody', async () => {
+  const { w, d, clock, frame, notices, question, ask, away } = await withPage(), press = { isActive: true };
+  Object.defineProperty(w.navigator, 'userActivation', { value: press });
+  const goes = (wait = 1000, effectiveDirective = 'frame-src') => { clock.now += wait; d.dispatchEvent(Object.assign(new w.Event('securitypolicyviolation'), { effectiveDirective })); return notices.splice(0); };
+  assert.deepEqual(goes(), [], 'before it has loaded, the note in its place says so');
+  frame().dispatchEvent(new w.Event('load')); assert.deepEqual(goes(499), []);
+  const said = ['A preview can’t go to another address. Download the page and open it to do that.'];
+  assert.deepEqual(goes(1), said); assert.deepEqual(goes(999), []); assert.deepEqual(goes(1), said);
+  assert.deepEqual(goes(1000, 'img-src'), []); press.isActive = false; assert.deepEqual(goes(), []); press.isActive = true;
+  ask(DOCS); assert(question()); assert.deepEqual(goes(), []); question().querySelector('[data-link-cancel]').click();
+  away(); assert.deepEqual(goes(), []);
+});
+
+test('a page that the server is out of reach for says so, unless it has started', async () => {
+  for (const starts of [false, true]) {
+    const offline = deferred(), { frame, shown } = await withPage([], { starts, offline: offline.promise });
+    offline.resolve(); await settle(); assert.equal(!!frame(), starts); assert.equal(shown().textContent, starts ? '' : 'Preview unavailable. Download the original file.');
+  }
+  const { frame, shown } = await withPage(null, { starts: false }); assert(frame()); assert.equal(shown().textContent, 'Loading preview…', 'the list of links alone is no reason');
 });
 
 test('only a page that shows is answered', async () => {

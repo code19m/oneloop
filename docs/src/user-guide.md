@@ -294,9 +294,10 @@ An HTML page runs the scripts inside its file, so its filters, tabs and charts
 work. It can't use oneloop, and it can't load anything from other sites, such
 as images, styles and fonts.
 
-- A link to a website opens in a new tab, and other links don't open. If a
-  script made the address, oneloop shows it and asks first, because it can
-  contain what you typed into the page.
+- Links inside the page work, and a link to a website opens in a new tab. Links
+  to other files don't open. If a script made the address, oneloop shows it and
+  asks first, because it can contain what you typed into the page. The
+  browser's right-click menu doesn't ask.
 - The page forgets what you chose or typed when you close it.
 - Downloads, message boxes and printing don't work. To print a page, download
   it, open it in your browser and print it there.

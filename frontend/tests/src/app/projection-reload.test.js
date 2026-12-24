@@ -182,6 +182,15 @@ test('a reload that brings what the address names opens its page, as after Retry
   await assert.rejects(reload({background:true}),failure);assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:true},failure]);
 });
 
+test('a reload asks once more for the task of a file\'s address, as after Retry, unless the server refused that file',async()=>{
+  for(const [pageError,loads] of [['503',1],['loading',1],[null,1],['404',0],['403',0]]){
+    const steps=[],data=createLegacyData();hydrateLegacyData(data,projection('p1'));
+    const app={context:()=>({view:'notfound',projectId:'p1'}),resolveRoute(){},refreshCounts(){},refreshAfterDialog(){},namePage(){}};
+    const reload=createProjectionReload({data,bootstrap:{idle:async()=>{},load:async()=>({stale:false})},reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>({readPanel:async()=>({stale:false}),loadCurrentRoute:async()=>{steps.push('route');return {stale:false};}}),getRecovery:()=>({pageError,refreshSucceeded(){},clearPageError:()=>steps.push('error cleared')}),location:{hash:'#/file/v1'}});
+    await reload({background:pageError!=='loading'});assert.deepEqual(steps,loads?['error cleared','route']:[],String(pageError));
+  }
+});
+
 test('a full refresh of the Board uses the cards its bootstrap carries, unless a column shows more than its first page',async()=>{
   const empty={nextCursor:null,total:0};
   const boardProjection=()=>projection('p1',{view:'board',boardPages:{planning:{nextCursor:'page-2',total:2},inProgress:empty,inReview:empty,done:empty},tasks:[view('t1')]});

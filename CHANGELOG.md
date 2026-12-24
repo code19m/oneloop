@@ -135,10 +135,11 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Security
 
-- The scripts of an HTML file run in a sandbox, without a network. Chrome and
-  Edge close every way out from version 152 on. Firefox, Safari and all browsers
-  on an iPhone or iPad leave a few open, so a file made for an attack can still
-  send out what someone types into it there. Never type a password into a file.
+- The scripts of an HTML file run in a sandbox, without a network. In Chrome and
+  Edge, from version 152 on, a file made for an attack can send out what someone
+  types into it only in the address of a link that they open. Firefox, Safari
+  and all browsers on an iPhone or iPad leave more ways open, such as WebRTC.
+  Never type a password into a file.
 - Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
   RUSTSEC-2026-0659). oneloop reads requests with it.
 - Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,

@@ -102,7 +102,7 @@ test('a file in full view names the tab and has the address, until it closes', a
   const shown = () => [t.w.location.hash, t.d.title, !!t.d.querySelector('.file-overlay:not([data-motion-exiting])')], address = '#/knowledge/BIR/blob/logo.png', page = 'Knowledge base · Birch Grove · oneloop';
   await waitFor(() => t.d.querySelector('.file-overlay'), 'the file opens');
   assert.deepEqual(shown(), [`${address}?view=full`, `logo.png · ${page}`, true]);
-  t.d.querySelector('[data-file-close]').click(); assert.deepEqual(shown(), [address, page, false]);
+  t.d.querySelector('[data-file-close]').click(); assert.deepEqual(shown(), [address, page, false]); assert.equal(t.d.activeElement, t.d.querySelector('.topbar h1'), 'nothing on the page opened it');
   t.d.querySelector('[data-knowledge-action="full-view"]').click(); assert.deepEqual(shown(), [`${address}?view=full`, `logo.png · ${page}`, true]);
   t.A.nav('board'); assert.deepEqual(shown(), ['#/board/BIR', 'Board · Birch Grove · oneloop', false]);
   assert.equal(t.w.history.length, 2);

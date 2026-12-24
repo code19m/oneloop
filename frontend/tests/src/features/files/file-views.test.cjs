@@ -342,7 +342,7 @@ test('a long HTML file says its source is cut only in Source mode, and a long Ma
   showHTML(page, async () => 'x'.repeat(300000), { size: 300000 });
   assert(note().hidden, 'the preview shows the whole page');
   host.querySelector('[data-view-source]').click(); await waitFor(() => !note().hidden, 'the note shows with the source');
-  assert.match(note().textContent, /Source truncated to 200,000 characters/); assert.equal(host.querySelector('.html-source').textContent.length, 200000);
+  assert.match(note().textContent, /Source truncated to 200 KB/); assert.equal(host.querySelector('.html-source').textContent.length, 200000);
   host.querySelector('[data-view-preview]').click();
   assert(note().hidden);
   views.markdownView(host, { name: 'notes.md', size: 300000 }, '# Notes', true);
