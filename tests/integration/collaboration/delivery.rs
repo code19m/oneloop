@@ -575,7 +575,7 @@ async fn inbox_counts_and_page_come_from_one_snapshot() {
     let reader = oneloop::Db::open_with_pool_size(root.path(), 1).unwrap();
     reader
         .run(|connection| {
-            connection.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
+            connection.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace))?;
             Ok(())
         })
         .await

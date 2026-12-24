@@ -286,24 +286,34 @@ thread_local! {
 }
 
 /// The SQL of each statement that `run` makes `connection` execute.
-fn statements(connection: &rusqlite::Connection, run: impl FnOnce()) -> Vec<String> {
+fn statements(
+    connection: &mut rusqlite::Connection,
+    run: impl FnOnce(&rusqlite::Connection),
+) -> Vec<String> {
     STATEMENTS.with_borrow_mut(Vec::clear);
-    connection.trace_v2(
-        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE,
-        Some(|event| {
-            if let rusqlite::trace::TraceEvent::Profile(statement, _) = event {
-                STATEMENTS.with_borrow_mut(|sql| sql.push(statement.sql().into_owned()));
-            }
-        }),
-    );
-    run();
-    connection.trace_v2(rusqlite::trace::TraceEventCodes::empty(), None);
+    connection
+        .trace_v2(
+            rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE,
+            Some(|event: rusqlite::trace::TraceEvent<'_>| {
+                if let rusqlite::trace::TraceEvent::Profile(statement, _) = event {
+                    STATEMENTS.with_borrow_mut(|sql| sql.push(statement.sql().into_owned()));
+                }
+            }),
+        )
+        .unwrap();
+    run(connection);
+    connection
+        .trace_v2(
+            rusqlite::trace::TraceEventCodes::empty(),
+            None::<fn(rusqlite::trace::TraceEvent<'_>)>,
+        )
+        .unwrap();
     STATEMENTS.take()
 }
 
 #[test]
 fn reads_of_a_tracks_tasks_use_the_track_index_whatever_the_statistics() {
-    let (_root, c) = analyzed_tracks();
+    let (_root, mut c) = analyzed_tracks();
     let plan = query_plan_with(&c, TRACK_CONTENTS_SQL, params!["p", "a"]);
     assert!(
         plan.contains(
@@ -324,8 +334,8 @@ fn reads_of_a_tracks_tasks_use_the_track_index_whatever_the_statistics() {
         },
     };
     let mut page = None;
-    let sql = statements(&c, || {
-        page = Some(board::board_page_with_total(&c, &query, None, generation).unwrap());
+    let sql = statements(&mut c, |c| {
+        page = Some(board::board_page_with_total(c, &query, None, generation).unwrap());
     });
     assert_eq!(page.unwrap().total, 33);
     let filtered = sql
@@ -446,13 +456,13 @@ fn roadmap_reads_use_their_indexes_whatever_the_statistics() {
 
 #[test]
 fn the_roadmap_read_runs_the_same_statements_for_any_number_of_tracks_and_tasks() {
-    let (_small_root, small) = crate::db::migrated_connection();
+    let (_small_root, mut small) = crate::db::migrated_connection();
     small.execute_batch("INSERT INTO projects(id,name,task_prefix,created_at,updated_at) VALUES('p','Project','ONE',1,1);
         INSERT INTO tracks(id,project_id,name,position,created_at,updated_at) VALUES('a','p','A',0,1,1);
         INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,status,position,created_at,updated_at,deadline,completed_at)
         VALUES('t1','p','a',1,'ONE-1','Task','in_progress',0,1,1,NULL,NULL),('t2','p','a',2,'ONE-2','Task','planning',0,1,1,'2026-01-10',NULL),
               ('t3','p','a',3,'ONE-3','Task','done',0,1,1,NULL,1781000000);").unwrap();
-    let (_large_root, large) = analyzed_tracks();
+    let (_large_root, mut large) = analyzed_tracks();
     // Days with one task each, whose tasks come with the counts.
     large.execute_batch("INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,status,position,created_at,updated_at,deadline,completed_at)
         VALUES('alone-done','p','a',1001,'ONE-1001','Task','done',0,1,1,NULL,1772400000),('alone-plan','p','a',1002,'ONE-1002','Task','planning',0,1,1,'2026-03-02',NULL);").unwrap();
@@ -467,15 +477,15 @@ fn the_roadmap_read_runs_the_same_statements_for_any_number_of_tracks_and_tasks(
         },
         ..LanesQuery::default()
     };
-    let run = |c: &rusqlite::Connection| {
+    let run = |c: &mut rusqlite::Connection| {
         let mut read = None;
-        let sql = statements(c, || {
+        let sql = statements(c, |c| {
             read = Some(timeline(c, "p", &zone, today, &query).unwrap().0)
         });
         (sql.len(), read.unwrap())
     };
-    let (small_count, small_read) = run(&small);
-    let (large_count, large_read) = run(&large);
+    let (small_count, small_read) = run(&mut small);
+    let (large_count, large_read) = run(&mut large);
     let marks = |read: &crate::domain::RoadmapTimeline| -> usize {
         read.days
             .sections
