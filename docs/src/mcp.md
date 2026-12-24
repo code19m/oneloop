@@ -17,21 +17,35 @@ this address. Any account can connect; you don't need to be an admin.
 
 ### Claude Code
 
-To run a project with a team of agents, install
-[the plugin](#the-claude-code-plugin) instead: it makes the connection itself.
-
 ```sh
-claude mcp add --transport http --scope local oneloop https://tasks.example.com/mcp
+claude mcp add --transport http --scope user oneloop https://tasks.example.com/mcp
 claude mcp login oneloop
 ```
 
 oneloop opens in your browser. Sign in if needed, choose projects and
-capabilities, and choose **Connect**.
+capabilities, and choose **Connect**. This connects Claude Code in all your
+projects; with `--scope local`, only in the folder you are in.
 
 On a computer without a browser, run `claude mcp login --no-browser oneloop`
 and open the link on another device. After you choose **Connect**, that browser
 shows a `localhost` address that doesn't load. Copy the address and paste it
 into Claude Code.
+
+To run a project with a team of agents, add
+[the plugin](#the-claude-code-plugin) too.
+
+### Claude on the web, desktop and phone
+
+Claude connects to oneloop from Anthropic's servers, so your MCP address must be
+open to the internet.
+
+1. Open [Connectors](https://claude.ai/customize/connectors) and add a custom
+   connector. Name it `oneloop` and enter your MCP address.
+2. Open the connector and choose **Connect**. oneloop opens: sign in if needed,
+   choose projects and capabilities, and choose **Connect**.
+
+Claude Code has this connection too when you sign in to it with the same Claude
+account, so you can skip the commands above.
 
 ### Codex
 
@@ -125,24 +139,25 @@ it reviewed. You approve each plan and each result.
 
 ### Install the plugin
 
-In your project's folder, with your [MCP address](#connect-an-assistant):
+First [connect Claude](#connect-an-assistant) to your oneloop. Choose your
+projects, keep the capabilities that are on, and also tick **Read and manage
+your private Inbox**: the Captain finds your teammates' questions there. It
+never needs delete access.
+
+Then, in your project's folder:
 
 ```sh
 claude plugin marketplace add code19m/oneloop --scope project
-claude plugin install oneloop@oneloop --scope project --config url=https://tasks.example.com/mcp
-claude mcp login plugin:oneloop:oneloop
+claude plugin install oneloop@oneloop --scope project
 ```
 
-oneloop opens in your browser. Choose your projects, keep the capabilities that
-are on, and also tick **Read and manage your private Inbox**: the Captain finds
-your teammates' questions there. It never needs delete access.
-
 The plugin is now in the project's `.claude/settings.json`. Commit the file to
-share the plugin with your team; each teammate gives the address and signs in
-once. To keep it to yourself, use `--scope local` in the first two commands.
+share the plugin with your team; each teammate installs it and connects once. To
+keep it to yourself, use `--scope local` in both commands.
 
-If you connected Claude Code to the same address before, that connection stays
-in use, and you can skip the login.
+For Claude Code on the web, open [Plugins](https://claude.ai/customize/plugins),
+choose **Add**, then **Add marketplace**, enter `code19m/oneloop` and add
+**oneloop**. New sessions have it, in all your projects.
 
 Open a Claude Code session in the folder and run `/oneloop:captain`. In the
 Claude desktop app, the Captain starts mates in sessions of their own. In a
@@ -150,27 +165,18 @@ terminal, it asks you to start them.
 
 ### More than one oneloop
 
-The address from the install is the default for all your projects. For a project
-on another oneloop server, name that server in the project's
-`.claude/settings.json`:
-
-```json
-{
-  "env": {
-    "MCP_ONELOOP_URL": "https://other.example.com/mcp"
-  }
-}
-```
-
-Then sign in to it once:
+For a project on another oneloop server, name that server in the project's
+folder:
 
 ```sh
-MCP_ONELOOP_URL=https://other.example.com/mcp claude mcp login plugin:oneloop:oneloop
+claude mcp add --transport http --scope project oneloop https://other.example.com/mcp
 ```
 
-New sessions in that project use its server, and your other projects keep
-theirs. Claude Code keeps a separate sign-in for each server. Commit the file, so
-your teammates use the right server too.
+Start Claude Code there, approve the server, and sign in to it with `/mcp`. It
+takes the place of your own `oneloop` in that project, and your other projects
+keep theirs. If you connected on claude.ai, also turn that connector off in this
+project with `/mcp`. Commit the `.mcp.json` file that the command writes, so your
+teammates use the right server too.
 
 ### How a task moves
 

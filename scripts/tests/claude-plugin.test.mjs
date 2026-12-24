@@ -32,12 +32,12 @@ test('every plugin file that the rules and hooks name exists', () => {
   assert.deepEqual(named.filter(({path}) => !existsSync(join(plugin, path))), []);
 });
 
-test("a project can name its own oneloop, in the variable that the documentation gives", () => {
+test('the plugin leaves nothing to set up', () => {
+  // claude.ai can't match a connector with no fixed address to the user's own,
+  // so it would show "Finish setup" on the plugin for good.
   const {mcpServers, userConfig} = json(join(plugin, '.claude-plugin/plugin.json'));
-  const [, variable, setting] = mcpServers.oneloop.url.match(/^\$\{(\w+):-\$\{user_config\.(\w+)\}\}$/);
-  assert.ok(readFileSync(join(root, 'docs/src/mcp.md'), 'utf8').includes(`"${variable}": "https://`));
-  assert.ok(!variable.startsWith('ONELOOP_'), 'A oneloop server started in such a session would refuse the variable');
-  assert.ok(userConfig[setting].required, 'The install asks only for required settings');
+  assert.deepEqual({mcpServers, userConfig}, {mcpServers: undefined, userConfig: undefined});
+  assert.ok(!existsSync(join(plugin, '.mcp.json')));
 });
 
 /** Runs a plugin script in `cwd`, with `home` as the home folder. */

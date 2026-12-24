@@ -11,8 +11,9 @@ All notable changes to oneloop are recorded here. The format follows
 - A plugin for Claude Code that runs a project with a team of agents on your
   Board. A Captain session keeps the Board, orders the work and ships it, and
   one mate per task plans it, builds it and has it reviewed. You approve each
-  plan and each result. The plugin connects Claude Code to your oneloop, with
-  the access you choose, and each project can use its own oneloop server. See
+  plan and each result. The plugin works through your own connection to
+  oneloop, with the access you choose, and each project can use its own oneloop
+  server. See
   [The Claude Code plugin](https://code19m.github.io/oneloop/mcp.html#the-claude-code-plugin).
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
