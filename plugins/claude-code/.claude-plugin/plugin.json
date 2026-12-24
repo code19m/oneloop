@@ -12,19 +12,5 @@
     "oneloop",
     "project management",
     "agents"
-  ],
-  "userConfig": {
-    "url": {
-      "type": "string",
-      "title": "MCP address",
-      "description": "Your oneloop address followed by /mcp, such as https://tasks.example.com/mcp. A project on another server names its own in MCP_ONELOOP_URL.",
-      "required": true
-    }
-  },
-  "mcpServers": {
-    "oneloop": {
-      "type": "http",
-      "url": "${MCP_ONELOOP_URL:-${user_config.url}}"
-    }
-  }
+  ]
 }

@@ -19,8 +19,9 @@ All notable changes to oneloop are recorded here. The format follows
 - A plugin for Claude Code that runs a project with a team of agents on your
   Board. A Captain session keeps the Board, orders the work and ships it, and
   one mate per task plans it, builds it and has it reviewed. You approve each
-  plan and each result. The plugin connects Claude Code to your oneloop, with
-  the access you choose, and each project can use its own oneloop server. See
+  plan and each result. The plugin works through your own connection to
+  oneloop, with the access you choose, and each project can use its own oneloop
+  server. See
   [The Claude Code plugin](https://code19m.github.io/oneloop/mcp.html#the-claude-code-plugin).
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
@@ -44,6 +45,44 @@ All notable changes to oneloop are recorded here. The format follows
   It took two steps before.
 - When the keyboard reaches a link that a long description or comment hides
   behind **Show more**, the whole text shows. The link stayed blurred before.
+
+### Changed
+
+- Blocked tasks stand out more. A blocked card on the Board and the **Blocked**
+  panel on a task's page have a thick amber line on all four sides, not only on
+  the left. The **Blocked** badge is solid amber, and on a card it follows the
+  task ID.
+
+### Fixed
+
+- Blocking or unblocking a task elsewhere, such as in another tab, no longer
+  takes focus off its card's **⋮** button on the **Board**.
+
+### Security
+
+- Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659). oneloop reads requests with it.
+- Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,
+  RUSTSEC-2026-0461 and RUSTSEC-2026-0462). Two of the three concern MCP
+  clients only, and oneloop is a server. rmcp no longer brings in chrono,
+  which is unmaintained (RUSTSEC-2026-0543).
+- Updated the bundled SQLite to 3.54.1 (RUSTSEC-2026-0459, CVE-2026-119375).
+  The flaw needs a crafted database file and `-wal` file, so only someone who
+  can already change oneloop's data folder or its backups could use it.
+- Updated curve25519-dalek to 5.1.0 (RUSTSEC-2026-0620), rustix to 1.1.7
+  (RUSTSEC-2026-0486) and url to 2.5.9 (RUSTSEC-2026-0592). oneloop was not
+  affected: it doesn't use the affected build of the first, and doesn't give
+  the affected functions of the other two anything that triggers the flaws.
+- Updated DOMPurify to 3.5.2 in the browser's Markdown previews and in
+  Mermaid diagrams
+  ([GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q),
+  [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j)).
+  Both advisories need the DOMPurify setting `SAFE_FOR_TEMPLATES`, which
+  neither oneloop nor Mermaid uses, so oneloop was not affected.
+- Updated es-toolkit to 1.54.0 in Mermaid diagrams
+  ([GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877)).
+  Mermaid doesn't use the affected `template` function, so oneloop was not
+  affected.
 
 ## [0.1.0-rc.9] - 2026-10-29
 

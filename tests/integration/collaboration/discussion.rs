@@ -89,7 +89,7 @@ async fn comment_pages_and_exact_context_keep_content_mentions_and_counts_in_one
         let reader = Db::open_with_pool_size(f._root.path(), 1).unwrap();
         reader
             .run(|conn| {
-                conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
+                conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace))?;
                 Ok(())
             })
             .await

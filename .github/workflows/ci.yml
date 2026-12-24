@@ -73,8 +73,11 @@ jobs:
       - name: Rust tests
         run: cargo test --locked --all-targets
 
+  # Not on pull requests, which would all wait whenever GitHub is short of Macs.
+  # A release needs main's run of its commit to pass, and this job with it.
   macos:
     name: macos
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:

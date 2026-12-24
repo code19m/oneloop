@@ -1071,6 +1071,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
 .board-empty { align-items:center;justify-content:center; }
 .card-title-button { pointer-events:none;display:block;width:100%;padding:0;border:0;background:none;text-align:left;font-family:inherit;cursor:pointer; }
+.card-id { display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px; }
 .card-end { display:flex;align-items:center;gap:6px; }
 .card-move { display:flex;align-items:center;justify-content:center;flex-shrink:0;width:24px;height:24px;border:0;border-radius:5px;padding:0;background:transparent;color:var(--ink-ghost);cursor:pointer; }
 .card-move:hover,.card-move:focus-visible { background:var(--fill-hover);color:var(--ink); }
@@ -1170,14 +1171,12 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
   #app.rail .sidebar .logo > svg { width:20px;height:20px; }
 }
 
-/* Blocking is visible independently of workflow status. */
-.blocked-badge { display:inline-flex;align-items:center;gap:5px;flex-shrink:0;padding:3px 7px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:5px;background:color-mix(in srgb,var(--warn) 16%,var(--surface-canvas));color:var(--warn);font:500 var(--text-xs)/1.4 var(--font-sans);white-space:nowrap; }
+/* Blocking is visible independently of workflow status. The badge's border shows in forced colors, which drop its fill. */
+.blocked-badge { display:inline-flex;align-items:center;gap:5px;flex-shrink:0;min-height:24px;padding:2px 7px;border:1px solid var(--warn);border-radius:5px;background:var(--warn);color:var(--surface-canvas);font:500 var(--text-xs)/1.4 var(--font-sans);white-space:nowrap; }
 .blocked-badge svg { width:14px;height:14px; }
-/* On the light theme's tinted badge the warning color alone reads at 4.1:1; a little ink makes it 5:1. */
-:root[data-theme="light"] .blocked-badge { color:color-mix(in srgb,var(--warn) 85%,var(--ink)); }
-.card.blocked { border-color:color-mix(in srgb,var(--warn) 45%,transparent);border-left:3px solid var(--warn);padding-left:12px;background:color-mix(in srgb,var(--warn) 6%,var(--surface-raised)); }
-.card.blocked:hover { border-color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,var(--surface-raised)); }
-.task-block { grid-area:blocker;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface-canvas));border-radius:10px;padding:16px 18px;color:var(--ink);overflow-wrap:anywhere; }
+/* The line and the padding add up to a plain card's 1px and 14px, so the text of all cards lines up. */
+.card.blocked { border:5px solid var(--warn);padding:10px; }
+.task-block { grid-area:blocker;border:5px solid var(--warn);border-radius:var(--radius-md);background:var(--surface-raised);padding:12px 14px;color:var(--ink);overflow-wrap:anywhere; }
 .task-block strong { display:flex;align-items:center;gap:8px;color:var(--warn);font-weight:600; }
 .task-block p { margin:14px 0;white-space:pre-wrap;line-height:1.6; }
 .task-block small { color:var(--ink-muted); }
