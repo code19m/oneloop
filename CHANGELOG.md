@@ -18,6 +18,32 @@ All notable changes to oneloop are recorded here. The format follows
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
 
+### Security
+
+- Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659). oneloop reads requests with it.
+- Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,
+  RUSTSEC-2026-0461 and RUSTSEC-2026-0462). Two of the three concern MCP
+  clients only, and oneloop is a server. rmcp no longer brings in chrono,
+  which is unmaintained (RUSTSEC-2026-0543).
+- Updated the bundled SQLite to 3.54.1 (RUSTSEC-2026-0459, CVE-2026-119375).
+  The flaw needs a crafted database file and `-wal` file, so only someone who
+  can already change oneloop's data folder or its backups could use it.
+- Updated curve25519-dalek to 5.1.0 (RUSTSEC-2026-0620), rustix to 1.1.7
+  (RUSTSEC-2026-0486) and url to 2.5.9 (RUSTSEC-2026-0592). oneloop was not
+  affected: it doesn't use the affected build of the first, and doesn't give
+  the affected functions of the other two anything that triggers the flaws.
+- Updated DOMPurify to 3.5.2 in the browser's Markdown previews and in
+  Mermaid diagrams
+  ([GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q),
+  [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j)).
+  Both advisories need the DOMPurify setting `SAFE_FOR_TEMPLATES`, which
+  neither oneloop nor Mermaid uses, so oneloop was not affected.
+- Updated es-toolkit to 1.54.0 in Mermaid diagrams
+  ([GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877)).
+  Mermaid doesn't use the affected `template` function, so oneloop was not
+  affected.
+
 ## [0.1.0-rc.9] - 2026-10-29
 
 The ninth release candidate. A task's comments now read as a chat: comments

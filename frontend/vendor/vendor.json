@@ -26,8 +26,8 @@
     },
     {
       "directory": "dompurify",
-      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
-      "integrity": "sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==",
+      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.2.tgz",
+      "integrity": "sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==",
       "files": {
         "LICENSE": {
           "src": "package/LICENSE",
@@ -35,7 +35,7 @@
         },
         "purify.js": {
           "src": "package/dist/purify.min.js",
-          "sha256": "cd37898f9782adf54820c413191b5691803f0f137c799d6edcfd38523b4c2c31"
+          "sha256": "4393b00a2550753ce7ea2b54034f88d9a0759242af9d28c4315823ee52aaf4f9"
         }
       }
     },
@@ -395,15 +395,15 @@
       },
       "derived": {
         "mermaid.min.js": {
-          "sha256": "5afdd53cd62872ea6fe14a0c9a0acaea7023f7605b0f1c8df7b6b5a8bd5529e0",
+          "sha256": "53872dc33db0c9d2a77735ee82583bccbf66196f82ca6663b99b4edca7c8bd3d",
           "recipe": "mermaid/REBUILD.md"
         },
         "notice-inventory.json": {
-          "sha256": "65a839144db14096e55b7ff317c9e81d7c85ed15c83441420c2686c6626253a5",
+          "sha256": "915e8c24483071b0b22d4f26c18677b5af7207ba4ecb3bdb1ca08d9bd7290217",
           "recipe": "mermaid/REBUILD.md#dependency-notices"
         },
         "THIRD_PARTY_NOTICES.md": {
-          "sha256": "886d54986aa3daa1306ad458f50241ec3992fcee6c7232d1e8bc2844e7dacdb4",
+          "sha256": "9055cf80ae3c58f57522245c04a5c6cb60ea2c6adbdcbd72d2c045a7a6231a82",
           "recipe": "mermaid/REBUILD.md#dependency-notices"
         }
       }

@@ -130,7 +130,7 @@ fn sections(days: &[SectionDays]) -> Vec<Days<'_>> {
 /// and `hours` after.
 fn tashkent(day: &str, hours: i64) -> i64 {
     let date: jiff::civil::Date = day.parse().unwrap();
-    date.to_zoned(jiff::tz::TimeZone::fixed(jiff::tz::offset(5)))
+    date.to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(5)))
         .unwrap()
         .timestamp()
         .as_second()

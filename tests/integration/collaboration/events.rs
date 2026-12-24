@@ -127,7 +127,7 @@ async fn counting_app<const TEST: usize>(root: &Path) -> (Router, CollaborationR
         connection.trace_v2(
             TraceEventCodes::SQLITE_TRACE_STMT,
             Some(count_checks::<TEST>),
-        );
+        )?;
         Ok(())
     })
     .await
