@@ -61,8 +61,9 @@ Sight's page in a browser. To try a change in Claude Code, run
   line.
 - **After compaction the hook prints a pointer, not the rules**: hook output over
   10,000 characters is cut.
-- **A plan or a report is one file with no scripts**, because oneloop shows it
-  with scripts and outside files blocked.
+- **A plan or a report is one file with everything inside**, because oneloop
+  shows it without a network. An older oneloop also blocks its scripts, so
+  agents look for them in the description of the upload tool first.
 - **Agents follow the rules; the plugin doesn't enforce them.** Hard guards
   belong in a project's own checks.
 

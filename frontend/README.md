@@ -91,6 +91,11 @@ Mermaid writes inline styles and HTML strings, so it lays out diagrams in
 `views/diagram-renderer.html`, a separate document with its own policy, and the
 page shows each result as an image.
 
+`views/html-preview.js` runs in HTML previews. The server adds it to each page
+and embeds it even in a debug build, so a change needs `cargo build`. The page
+can change what it does, so `src/features/files/html-page.js` checks everything
+that a preview asks for.
+
 ## How it loads
 
 `theme.js` runs in the document head. `src/app/main.js` starts `boot.js`, which

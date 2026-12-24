@@ -374,6 +374,9 @@ schema describes the payload of each operation.
   ID as `replacesAttachmentId`: when the upload completes, the new file takes
   its place and the old one is deleted. If the upload fails, the old file
   stays. Another person's file can only be deleted, with `delete_attachment`.
+  An HTML file, such as a report, [runs the scripts inside it](user-guide.md#files)
+  when someone opens it. It has no network, so put everything it needs into
+  the file, and write the addresses of its links in full.
 - **Knowledge base.** `read_knowledge_overview` returns the README and a list
   of files, each Markdown file with its title and headings; pass a `folder`, or
   use `search_knowledge`, to see more. `read_knowledge_file` returns text within
