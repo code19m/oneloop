@@ -18,7 +18,8 @@ const EVENT_NOTE_MAX: usize = 500;
 
 /// Deleted events that the Undo window no longer needs, a batch at a time.
 const PURGE_SQL: &str = "DELETE FROM task_events WHERE rowid IN
-    (SELECT rowid FROM task_events WHERE deleted_at<=?1 ORDER BY deleted_at LIMIT ?2)";
+    (SELECT rowid FROM task_events INDEXED BY task_events_deleted_idx
+     WHERE deleted_at<=?1 ORDER BY deleted_at LIMIT ?2)";
 const PURGE_BATCH: usize = 500;
 
 /// A logged event, deleted or not, with the project of its task.

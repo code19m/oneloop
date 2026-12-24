@@ -372,7 +372,7 @@ function keepFocus(active, row, before) {
   if (!active.isConnected) {
     const above = before.slice(0, before.indexOf(row) + 1).map((item) => activityRow(item.dataset.feedKey)), again = above.at(-1);
     target = active.matches('[data-comment]') ? again?.querySelector('[data-comment]') : alike(again, active)[alike(row, active).indexOf(active)];
-    target ??= above.map((item) => /** @type {HTMLElement|null|undefined} */ (item?.querySelector('button:not(.feed-remove)'))).findLast(Boolean) ?? feedOnPage()?.querySelector('button,[data-comment]');
+    target ??= above.map((item) => /** @type {HTMLElement|null|undefined} */ (item?.querySelector('button:not(.feed-remove,[hidden])'))).findLast(Boolean) ?? feedOnPage()?.querySelector('button,[data-comment]');
   }
   target?.focus({ preventScroll: true });
 }

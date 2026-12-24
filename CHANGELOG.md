@@ -73,6 +73,8 @@ All notable changes to oneloop are recorded here. The format follows
 ### Fixed
 
 - After a link that names a task by its ID, **Back** leaves the task at once.
+- With reduced motion, the comment or the block that a notification leads to is
+  marked for a moment too.
   It took two steps before.
 - A page that loads again after an error no longer gets stuck while it loads.
   This happened for a link to a task that doesn't exist, and when someone

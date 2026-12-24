@@ -609,10 +609,10 @@ test('an event that is logged as the session changes is logged all the same, but
   assert.deepEqual([heard,t.apiCalls],[[],[]]);
 });
 
-test('a change made here reads the activity once, together with its own hint',async()=>{
+test('a change made here reads the activity once, also with its own hint',async()=>{
   useMockedClock();
   const t=fixture({api:{comment:async()=>({items:[]})}}),[task]=t.data.tasks,comment={id:'c1',revision:1};
-  t.transport.commands.execute=async()=>({entities:[{id:'c1',taskId:'opaque-task',rootId:'c1',content:'Edited',revision:2}],events:[{}]});
+  t.transport.commands.execute=async(operation)=>({entities:[{entityType:operation.startsWith('task.event')?'taskEvent':'comment',id:'c1',taskId:'opaque-task',authorId:'u1',rootId:'c1',content:'Edited',revision:2}],events:[{}]});
   t.controller.beforeRender(t.app.context());
   for(const [name,change,hint] of [
     ['a logged event',()=>t.controller.logEvent({task,interactionId:1,event:'Tests passed',starts:'',note:'',at:null}),{entityType:'task_event',entityId:'c1',entityRevision:2}],
@@ -621,9 +621,11 @@ test('a change made here reads the activity once, together with its own hint',as
     ['a deleted comment',()=>t.controller.deleteComment({task,comment}),{entityType:'comment',entityId:'c1',entityRevision:2}],
     ['a restored comment',()=>t.controller.restoreComment({task,comment}),{entityType:'comment',entityId:'c1',entityRevision:2}],
   ]){
-    t.apiCalls.length=0;void change();await settle();
-    t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',...hint})});await delay(150);
-    assert.equal(t.apiCalls.filter(([kind])=>kind==='activity').length,1,name);
+    for(const hinted of [false,true]){
+      t.apiCalls.length=0;void change();await settle();
+      if(hinted)t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',...hint})});await delay(150);
+      assert.equal(t.apiCalls.filter(([kind])=>kind==='activity').length,1,`${name}, ${hinted?'with':'without'} its hint`);
+    }
   }
   t.controller.dispose();
 });

@@ -115,7 +115,7 @@ export function eventFormHtml(task) {
       <div class="event-line"><input id="event-note" name="note" value="${esc(note)}" placeholder="Add a note" aria-label="Note" maxlength="500" autocomplete="off"${held} ${UIAction.on('input', 'eventNoteInput', UIAction.value)}><span class="event-effect">${effect}</span></div></div>
     <div class="comment-composer-actions"><button type="button" class="btn quiet event-switch" ${UIAction('cancelEvent', UIAction.event)}>Cancel</button><button type="submit" class="btn primary"${!oneLine(name) ? ' disabled' : sending || isUnfinished() ? ' aria-disabled="true"' : ''}>Log event</button></div>
     <div class="pop event-names"${choosing ? '' : ' hidden'}>${choosing ? namesHtml(task) : ''}</div>
-    <div class="pop event-when" id="event-when" role="group" aria-label="Time of the event"${panel === 'when' ? '' : ' hidden'}>${draft.time === null && panel !== 'when' ? '' : whenHtml(task)}</div>
+    <div class="pop event-when" id="event-when" role="group" aria-label="Time of the event"${panel === 'when' ? '' : ' hidden'} ${UIAction.on('input', 'eventWhenInput')}>${draft.time === null && panel !== 'when' ? '' : whenHtml(task)}</div>
   </form>`;
 }
 
@@ -203,8 +203,8 @@ export function resumeEvent(task) {
   if (!event || !canBoard() || eventDraft() || document.activeElement?.matches('input,textarea')) return false;
   kept = kept.filter((item) => item !== event); open(task, event); return true;
 }
-// Leaving oneloop would lose the events that wait. While no one is signed in, those are anyone's.
-recovery.trackUnsaved(() => kept.some(({ userId }) => !me() || userId === me().id), () => { draft = null; kept = []; });
+// Leaving oneloop would lose the events that wait.
+recovery.trackUnsaved(() => kept.length > 0, () => { draft = null; kept = []; });
 
 Object.assign(App, {
   // Log event and Cancel stand in the same place, so the second press of a double-click lands on the other one.
@@ -262,6 +262,8 @@ Object.assign(App, {
     draft.panel = 'when'; redraw(); focus('#event-time'); document.getElementById('event-time').select();
   },
   eventTimeInput(time) { if (draft) setTime({ time }); },
+  /** What was wrong with the time may not be, now that it or its date changes. */
+  eventWhenInput() { const field = document.getElementById('event-time'); setFieldError(field, field.closest('.field'), ''); },
   /** Show what is wrong with the time under its field, or write the time out. Returns whether it is right. */
   checkEventTime() {
     const field = document.getElementById('event-time'), task = taskById(draft?.taskId);
@@ -299,5 +301,7 @@ document.addEventListener('mousedown', (event) => {
   leavePanel(event);
 });
 document.addEventListener('focusin', leavePanel);
+// The first press of a double-click may have picked the name, which the second one must not log.
+document.addEventListener('click', (event) => { if (event.detail > 1 && event.target.closest?.('.event-form [type=submit]')) event.preventDefault(); });
 document.addEventListener('scroll', fitPanel, true);
 window.visualViewport?.addEventListener('resize', fitPanel);

@@ -251,11 +251,15 @@ test('focus stays on what the person uses while the list changes, and goes to th
   // The event is gone: its row takes the focus. On the × of the event above, the next press would remove that one too.
   build.entries.pop(); t.change([queue, plan, { ...build, entries: [...build.entries] }, review]);
   assert.equal(t.d.activeElement, t.toggle('progress'));
-  const held = new t.w.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }); t.d.activeElement.dispatchEvent(held);
-  assert(held.defaultPrevented, 'the Enter that removed it, still held, presses nothing');
+  const enter = repeat => { const press = new t.w.KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }); t.d.activeElement.dispatchEvent(press); return !press.defaultPrevented; };
+  assert.deepEqual([enter(true), enter(false)], [false, true], 'the Enter that removed it, still held, presses nothing');
   // Its whole row goes, and with it everything that stood there.
   remove('ready').focus(); t.change([queue, { place: 'build', entries: [card('progress', '2026-12-22 09:30', 'Moved to In Progress')] }]);
   assert.equal(t.d.activeElement, t.toggle('created'));
+  // Above another one stands a comment, whose first button is hidden.
+  const commented = activityPage(reviewed(), { comments: [['asked', '2026-12-22 10:05']] }); commented.foldAll().click();
+  commented.row('event-ready').querySelector('.feed-remove').focus(); commented.change([queue, { ...plan, entries: plan.entries.slice(0, 1) }, review]);
+  assert.equal(commented.d.activeElement, commented.row('comment-asked').querySelector('.reply-action'));
 });
 
 test('what the person looks at stays where it is on screen as the list above it changes', () => {

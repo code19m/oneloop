@@ -87,6 +87,7 @@ test('the page of a task scrolls until an element shows, with what follows it as
   }
   // The list still grows, and the row still moves to its place.
   for (const [moving, name] of [[feed, 'list'], [row, 'row']]) {
+    to = undefined; for (const earlier of state.animations) earlier.cancel = () => {};
     UIMotion.animate(moving, []); place(row.firstChild, 0, 40); state.animations.at(-1).cancel = () => place(row.firstChild, 300, 340);
     UIMotion.scrollInTask(row.firstChild); assert.equal(to, 640, `where the ${name} puts it in the end`);
   }

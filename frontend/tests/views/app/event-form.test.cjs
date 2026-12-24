@@ -46,7 +46,7 @@ function eventPage(values = {}, { prepare, api, ...options } = {}) {
     /** Open the form once the page has loaded, and with `name` choose it. */
     async open(name) { await settle(); $('.comment-box .event-switch').click(); await settle(); if (name) { page.type(field('name'), name); page.key('Enter'); } },
     /** Press Log event with the mouse, which first presses its button down. */
-    submit: () => ['mousedown', 'click'].forEach(type => $('.event-form [type=submit]').dispatchEvent(new t.w.MouseEvent(type, { bubbles: true, cancelable: true }))),
+    submit: (detail = 1) => ['mousedown', 'click'].forEach(type => $('.event-form [type=submit]').dispatchEvent(new t.w.MouseEvent(type, { bubbles: true, cancelable: true, detail }))),
     /** Press Log event or Cancel, which stand in the same place. A double-click ends with a press whose `detail` is 2. */
     turn(detail = 1) { const button = $('.comment-composer-home > :not([hidden]) .event-switch'); button.focus(); button.dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, detail })); },
     /** Give a command, or the last one, an answer that never came. */
@@ -97,8 +97,8 @@ test('the list offers the ready names with the typed text in them, and the text 
 
 test('Log event picks what the list offers for an unfinished name, as Enter does, and logs a finished one', async () => {
   const t = eventPage(); await t.open(); const send = t.$('.event-form [type=submit]'), isGray = () => send.getAttribute('aria-disabled') === 'true';
-  t.type(t.field('name'), 'passed'); assert(isGray()); t.submit();
-  assert.equal(t.commands.length, 0); assert.equal(t.field('name').value, 'Tests passed'); assert.equal(t.offered(), null); assert.equal(t.d.activeElement, t.field('note')); assert(!isGray());
+  t.type(t.field('name'), 'passed'); assert(isGray()); t.submit(); t.submit(2);
+  assert.equal(t.commands.length, 0, 'the second press of a double-click logs nothing either'); assert.equal(t.field('name').value, 'Tests passed'); assert.equal(t.offered(), null); assert.equal(t.d.activeElement, t.field('note')); assert(!isGray());
   t.type(t.field('name'), 'Soak test'); assert(isGray()); t.submit(); assert.equal(t.effect(), 'EffectStarts nothing'); assert.equal(t.commands.length, 0);
   t.type(t.field('name'), 'tests failed'); assert(t.offered()); assert(!isGray(), 'the whole of a ready name'); t.submit();
   assert.equal(t.commands[0].payload.event, 'tests failed');
@@ -133,6 +133,7 @@ test('an event is sent once, and then shows in the list, marked, while the comme
   await t.accept(); assert.equal(await t.said(), 'Event logged'); assert.equal(shows, 140);
   const row = t.$('[data-feed-key="event-new"]'); assert.match(row.textContent, /Tests passed 214 tests/); assert(row.classList.contains('is-found'));
   assert.equal(t.form(), null); assert.equal(t.$('.comment-box').hidden, false); assert.equal(t.d.activeElement, t.$('.comment-box .event-switch'));
+  await t.open('Tests failed'); t.submit(); t.$('.tp-title').focus(); await t.accept('later'); assert.equal(t.d.activeElement, t.$('.tp-title'), 'someone who went on elsewhere stays there');
   await t.open(); assert.equal(t.field('name').value, '', 'the next event starts empty');
 });
 
@@ -181,6 +182,10 @@ test('an event happens now unless the person sets its time, from the task\'s cre
     }
     assert.equal(t.commands.length, sent + 1, label); assert.equal(t.commands.at(-1).payload.at, instant && at(instant), label); await t.accept(`logged-${sent}`);
   }
+  // What was wrong with the time on one date says nothing about another one.
+  const set = (field, text) => { t.type(field, text); field.blur(); return [...t.d.querySelectorAll('.event-when .ferr')].map(({ textContent }) => textContent); };
+  await t.open('Tests passed'); t.$('.event-chip').click(); assert.deepEqual(set(t.field('time'), '23:59'), ['Time can’t be in the future.']);
+  assert.deepEqual(set(t.$('#event-day-input'), '2026-12-21'), ['Time can’t be before the task was created.']); assert.deepEqual(set(t.$('#event-day-input'), '2026-12-22'), []);
 });
 
 test('Enter and Escape close the time, and a press elsewhere closes what is open', async () => {
@@ -297,7 +302,7 @@ test('an event typed but not logged asks before it is lost, and comes back after
   assert.equal(t.d.activeElement, t.field('note')); assert.equal(t.$('#cmtIn').value, 'Half a comment', 'the comment that it stands in for is back too');
   // Someone else never sees it, nor one that failed as the session ended, and both are gone then.
   for (const end of [endSession, async () => { await t.open('Tests failed'); t.submit(); endSession(); await t.fail(); }]) {
-    await end(); signIn({ ...session, id: 'other', userId: 'robin' }); await settle(); assert.equal(t.form(), null);
+    await end(); assert.equal(unsaved(), true); signIn({ ...session, id: 'other', userId: 'robin' }); await settle(); assert.equal(t.form(), null); assert.equal(unsaved(), false);
     signIn(session); await settle(); assert.equal(t.form(), null);
   }
   // On its way, it is no longer only here. It isn't offered again as the session ends, unless it fails.

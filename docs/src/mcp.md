@@ -380,9 +380,10 @@ schema describes the payload of each operation.
 - **Times.** The first page of `read_activity` for a task says where its time
   went: `queuedMinutes` in the queue and, in `stages`, how many `visits` each
   stage had, with its `minutes` of `work`, `waiting` and `noActivity`. It also
-  has the newest 100 logged `events`, the oldest first. An event's `minutes`
-  last until the next event, and are left out when there are none. `silentAt` is
-  when its work stops counting, and `failed` marks one such as `Tests failed`.
+  has the newest 100 logged `events`, the oldest first. An event's `minutes` last
+  until the next event, move or block, and are left out when there are none.
+  `silentAt` is when its work stops counting, and `failed` marks one such as
+  `Tests failed`.
 - **Mentions.** A mention names the member by ID and marks its place in the
   text. A name alone doesn't notify anyone. `@everyone` has a
   [rate limit](reference.md#limits) in each project.
