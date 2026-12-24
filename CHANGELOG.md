@@ -18,6 +18,18 @@ All notable changes to oneloop are recorded here. The format follows
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
 
+### Changed
+
+- Blocked tasks stand out more. A blocked card on the Board and the **Blocked**
+  panel on a task's page have a thick amber line on all four sides, not only on
+  the left. The **Blocked** badge is solid amber, and on a card it follows the
+  task ID.
+
+### Fixed
+
+- Blocking or unblocking a task elsewhere, such as in another tab, no longer
+  takes focus off its card's **⋮** button on the **Board**.
+
 ### Security
 
 - Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
