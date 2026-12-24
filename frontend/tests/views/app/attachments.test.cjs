@@ -493,9 +493,11 @@ test('a file that a newer one with its name replaces stays open and offers that 
   await change([next('v3', 7, { state: 'cleaned' })]); await waitFor(() => !view(), 'a cleaned up file closes'); assert.match(said(), /This temporary file was cleaned up/);
 });
 
-test('on a phone, the details hold the tools that a file can be read without', async () => {
-  const phone = query => /max-width:\s*600px/.test(query);
-  const t = await withServerFiles([serverFile('notes', 'notes.md', 'text'), serverFile('data', 'data.txt', 'text')], { '/source/notes': '# Notes', '/source/data': 'data' }, { media: phone });
+/** What the page's width queries answer in a window `width` pixels wide. */
+const windowOf = width => query => width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1]);
+
+test('on a phone, the details cover the file and hold the tools that it can be read without', async () => {
+  const t = await withServerFiles([serverFile('notes', 'notes.md', 'text'), serverFile('data', 'data.txt', 'text')], { '/source/notes': '# Notes', '/source/data': 'data' }, { media: windowOf(390) });
   const { d, A } = t, image = withImage(t), $ = selector => d.querySelector(selector);
   A.previewAttachment('BIR-079', 'notes'); await waitFor(() => $('[data-view-source]'), 'the file shows');
   assert($('.file-info[hidden] .file-toolbar [data-view-source]'), 'the bar has one row');
@@ -503,7 +505,24 @@ test('on a phone, the details hold the tools that a file can be read without', a
   $('[data-view-source]').click(); assert($('.file-info').hidden && !$('.file-preview-content').inert, 'a used tool shows the file'); assert(!$('.html-source').hidden);
   $('[data-file-details]').click(); $('[data-file-next]').click();
   assert.equal($('#file-preview-title').textContent, 'data.txt'); assert($('.file-info').hidden, 'the next file shows');
-  A.previewAttachment('BIR-079', image.id); assert($('header .file-toolbar .image-controls'), 'a picture is read with its tools');
+  A.previewAttachment('BIR-079', image.id); assert($('header .file-toolbar .image-controls') && $('header .file-navigation'), 'a picture is read with its tools');
+});
+
+test('on a tablet, the details hold the same tools next to the file', async () => {
+  const t = await withServerFiles([serverFile('notes', 'notes.md', 'text'), serverFile('data', 'data.txt', 'text')], { '/source/notes': '# Notes', '/source/data': 'data' }, { media: windowOf(768) });
+  const { d, A } = t, $ = selector => d.querySelector(selector);
+  A.previewAttachment('BIR-079', 'notes'); await waitFor(() => $('.file-info[hidden] .file-toolbar [data-view-source]'), 'the bar leaves its room to the name');
+  $('[data-file-details]').click(); assert(!$('.file-preview-content').inert, 'the file stays in reach');
+  $('[data-view-source]').click(); assert(!$('.file-info').hidden && !$('.html-source').hidden, 'a used tool leaves the details open');
+  $('[data-file-next]').click(); assert.equal($('#file-preview-title').textContent, 'data.txt'); assert(!$('.file-info').hidden, 'the details stay open for the next file');
+});
+
+test('on a phone, a PDF keeps its own tools in the bar and the way to other files in the details', async () => {
+  for (const [width, place] of [[1280, 'header .file-toolbar'], [768, 'header .file-toolbar'], [390, '.file-info']]) {
+    const t = await withServerFiles([serverFile('receipt', 'receipt.pdf', 'pdf'), serverFile('notes', 'notes.txt', 'text')], {}, { media: windowOf(width) });
+    t.A.previewAttachment('BIR-079', 'receipt');
+    assert(t.d.querySelector(`${place} > .file-navigation`), `${width}px`); assert(t.d.querySelector('header .file-tools'), 'its own tools stay in the bar');
+  }
 });
 
 test('a live re-read of attachments that lost access stays quiet', async () => {

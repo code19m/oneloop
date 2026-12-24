@@ -161,7 +161,7 @@ export function previewFile(request){
   if(previous&&ext!=='pdf')UIMotion.animate(host,[{opacity:0},{opacity:1}]);host.dataset.format=ext;host.setAttribute('role','region');host.setAttribute('aria-label','File preview');
   // A picture or PDF is read with its tools, so these stay in reach.
   owner.keepsTools=['image','pdf'].includes(kind);find(layer,'.file-dialog').classList.toggle('keeps-tools',owner.keepsTools);
-  mountRetentionHelp(layer,owner);mountDetails(layer,owner,phone,detailsOpen);
+  mountRetentionHelp(layer,owner);mountDetails(layer,owner,kind,phone,detailsOpen);
   if(!file.url){setTrustedHTML(host,'<div class="preview-unavailable">File bytes are unavailable. Try downloading the file again.</div>');return;}
   if(kind==='image')renderImage(host,file,preview,find(layer,'.file-tools'));
   else if(kind==='html')renderHTML(host,file);
@@ -181,24 +181,28 @@ function mountNavigation(layer,{file,files,open}){
   }
 }
 /**
- * The Details panel. On a phone, where the bar has room for one row, it also
- * holds the tools that the file can be read without; using one shows the file
- * again.
+ * The Details panel. Where the bar is too narrow for a file's tools and its
+ * name, the panel also holds the tools that the file can be read without. On a
+ * phone it covers the file, until one of them is used.
  */
-function mountDetails(layer,owner,phone,open){
+function mountDetails(layer,owner,kind,phone,open){
   const button=find(layer,'[data-file-details]'),panel=find(layer,'.file-info'),body=find(layer,'.file-preview-body'),host=find(layer,'.file-preview-content'),toolbar=find(layer,'.file-toolbar'),navigation=find(layer,'.file-navigation');
+  const narrow=matchMedia('(max-width:800px)');
   const cover=()=>{const covered=phone.matches&&owner.detailsOpen;host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};
   const setOpen=(/** @type {boolean} */ value)=>{owner.detailsOpen=value;button.setAttribute('aria-expanded',String(value));body.classList.toggle('has-details',value);cover();};
   const arrange=()=>{
-    // In the panel, the file's own tools come first.
-    if(phone.matches&&!owner.keepsTools){panel.prepend(toolbar);toolbar.append(navigation);}else{button.before(toolbar);toolbar.prepend(navigation);}
+    const moved=narrow.matches&&!owner.keepsTools;
+    if(moved)panel.prepend(toolbar);else button.before(toolbar);
+    // In the panel, the file's own tools come first. A PDF's row on a phone has room for its pages only.
+    if(moved)toolbar.append(navigation);else if(phone.matches&&kind==='pdf')panel.prepend(navigation);else toolbar.prepend(navigation);
     cover();
   };
   panel.hidden=!open;setOpen(open);arrange();
   owner.showDetails=(/** @type {boolean} */ value)=>{owner.hideRetentionHelp?.();UIMotion.visibility(panel,value);setOpen(value);};
   button.onclick=()=>owner.showDetails(!owner.detailsOpen);
-  toolbar.addEventListener('click',event=>{if(panel.contains(toolbar)&&/** @type {Element} */ (event.target).closest('.file-tools button'))owner.showDetails(false);});
-  phone.addEventListener('change',arrange);owner.detailsOff=()=>phone.removeEventListener('change',arrange);
+  toolbar.addEventListener('click',event=>{if(phone.matches&&panel.contains(toolbar)&&/** @type {Element} */ (event.target).closest('.file-tools button'))owner.showDetails(false);});
+  for(const size of [narrow,phone])size.addEventListener('change',arrange);
+  owner.detailsOff=()=>{for(const size of [narrow,phone])size.removeEventListener('change',arrange);};
 }
 /**
  * A newer file took the place of the one that shows. The old one stays, so
@@ -277,7 +281,7 @@ async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialo
     owner.pdfTimeout=setTimeout(()=>{if(previewActive(owner,host)){disposePreview(owner);host.textContent='PDF preview took too long. Download the original file.';}},30000);
     const pdf=await owner.pdfLoading.promise;if(!previewActive(owner,host))return;clearTimeout(owner.pdfTimeout);
     let pageNumber=1,zoom=1,sequence=0,requestedKey=null,paintedPage=null;
-    setTrustedHTML(host,`<div class="pdf-controls"><div class="preview-control-group"><button class="btn icon" aria-label="Previous page" data-pdf-prev>${fileIcons.left}</button><span data-pdf-page aria-live="polite"></span><button class="btn icon" aria-label="Next page" data-pdf-next>${fileIcons.right}</button></div><div class="preview-control-group"><button class="btn quiet" data-pdf-fit>Fit width</button><button class="btn icon" aria-label="Zoom out" data-pdf-out>−</button><button class="btn icon" aria-label="Zoom in" data-pdf-in>+</button></div></div><div class="pdf-surface" tabindex="0" role="region" aria-label="PDF page"></div>`);
+    setTrustedHTML(host,`<div class="pdf-controls"><div class="preview-control-group"><button class="btn icon" aria-label="Previous page" data-pdf-prev>${fileIcons.left}</button><span data-pdf-page aria-live="polite"></span><button class="btn icon" aria-label="Next page" data-pdf-next>${fileIcons.right}</button></div><div class="preview-control-group"><button class="btn quiet" data-pdf-fit><span>Fit<span> width</span></span></button><button class="btn icon" aria-label="Zoom out" data-pdf-out>−</button><button class="btn icon" aria-label="Zoom in" data-pdf-in>+</button></div></div><div class="pdf-surface" tabindex="0" role="region" aria-label="PDF page"></div>`);
     const controls=host.querySelector('.pdf-controls');tools?.append(controls);if(owner.inline&&pdf.numPages===1)controls.querySelectorAll('[data-pdf-prev],[data-pdf-next]').forEach(button=>button.hidden=true);
     const paint=async()=>{clearTimeout(owner.pdfWheelTimer);owner.pdfWheelTimer=null;if(!previewActive(owner,host))return;const width=Math.round(host.clientWidth),density=Math.min(devicePixelRatio||1,2),key=[pageNumber,zoom,width,density].join(':');if(key===requestedKey)return;requestedKey=key;const seq=++sequence;owner.pdfRender?.cancel();clearTimeout(owner.pdfTimeout);
       controls.querySelector('[data-pdf-out]').disabled=zoom===.5;controls.querySelector('[data-pdf-in]').disabled=zoom===4;
