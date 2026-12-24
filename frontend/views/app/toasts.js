@@ -3,7 +3,7 @@
    them or clears entered text. */
 
 import { UIMotion } from '../../src/app/motion.js';
-import { commandKey } from '../../src/app/save-shortcut.js';
+import { commandKey, shortcut } from '../../src/app/keys.js';
 import { I, cleanStr, esc, setHTML } from './format.js';
 import { App, state } from './model.js';
 import { POP, pendingConfirmation } from './overlays.js';
@@ -134,8 +134,7 @@ function offerUndo(text, restore, { until = Date.now() + UNDO_WINDOW_MS, kind = 
 // shows, so the keyboard reaches it without moving focus. In a text field
 // the key undoes typing, as always, and with a dialog, drawer or menu open
 // it does nothing.
-const UNDO_KEY = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || '')
-  ? { label: '⌘Z', aria: 'Meta+Z', spoken: 'Command+Z' } : { label: 'Ctrl+Z', aria: 'Control+Z', spoken: 'Control+Z' };
+const UNDO_KEY = shortcut('Z');
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.repeat || event.isComposing || !commandKey(event, 'z')) return;
   if (event.target?.closest?.('input,textarea,select,[contenteditable="true"],.confirmation-layer,.modal,[role="dialog"]') || state.modal || state.peek || state.menu || POP.el || pendingConfirmation || document.querySelector('.confirmation-layer,.file-overlay')) return;

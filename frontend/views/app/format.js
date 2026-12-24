@@ -2,6 +2,7 @@
 /* Text, dates and icons for the views' markup. Dates and times show in the
    instance time zone. */
 
+import { ICONS } from '../../src/app/icons.js';
 import { UIAction, escapeHtml } from '../../src/app/markup.js';
 import { setTrustedHTML } from '../../src/app/trusted-types.js';
 import { formatInstant as formatInstantIn, formatShortInstant } from '../../src/data/time.js';
@@ -61,12 +62,12 @@ export const stIcon = (state) => I['st_' + state] || '';
 
 // ---------- icons ----------
 export const I = {
+  ...ICONS,
   knowledge: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.6C6 2.4 3.6 2.3 1.75 3v10c1.85-.7 4.25-.6 6.25.6 2-1.2 4.4-1.3 6.25-.6V3c-1.85-.7-4.25-.6-6.25.6Z"/><path d="M8 3.6v10"/></svg>',
   note: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 1.5h-7v13h11v-9l-4-4Z M9.5 1.5v4h4M5 8h6M5 11h4"/></svg>',
   blocked: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m4 4 8 8"/></svg>',
 
   track: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="3" width="13" height="4" rx="1.2"/><rect x="1.5" y="9" width="13" height="4" rx="1.2"/></svg>',
-  roadmap: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="7" height="3" rx="1"/><rect x="4.5" y="6.5" width="9" height="3" rx="1"/><rect x="2.5" y="10.5" width="6" height="3" rx="1"/></svg>',
   board: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="3.4" height="11" rx="1"/><rect x="6.3" y="2.5" width="3.4" height="7" rx="1"/><rect x="11.1" y="2.5" width="3.4" height="9" rx="1"/></svg>',
   settings: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4.5h2.2M7.8 4.5H14M2 11.5h6.2M11.8 11.5H14"/><circle cx="6" cy="4.5" r="1.8"/><circle cx="10" cy="11.5" r="1.8"/></svg>',
   plus: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>',
@@ -88,10 +89,6 @@ export const I = {
   arrow: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>',
   clock: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.6"/></svg>',
   menu: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg>',
-  st_planning: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--ink-faint)" stroke-width="1.6" stroke-dasharray="2.2 2.2"><circle cx="8" cy="8" r="5.5"/></svg>',
-  st_progress: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--run)" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="var(--run)" stroke="none"/></svg>',
-  st_review: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--review)" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2" fill="var(--review)" stroke="none"/></svg>',
-  st_done: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--ok)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M5.3 8.2l1.9 1.8 3.5-3.6"/></svg>',
   cal: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--ink-faint)" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>',
   tick: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>',
 };

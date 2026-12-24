@@ -64,7 +64,7 @@ export function readmeIn(/** @type {KnowledgeFile[]} */ files, folder = '') {
   return files.find((file) => file.path.startsWith(prefix) && file.path.slice(prefix.length).toLowerCase() === 'readme.md') ?? null;
 }
 
-/** The icon shape for a listing row. Color never carries the meaning. */
+/** The icon shape for a listing row. */
 export function iconKind(/** @type {string} */ path, folder = false) {
   if (folder) return 'folder';
   const name = baseName(path).toLowerCase();
@@ -72,6 +72,23 @@ export function iconKind(/** @type {string} */ path, folder = false) {
   const extension = name.includes('.') ? name.split('.').at(-1) : '';
   return ({ md: 'markdown', markdown: 'markdown', mdx: 'markdown', json: 'config', jsonc: 'config', yaml: 'config', yml: 'config', toml: 'config', html: 'html', htm: 'html', pdf: 'pdf', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', avif: 'image', svg: 'image' })[extension] ?? 'file';
 }
+
+const SHAPES = Object.freeze({
+  folder: '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z" fill="currentColor" fill-opacity=".14"/><path d="M3 9h18"/>',
+  readme: '<path d="M12 5C9 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1Zm0 0v15"/><path d="M6 8h3m-3 4h3m6-4h3m-3 4h3"/>',
+  markdown: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="M8 12h8m-8 4h4m3-1 1 2 1-2"/>',
+  config: '<path d="M8 4H6v6l-2 2 2 2v6h2m8-16h2v6l2 2-2 2v6h-2"/><circle cx="10" cy="12" r=".65" fill="currentColor"/><circle cx="14" cy="12" r=".65" fill="currentColor"/>',
+  html: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="m10 12-2 2 2 2m4-4 2 2-2 2"/>',
+  pdf: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="M8 17v-6h3a2 2 0 1 1 0 4H8m6 2h2"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-7 5 8"/>',
+  file: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/>',
+});
+
+/** The icon of a file or folder in a list. Color never carries the meaning. */
+export const fileMark = (/** @type {string} */ path, folder = false) => {
+  const kind = iconKind(path, folder);
+  return `<span class="knowledge-file-mark" data-file-kind="${escapeHtml(kind)}" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">${SHAPES[/** @type {keyof typeof SHAPES} */ (kind)]}</svg></span>`;
+};
 
 /**
  * The Knowledge route for a relative Markdown link, or null when it leaves
@@ -116,17 +133,6 @@ function relativeTarget(/** @type {string} */ value, /** @type {string} */ fromP
 /** API URL for one file. `content` serves images and PDFs, `text` text sources, `download` the original. */
 export function fileUrl(/** @type {string} */ projectId, /** @type {'content'|'text'|'download'|'preview/html'} */ mode, /** @type {KnowledgeFile} */ file) {
   return `/api/projects/${encodeURIComponent(projectId)}/knowledge/${mode}?${new URLSearchParams({ path: file.path })}`;
-}
-
-export const searchTerms = (/** @type {string} */ query) => [...new Set(String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
-
-const escapePattern = (/** @type {string} */ value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Escaped text with every search word marked. */
-export function highlight(/** @type {string} */ value, /** @type {string[]} */ words) {
-  if (!words.length) return escapeHtml(value);
-  const pattern = new RegExp('(' + words.map(escapePattern).join('|') + ')', 'giu');
-  return String(value).split(pattern).map((part, index) => index % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)).join('');
 }
 
 /** What an administrator can do about a failed sync. */

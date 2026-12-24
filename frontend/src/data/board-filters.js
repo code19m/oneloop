@@ -7,6 +7,8 @@
  * @typedef {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} BoardFilters
  */
 
+import { fold, terms } from './matching.js';
+
 /** The assignee filter's entry for tasks that have no assignee. */
 export const NO_ASSIGNEE = '__unassigned__';
 
@@ -55,10 +57,16 @@ export function sameBoardFilters(left, right) {
  * @param {ReturnType<typeof normalizeBoardFilters>} filters
  */
 export function matchesBoardFilters(task, filters) {
-  const search = filters.search?.toLowerCase();
-  return (!search || task.title.toLowerCase().includes(search) || task.key.toLowerCase().includes(search))
+  return matchesSearch(task, filters.search)
     && (!filters.trackIds.length || filters.trackIds.includes(task.trackId))
     && (!filters.epicIds.length || filters.epicIds.includes(task.epicId ?? NO_EPIC))
     && (!(filters.assigneeIds.length || filters.noAssignee) || task.assigneeIds.some((id) => filters.assigneeIds.includes(id)) || !!filters.noAssignee && !task.assigneeIds.length)
     && (!filters.blocked || task.blocked);
+}
+
+/** Whether a task's key or title has each word of the search text, anywhere in it. */
+function matchesSearch(/** @type {{title:string,key:string}} */ task, /** @type {string|undefined} */ search) {
+  if (!search) return true;
+  const key = fold(task.key), title = fold(task.title);
+  return terms(search).every((term) => key.includes(term) || title.includes(term));
 }
