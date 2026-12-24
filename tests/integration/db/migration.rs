@@ -484,6 +484,8 @@ fn a_schema_eight_database_puts_every_task_on_its_epics_track() {
         "tasks_require_track_in_project_update",
         "tasks_require_epic_on_track_insert",
         "tasks_require_epic_on_track_update",
+        "task_events_task_idx",
+        "task_events_deleted_idx",
     ] {
         assert!(schema_after.remove(added).is_some(), "{added}");
     }

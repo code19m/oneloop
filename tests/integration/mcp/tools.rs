@@ -2328,3 +2328,83 @@ async fn a_read_only_connection_searches_only_its_selected_projects() {
     assert_eq!(found["tasks"]["total"], 1);
     assert_eq!(ids(found), [json!(mine)]);
 }
+
+#[tokio::test]
+async fn an_agent_logs_its_work_and_reads_where_the_time_went() {
+    let (_dir, db, app, session, _user) = fixture().await;
+    let mut mcp = scoped_mcp(&app, &session, ALL_SCOPES, &["project-1"]).await;
+    let task = create_protocol_task(&mut mcp, "project-1", "logged").await;
+    let rename = json!({"taskId": task, "title": "Renamed"});
+    let work = "execute_work_command";
+    change_task(&mut mcp, &task, (work, "task.update"), rename, Some(1)).await;
+    let minute = now() / 60;
+    let created = (minute - 60) * 60;
+    // Another person's event, on a task from an hour ago.
+    db.transaction(move |tx| {
+        tx.execute("UPDATE tasks SET created_at=?1", [created])?;
+        tx.execute("UPDATE activity_events SET created_at=?1", [created])?;
+        tx.execute(
+            "INSERT INTO users(id,username,display_name,password_hash,password_changed_at,created_at,updated_at)
+             VALUES('jonas','jonas','Jonas','x',1,1,1)",
+            [],
+        )?;
+        tx.execute(
+            "INSERT INTO task_events(id,task_id,name,happened_at,author_id,created_at)
+             SELECT 'theirs',id,'Demo',?1,'jonas',?1 FROM tasks",
+            [created],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let key: String = query_one(&db, "SELECT task_key FROM tasks", []).await;
+    let mut log = async |event: &str, at: i64| {
+        let call = json!({"operation": "task.event.log", "idempotencyKey": format!("log-{at}"),
+                          "payload": {"taskId": key, "event": event, "at": at * 60}});
+        tool_value(&mcp.call(work, call).await)["entities"][0].clone()
+    };
+    let started = log("Build started", minute - 50).await;
+    assert_eq!(
+        ["appName", "place", "running"].map(|key| &started[key]),
+        ["MCP Test", "build", "work"]
+    );
+    log("Tests started", minute - 20).await;
+
+    let feed = json!({"projectId": "project-1", "taskId": key, "limit": 1});
+    let first = tool_value(&mcp.call("read_activity", feed.clone()).await);
+    assert_eq!(first["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        first["stages"][0],
+        json!({"stage": "build", "visits": 1, "minutes": {"work": 30, "waiting": 0, "noActivity": 0}})
+    );
+    assert_eq!(first["stages"][1]["stage"], "test");
+    assert_eq!(first["queuedMinutes"], 10);
+    let events: Vec<_> = first["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| [&event["place"], &event["name"]])
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ["queue", "Demo"],
+            ["build", "Build started"],
+            ["test", "Tests started"]
+        ]
+    );
+    assert_eq!(first["events"][1]["minutes"]["work"], 30);
+    let mut next = feed;
+    next["cursor"] = first["nextCursor"].clone();
+    let next = tool_value(&mcp.call("read_activity", next).await);
+    assert_eq!((next.get("stages"), next.get("events")), (None, None));
+
+    let mut remove = async |id: &Value| {
+        let call = json!({"operation": "task.event.delete", "payload": {"id": id},
+                          "idempotencyKey": id, "expectedRevision": 1});
+        mcp.call("execute_destructive_command", call).await
+    };
+    let removed = tool_value(&remove(&started["id"]).await);
+    assert_eq!(removed["entities"][0]["deleted"], true);
+    assert_tool_error(&remove(&json!("theirs")).await, "forbidden");
+}

@@ -130,7 +130,7 @@ fn an_older_databases_texts_can_be_found() {
     let mut c = Connection::open_in_memory().unwrap();
     crate::db::configure_connection(&c).unwrap();
     ensure_migration_table(&c).unwrap();
-    for migration in MIGRATIONS.iter().filter(|m| m.version < 11) {
+    for migration in MIGRATIONS.iter().filter(|m| m.version < 12) {
         apply_migration(&mut c, migration).unwrap();
     }
     c.execute_batch("INSERT INTO users(id,username,display_name,password_hash,password_changed_at,created_at,updated_at) VALUES('u','ann','Ann','hash',1,1,1);
@@ -140,7 +140,7 @@ fn an_older_databases_texts_can_be_found() {
         INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,description,position,created_at,updated_at) VALUES('task','p','tr',1,'ONE-001','Qoʻngʻiroq','Café hours',0,1,1);
         INSERT INTO task_checklist_items(id,task_id,position,title,created_at,updated_at) VALUES('item','task',0,'Check the totals',1,1);
         INSERT INTO comments(id,project_id,task_id,author_id,root_id,content,created_at,deleted_at) VALUES('said','p','task','u','said','The refund is late',1,NULL),('gone','p','task','u','gone','A withdrawn note',1,1);").unwrap();
-    apply_migration(&mut c, MIGRATIONS.iter().find(|m| m.version == 11).unwrap()).unwrap();
+    apply_migration(&mut c, MIGRATIONS.iter().find(|m| m.version == 12).unwrap()).unwrap();
     let title: String = c
         .query_row("SELECT search_title FROM tasks", [], |row| row.get(0))
         .unwrap();

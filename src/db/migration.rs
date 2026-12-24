@@ -105,15 +105,23 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 11,
+        name: "task_events",
+        sql: include_str!("../../migrations/0011_task_events.sql"),
+        hook_revision: "",
+        hook: None,
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 12,
         name: "search",
-        sql: include_str!("../../migrations/0011_search.sql"),
+        sql: include_str!("../../migrations/0012_search.sql"),
         hook_revision: "",
         hook: None,
         foreign_keys_off: false,
     },
 ];
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 11;
+pub const CURRENT_SCHEMA_VERSION: i64 = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MigrationOutcome {

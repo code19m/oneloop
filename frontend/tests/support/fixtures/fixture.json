@@ -749,22 +749,29 @@
       ],
       "activity": [
         {
-          "id": "bir-064-activity-1",
-          "who": "taylorwu",
-          "ts": 1790364229835,
-          "text": "created the task"
+          "place": "queue",
+          "entries": [
+            {
+              "id": "bir-064-activity-1", "kind": "card", "text": "Created", "note": "", "failed": false, "at": 1789935829835, "loggedAt": null,
+              "who": "taylorwu", "name": "Taylor Wu", "app": null, "revision": null, "blockId": null,
+              "minutes": { "work": 0, "waiting": 0, "noActivity": 0, "queued": 8640 }, "silentAt": null, "running": null
+            },
+            {
+              "id": "bir-064-activity-2", "kind": "change", "text": "Assigned Robin Vale", "note": "", "failed": false, "at": 1790443429835, "loggedAt": null,
+              "who": "taylorwu", "name": "Taylor Wu", "app": null, "revision": null, "blockId": null,
+              "minutes": { "work": 0, "waiting": 0, "noActivity": 0, "queued": 0 }, "silentAt": null, "running": null
+            }
+          ]
         },
         {
-          "id": "bir-064-activity-2",
-          "who": "taylorwu",
-          "ts": 1790443429835,
-          "text": "assigned robin"
-        },
-        {
-          "id": "bir-064-activity-3",
-          "who": "robin",
-          "ts": 1790454229835,
-          "text": "moved it to In Progress"
+          "place": "build",
+          "entries": [
+            {
+              "id": "bir-064-activity-3", "kind": "card", "text": "Moved to In Progress", "note": "", "failed": false, "at": 1790454229835, "loggedAt": null,
+              "who": "robin", "name": "Robin Vale", "app": null, "revision": null, "blockId": null,
+              "minutes": { "work": 120, "waiting": 0, "noActivity": 1320, "queued": 0 }, "silentAt": 1790461429835, "running": "work"
+            }
+          ]
         }
       ],
       "revision": 1
@@ -839,16 +846,24 @@
       "deadline": "2026-09-03",
       "activity": [
         {
-          "id": "bir-066-activity-1",
-          "who": "blairq",
-          "ts": 1790432629835,
-          "text": "moved it to In Progress"
+          "place": "build",
+          "entries": [
+            {
+              "id": "bir-066-activity-1", "kind": "card", "text": "Moved to In Progress", "note": "", "failed": false, "at": 1790432629835, "loggedAt": null,
+              "who": "blairq", "name": "Blair Quinn", "app": null, "revision": null, "blockId": null,
+              "minutes": { "work": 120, "waiting": 0, "noActivity": 1380, "queued": 0 }, "silentAt": 1790439829835, "running": null
+            }
+          ]
         },
         {
-          "id": "bir-066-activity-2",
-          "who": "blairq",
-          "ts": 1790522629835,
-          "text": "moved it to In Review"
+          "place": "review",
+          "entries": [
+            {
+              "id": "bir-066-activity-2", "kind": "card", "text": "Moved to In Review", "note": "", "failed": false, "at": 1790522629835, "loggedAt": null,
+              "who": "blairq", "name": "Blair Quinn", "app": null, "revision": null, "blockId": null,
+              "minutes": { "work": 0, "waiting": 300, "noActivity": 0, "queued": 0 }, "silentAt": null, "running": "waiting"
+            }
+          ]
         }
       ],
       "revision": 1,

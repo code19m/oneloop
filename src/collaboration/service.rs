@@ -6,11 +6,11 @@ mod comments;
 mod inbox;
 
 use comments::{
-    create_comment, delete_comment, edit_comment, require_comment_owner_or_admin, restore_comment,
-    show_deleted_comment,
+    create_comment, delete_comment, edit_comment, restore_comment, show_deleted_comment,
 };
 use inbox::{InboxChange, inbox_bulk_change, inbox_item_change};
 
+pub(crate) use activity::{card_activity, changes_activity};
 pub(crate) use inbox::enqueue_inbox_change_tx;
 
 use std::collections::BTreeSet;
@@ -25,7 +25,7 @@ use crate::{
     access::{self, McpScope, Need, require_project},
     auth::{Actor, refresh_actor_connection},
     clock::unix_now,
-    command::{Command, CommandResult, Mutation, check_revision},
+    command::{Command, CommandResult, Mutation, check_revision, rewrite_receipts},
     domain::resolve_task_id,
     input::parse_payload,
     paging::{self, TimeCursor, next_cursor},
@@ -180,7 +180,7 @@ fn authorize_replay(
                 })?;
             let destructive = operation != EditComment;
             require_project(tx, actor, &project_id, Need::Discussion, destructive)?;
-            require_comment_owner_or_admin(actor, &author_id)
+            access::require_author_or_admin(actor, &author_id)
         }
         MarkRead | MarkUnread | Archive | RestoreArchived | BulkMarkRead | BulkArchive => {
             access::require_scope(tx, actor, McpScope::InboxPrivate, None)

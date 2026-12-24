@@ -1,7 +1,8 @@
 // @ts-nocheck: the views are untyped, and tsc reaches them through boot.js.
-/* Comments and activity on a task's page, mentions in comments and block
-   reasons, and the Inbox. Their reads and saves go through the
-   collaboration controller in src/features/collaboration/. */
+/* Comments on a task's page, which its activity shows among its events,
+   mentions in comments and block reasons, and the Inbox. Their reads and
+   saves go through the collaboration controller in
+   src/features/collaboration/. */
 
 import { readAddress } from '../../src/app/address.js';
 import { UIMotion } from '../../src/app/motion.js';
@@ -9,9 +10,11 @@ import { fadeOutRows, placeRows } from '../../src/app/rows.js';
 import { linkText } from '../../src/app/text-links.js';
 import { matchesText } from '../../src/data/matching.js';
 import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/wire.js';
+import { activityIcon, openEntry } from '../../src/features/activity/activity.js';
 import { reloadAttachments } from './attachments.js';
 import { multiHtml } from './controls.js';
-import { UIAction, ago, avatarHtml, esc, formatInstant, instanceDateKey, previousDate, setHTML } from './format.js';
+import { closeEventForm, eventDraft, eventFormHtml, eventFormIsOpen, forgetEvent, restoreEventDraft, resumeEvent } from './event-form.js';
+import { UIAction, ago, avatarHtml, clockTime, esc, formatInstant, instanceDateKey, previousDate, setHTML } from './format.js';
 import { scrollText } from './forms.js';
 import {
   App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskLink, taskTrack,
@@ -27,7 +30,6 @@ let commentEditor=null,blockEditor=null,editorScope=null,commentMode={mode:'comm
 let inboxMeta={unreadCount:null,filteredCount:null,nextCursor:null,loaded:false,loading:false,error:false},taskPages=new Map(),renderedUserId=null;
 let feedSnapshot=null;
 let mountedTaskId=null;
-const chronological=(a,b)=>Number(a.ts)-Number(b.ts)||String(a.id??'').localeCompare(String(b.id??''));
 const projectOf=t=>D.projects.find(p=>p.id===(t?.projectId||taskTrack(t)?.projectId));
 const members=p=>(p?.members||[]).map(m=>userById(m.userId)).filter(u=>u?.active);
 const canComment=t=>{const actor=me(),project=projectOf(t);return !!(actor?.active&&project&&(actor.admin||project.members?.some((member)=>member.userId===actor.id)));};
@@ -49,7 +51,7 @@ function beforeRender(next){
   // A visit goes to the comment that its address names.
   const commentId=scope&&readAddress(location.hash).commentId;pendingTarget=commentId?{commentId}:null;
  }
- if(scope!==editorScope||!scope){commentEditor=null;commentMode={mode:'comment',target:null};}
+ if(scope!==editorScope||!scope){commentEditor=null;commentMode={mode:'comment',target:null};forgetEvent();}
  editorScope=scope;mountedTaskId=scope?next.taskId:null;
  const block=document.getElementById('block-reason');
  if(!next.userId||next.modal?.type!=='block'||block?.dataset.blockTask!==next.modal.id||block?.dataset.blockOwner!==next.userId)blockEditor=null;
@@ -189,61 +191,36 @@ function commentRow(task,c,allowed=canComment(task)){
  const targetName=target&&esc(userById(target.who)?.name||target.authorName||'Former user');
  // Screen readers hear where the button goes, then the line it quotes.
  const reference=target?`<button type="button" class="reply-reference" aria-label="Go to ${targetName}'s comment" aria-describedby="reply-quote-${esc(c.id)}" ${UIAction('jumpToComment',task.id,target.id)} title="View the original comment"><strong>${targetName}</strong><span id="reply-quote-${esc(c.id)}" dir="auto">${esc(quotedLine(target))}</span></button>`:'';
- const actions=`<div class="comment-actions">${allowed&&!c.deleted?`<button type="button" class="btn quiet reply-action" aria-pressed="${replying}" ${UIAction('replyComment',task.id,c.id)}>${commentIcons.reply}<span>Reply</span></button>`:''}<time id="comment-time-${esc(c.id)}" class="act-time" datetime="${new Date(c.ts).toISOString()}" ${exactTimeAttributes(c.ts)}>${ago(c.ts)}${c.editedAt?' · edited':''}</time>${editable&&!c.deleted?`<button type="button" class="btn icon comment-menu-button" aria-label="Actions for comment by ${name}" aria-expanded="false" aria-controls="action-menu" title="Comment actions" ${UIAction('commentMenu',UIAction.event,task.id,c.id)}>${commentIcons.more}</button>`:''}</div>`;
+ const actions=`<div class="comment-actions">${allowed&&!c.deleted?`<button type="button" class="btn quiet reply-action" aria-pressed="${replying}" ${UIAction('replyComment',task.id,c.id)}>${commentIcons.reply}<span>Reply</span></button>`:''}<time id="comment-time-${esc(c.id)}" class="act-time" datetime="${new Date(c.ts).toISOString()}" data-tip="${esc(formatInstant(c.ts))}">${clockTime(c.ts)}${c.editedAt?' · edited':''}</time>${editable&&!c.deleted?`<button type="button" class="btn icon comment-menu-button" aria-label="Actions for comment by ${name}" aria-expanded="false" aria-controls="action-menu" title="Comment actions" ${UIAction('commentMenu',UIAction.event,task.id,c.id)}>${commentIcons.more}</button>`:''}</div>`;
  return `<div class="comment-row${own?' is-own':''}${editing?' is-editing':''}" data-feed-key="comment-${esc(c.id)}">${own?'':`<span class="comment-avatar" aria-hidden="true">${avatarHtml(c.who,28)}</span>`}<article class="tl-cmt${replying?' is-reply-target':''}" data-comment="${esc(c.id)}" tabindex="-1"><b id="comment-author-${esc(c.id)}" class="${own?'sr-only':'cmt-author'}">${name}</b>${reference}${editing?composerHtml(task,true):commentBodyHtml(task,c)+actions}</article></div>`;
 }
-function feedHtml(task){const allowed=canComment(task),items=[...(task.activity||[]).map(a=>({...a,kind:'activity'})),...(task.comments||[]).map(c=>({...c,kind:'comment'}))].sort(chronological),{hasMore,commentsFrom}=taskPages.get(task.id)??{};
- // While older comments aren't read, the ones before the first comment read
- // show only as context: comments that replies answer, or one a link leads to.
- // A line under them says that the comments in between aren't loaded.
- const first=commentsFrom?items.findIndex(item=>item.kind==='comment'&&chronological(item,commentsFrom)>=0):-1,gap=items.some((item,index)=>index<first&&item.kind==='comment')?first:-1;
- // A feed key keeps this button across timeline refreshes, so a click that spans a live update still lands.
- return (hasMore?`<button class="btn quiet" data-feed-key="load-older" ${UIAction('loadOlderActivity',task.id)}>Load older activity</button>`:'')+items.map((item,index)=>{
-  if(item.kind==='activity')return `<div class="tl-act${/^(attached |deleted attachment: |restored attachment: |made .+ (temporary|permanent)$|Temporary file removed during storage cleanup: )/.test(item.text)?' attachment-activity':''}" ${item.blockId?`data-block-id="${esc(item.blockId)}" tabindex="-1"`:''} data-feed-key="activity-${esc(item.id||item.ts+':'+item.who+':'+item.text)}">${avatarHtml(item.who,16)}<span data-tip="${esc(item.text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,''))}" data-tip-overflow><b>${esc(userById(item.who)?.name||item.actorName||(item.who==='system'?'System':item.who))}</b> ${esc(item.text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,''))}</span>${item.actorAppName?`<span class="act-time activity-source">via ${esc(item.actorAppName)}</span>`:''}<time class="act-time" datetime="${new Date(item.ts).toISOString()}" ${exactTimeAttributes(item.ts)}>· ${ago(item.ts)}</time></div>`;
-  return (index===gap?'<div class="comment-gap" data-feed-key="comment-gap">Earlier comments aren\'t loaded</div>':'')+commentRow(task,item,allowed);
- }).join('');
-}
+/** The comments of `task`, whose activity draws a row once it needs it. */
+export function commentRows(task){const allowed=canComment(task);return (task.comments||[]).map(c=>({id:c.id,ts:c.ts,html:()=>commentRow(task,c,allowed)}));}
+/** What stands under the activity: the comment box or, in its place, the form to log an event. */
+export function composerHomeHtml(task){return `<div class="comment-box"${eventFormIsOpen(task)?' hidden':''}>${composerHtml(task)}</div>${eventFormHtml(task)}`;}
 function composerHtml(task,inline=false){
  if(!canComment(task)||!inline&&commentMode.mode==='edit')return '';
  const c=context(task),d=editor(task),target=task.comments?.find(x=>x.id===c.target),name=userById(target?.who)?.name||target?.authorName||'Former user';
  // Cmd/Ctrl+S saves an edit as Save changes does; a new comment or reply is sent only with Enter.
- return `<div class="cmt-new collaboration-composer${inline?' inline-composer':''}" data-comment-task="${esc(task.id)}" data-comment-owner="${esc(me()?.id)}"${c.mode==='edit'?' data-save-shortcut':''}>${c.mode!=='comment'?`<div class="reply-context"><div class="reply-context-main"><strong>${c.mode==='edit'?commentIcons.edit+'Editing comment':commentIcons.reply+'Replying to '+esc(name)}</strong>${c.mode==='reply'?`<span class="reply-context-quote">${esc(target?.deleted?'Comment removed':target?.text||'')}</span>`:''}</div><button type="button" class="btn quiet" ${UIAction('cancelCommentMode',task.id)}>Cancel</button></div>`:''}<label class="sr-only" for="cmtIn">${c.mode==='edit'?'Edit comment':c.mode==='reply'?'Write a reply':'Write a comment'}</label><textarea id="cmtIn" class="ctl" maxlength="2000" placeholder="${c.mode==='reply'?'Write a reply — @ to mention':'Write a comment — @ to mention'}" ${UIAction.on('input','commentInput',UIAction.event,task.id)} ${UIAction.on('keydown','commentKey',UIAction.event)}>${esc(d.text)}</textarea><div class="comment-feedback" role="status"></div><div class="comment-composer-actions"><button type="button" class="btn primary" ${UIAction('addComment',task.id)}>${c.mode==='edit'?'Save changes':c.mode==='reply'?'Send reply':'Comment'}</button></div><div class="comment-notify-hint"></div></div>`;
+ return `<div class="cmt-new collaboration-composer${inline?' inline-composer':''}" data-comment-task="${esc(task.id)}" data-comment-owner="${esc(me()?.id)}"${c.mode==='edit'?' data-save-shortcut':''}>${c.mode!=='comment'?`<div class="reply-context"><div class="reply-context-main"><strong>${c.mode==='edit'?commentIcons.edit+'Editing comment':commentIcons.reply+'Replying to '+esc(name)}</strong>${c.mode==='reply'?`<span class="reply-context-quote">${esc(target?.deleted?'Comment removed':target?.text||'')}</span>`:''}</div><button type="button" class="btn quiet" ${UIAction('cancelCommentMode',task.id)}>Cancel</button></div>`:''}<label class="sr-only" for="cmtIn">${c.mode==='edit'?'Edit comment':c.mode==='reply'?'Write a reply':'Write a comment'}</label><textarea id="cmtIn" class="ctl" maxlength="2000" placeholder="${c.mode==='reply'?'Write a reply — @ to mention':'Write a comment — @ to mention'}" ${UIAction.on('input','commentInput',UIAction.event,task.id)} ${UIAction.on('keydown','commentKey',UIAction.event)}>${esc(d.text)}</textarea><div class="comment-feedback" role="status"></div><div class="comment-composer-actions">${!inline&&canBoardTask(task)?`<button type="button" class="btn quiet event-switch" ${UIAction('openEventForm',UIAction.event,task.id)}>${activityIcon('event',16)}Log event</button>`:''}<button type="button" class="btn primary" ${UIAction('addComment',task.id,UIAction.event)}>${c.mode==='edit'?'Save changes':c.mode==='reply'?'Send reply':'Comment'}</button></div><div class="comment-notify-hint"></div></div>`;
 }
 
 function feedback(message){const el=document.querySelector('.comment-feedback');if(el)el.textContent=message;}
 const canBoardTask=t=>hasPermission('manage_board',taskTrack(t)?.projectId);
-/**
- * Change the chat above the comment box with `change`. A box being written in
- * that shows keeps its place on screen, as in a chat: the rows above it move
- * up instead of pushing it down. Returns whether it held the box there.
- */
-function holdComposer(change){
- const box=document.activeElement?.closest?.('.comment-composer-home'),panel=box?.closest('.task-page'),view=panel?.getBoundingClientRect(),place=box?.getBoundingClientRect();
- change();
- if(!view||!box.isConnected||place.top>=view.bottom||place.bottom<=view.top)return false;
- panel.scrollTop+=box.getBoundingClientRect().top-place.top;return true;
-}
+const commentElement=commentId=>[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===commentId);
 /** Draw what changed in the open task's comments, and with `composer` its comment box. */
 function refreshComments(task,composer=false){
- App.refreshTaskActivity(task.id,false);
- const home=composer&&state.taskId===task.id&&document.querySelector('.task-page .comment-composer-home');
- if(home){setHTML(home,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
+ App.refreshTaskActivity(task.id,{comments:true});
+ const box=composer&&state.taskId===task.id&&document.querySelector('.task-page .comment-box');
+ if(box){setHTML(box,composerHtml(task));UIMotion.enter(document.querySelector('.collaboration-composer .reply-context'));}
  mount();
 }
 function taskFeedState(id){return taskPages.get(id)||{loaded:false,loading:true,error:false};}
-// Retain one serialization for the mounted task; metadata does not duplicate the feed.
+// What the open task's activity was last drawn from, so that a read which changed nothing draws nothing.
 function feedSnapshotFor(task,meta=taskFeedState(task.id)){
- return {taskId:task.id,data:JSON.stringify([task.comments,task.activity,commentMode.mode,commentMode.target]),meta:JSON.stringify([meta.loaded,meta.loading,meta.error,meta.hasMore,meta.commentsFrom])};
+ return {taskId:task.id,comments:JSON.stringify([task.comments,commentMode.mode,commentMode.target]),rest:JSON.stringify([task.activity,meta.loaded,meta.loading,meta.error,meta.commentsFrom])};
 }
-function scrollWithinTask(el,center=false){
- const panel=el?.closest('.task-page');if(!panel)return;
- const item=el.getBoundingClientRect(),viewport=panel.getBoundingClientRect();
- const offset=center?(panel.clientHeight-item.height)/2:item.top<viewport.top?0:item.bottom>viewport.bottom?panel.clientHeight-item.height:null;
- if(offset===null)return;
- const top=Math.max(0,Math.min(panel.scrollHeight-panel.clientHeight,panel.scrollTop+item.top-viewport.top-offset));
- panel.scrollTo?.({top,behavior:UIMotion.reduced()?'auto':'smooth'});
-}
-function setMode(taskId,mode,target){const t=taskById(taskId);if(!t||!canComment(t))return;if(commentMode.mode===mode&&commentMode.target===target){const input=document.getElementById('cmtIn');input?.focus({preventScroll:true});scrollWithinTask(input?.closest('.collaboration-composer')||input);return;}capture();const c=t.comments.find(c=>c.id===target);if(target&&(!c||c.deleted))return;if(mode==='edit'&&(c.who!==me().id&&!me().admin))return;commentMode={mode,target};commentEditor=null;if(mode==='edit')Object.assign(editor(t),{text:c.text,mentions:structured(c.mentions),revision:c.revision});refreshComments(t,true);const input=document.getElementById('cmtIn');input?.focus({preventScroll:true});scrollWithinTask(input?.closest('.collaboration-composer')||input);}
+function setMode(taskId,mode,target){const t=taskById(taskId);if(!t||!canComment(t))return;if(commentMode.mode===mode&&commentMode.target===target){closeEventForm();const input=document.getElementById('cmtIn');input?.focus({preventScroll:true});UIMotion.scrollInTask(input?.closest('.collaboration-composer')||input);return;}capture();const c=t.comments.find(c=>c.id===target);if(target&&(!c||c.deleted))return;if(mode==='edit'&&(c.who!==me().id&&!me().admin))return;closeEventForm();commentMode={mode,target};commentEditor=null;if(mode==='edit')Object.assign(editor(t),{text:c.text,mentions:structured(c.mentions),revision:c.revision});refreshComments(t,true);const input=document.getElementById('cmtIn');input?.focus({preventScroll:true});UIMotion.scrollInTask(input?.closest('.collaboration-composer')||input);}
 const structured=v=>JSON.parse(JSON.stringify(v||[]));
 function closeMentions(silent=false){const panel=document.querySelector('.mention-picker');if(panel&&!silent)UIMotion.exit(panel);panel?.remove();const input=mention?.input;input?.removeAttribute('aria-controls');input?.removeAttribute('aria-activedescendant');mention=null;}
 function pickMention(index){if(!mention)return;const {taskId,start,end,options,input,kind}=mention,option=options[index],task=taskById(taskId);if(!option||!task||!input?.isConnected)return;const value=input.value.slice(0,start)+'@'+option.label+' '+input.value.slice(end);if(value.length>input.maxLength){(kind==='block'?blockFeedback:feedback)(`The ${kind==='block'?'reason':'comment'} is too long to add this mention.`);closeMentions();return;}const d=updateText(task,value,kind);d.mentions.push({start,end:start+option.label.length+1,id:option.id,label:option.label});input.value=value;const caret=start+option.label.length+2;closeMentions();input.focus();input.setSelectionRange(caret,caret);if(kind==='block')blockHint(task);else notifyHint(task);}
@@ -266,9 +243,13 @@ function savedComment(task,c,mode,changed,submitted=null){
  // the list shows this comment at once.
  const elsewhere=submitted&&(mode==='edit'?commentEditor?.interactionId!==submitted.interactionId:!!commentEditor?.text||commentMode.mode!==mode||(commentMode.target??null)!==(submitted.targetId??null));
  if(elsewhere){if(commentMode.mode!=='edit')refreshComments(task);if(changed)App.toast(mode==='edit'?'Comment updated':mode==='reply'?'Reply added':'Comment added');return;}
- commentEditor=null;commentMode={mode:'comment',target:null};closeMentions();refreshComments(task,true);if(changed)App.toast(mode==='edit'?'Comment updated':mode==='reply'?'Reply added':'Comment added');const focus=mode==='comment'?document.getElementById('cmtIn'):[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===c.id);if(focus&&mode!=='comment'){focus.classList.add('comment-save-focus');focus.addEventListener('blur',()=>focus.classList.remove('comment-save-focus'),{once:true});}focus?.focus({preventScroll:true});scrollWithinTask(mode==='comment'?focus?.closest('.collaboration-composer')||focus:focus);
+ commentEditor=null;commentMode={mode:'comment',target:null};closeMentions();refreshComments(task,true);if(changed)App.toast(mode==='edit'?'Comment updated':mode==='reply'?'Reply added':'Comment added');
+ // An event that they write by now keeps focus.
+ if(eventFormIsOpen(task))return;
+ const focus=mode==='comment'?document.getElementById('cmtIn'):commentElement(c.id);if(focus&&mode!=='comment'){focus.classList.add('comment-save-focus');focus.addEventListener('blur',()=>focus.classList.remove('comment-save-focus'),{once:true});}focus?.focus({preventScroll:true});UIMotion.scrollInTask(mode==='comment'?focus?.closest('.collaboration-composer')||focus:focus);
 }
-function post(taskId){const task=taskById(taskId);if(!task||!canComment(task)){feedback('You must be an active project member to comment.');return false;}if(!recovery.ensureOnline())return false;capture();const cxt=context(task),d=editor(task),text=d.text;if(!text.trim()){if(!commentsOnTheirWay(task))feedback('Write a comment first.');return false;}if(text.length>2000){feedback('Comments are limited to 2,000 characters.');return false;}
+// The second press of a double-click on Log event lands on Comment, once the box has its place back.
+function post(taskId,ev){if(ev?.detail>1)return false;const task=taskById(taskId);if(!task||!canComment(task)){feedback('You must be an active project member to comment.');return false;}if(!recovery.ensureOnline())return false;capture();const cxt=context(task),d=editor(task),text=d.text;if(!text.trim()){if(!commentsOnTheirWay(task))feedback('Write a comment first.');return false;}if(text.length>2000){feedback('Comments are limited to 2,000 characters.');return false;}
  const existing=cxt.mode==='edit'?task.comments.find(c=>c.id===cxt.target):null,target=cxt.mode==='reply'?task.comments.find(c=>c.id===cxt.target):null;
  if(cxt.mode==='edit'&&(!existing||existing.deleted||existing.who!==me().id&&!me().admin)||cxt.mode==='reply'&&(!target||target.deleted)){feedback('That comment is no longer available.');return false;}
  const selected=validTokens(text,d.mentions),eligible=new Set(members(projectOf(task)).map(u=>u.id));if(hasInvalidMention(selected,eligible,existing?.mentions)){feedback('A mentioned person is no longer an active project member. Remove that mention before sending.');return false;}
@@ -365,33 +346,34 @@ function resumeComment(){
  commentMode=keep?{mode:draft.mode,target:draft.target}:{mode:'comment',target:null};commentEditor=null;
  Object.assign(editor(task),{text:draft.text,mentions:validTokens(draft.text,draft.mentions),revision:keep&&draft.mode==='edit'?draft.revision:null});
  refreshComments(task,true);
- const input=document.getElementById('cmtIn');if(input){input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);scrollWithinTask(input.closest('.collaboration-composer')||input);}
+ // The form of an event that they wrote too stands in for the box, and has the focus.
+ const input=document.getElementById('cmtIn');if(input&&!eventFormIsOpen(task)){input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);UIMotion.scrollInTask(input.closest('.collaboration-composer')||input);}
 }
 function mount(updateSnapshot=true){badge();mountCommentBodies();if(mention&&!mention.input.isConnected)closeMentions();const blockInput=document.getElementById('block-reason'),blockTask=taskById(blockInput?.dataset.blockTask);if(blockTask)blockHint(blockTask);const host=document.querySelector('[data-comment-task]'),task=taskById(host?.dataset.commentTask);if(task)notifyHint(task);if(updateSnapshot)feedSnapshot=task?feedSnapshotFor(task):null;controller.mount({view:state.view,taskId:task?.id,target:pendingTarget});
  if(pendingTarget)reachTarget();
+ resumeEvent(taskById(mountedTaskId));
  if(resumedComment)resumeComment();
  returnComments();
 }
-const findRow=({commentId,blockId})=>[...document.querySelectorAll(blockId?'[data-block-id]':'[data-comment]')].find(el=>blockId?el.dataset.blockId===blockId:el.dataset.comment===commentId);
-/** Scroll to a row of the feed, flash it and give it focus. */
-function goToRow(el){
- // Taken off and put back, so the flash plays again when the same row is chosen twice.
- el.classList.remove('comment-highlight');void el.offsetWidth;el.classList.add('comment-highlight');el.focus({preventScroll:true});scrollWithinTask(el,true);
-}
+/** The row of a comment, or of a block: the one the task has, or its entry in the activity, which opens for it. */
+const targetRow=({commentId,blockId})=>blockId?[...document.querySelectorAll('.task-block')].find(el=>el.dataset.blockId===blockId)??openEntry(entry=>entry.blockId===blockId):commentElement(commentId);
+/** Bring a row into the middle of the page, lay a fill over it for a moment and give it focus. */
+function goToRow(el){UIMotion.flash(el);el.focus({preventScroll:true});UIMotion.scrollInTask(el,{center:true});}
 /** Go to the target once the page has it, unless the person is at something else by then. */
 function reachTarget(){
- const el=findRow(pendingTarget);if(!el)return;
+ const el=targetRow(pendingTarget);if(!el)return;
  pendingTarget=null;if(focusRests())goToRow(el);
 }
 /** Go to a comment or a block reason on the open task's page, which reads one it doesn't have yet. With null, the page stays where it is, also when one that it still reads comes. */
 export function showTarget(target){
  pendingTarget=target;if(!target)return;
+ mount(false);
  // After a failed read the page reads again only when someone asks, as here.
- if(!findRow(target)&&taskFeedState(state.taskId).error)retryTaskPage(state.taskId);else mount(false);
+ if(pendingTarget&&taskFeedState(state.taskId).error)retryTaskPage(state.taskId);
 }
 /** Retry the open task's comments and activity, with what the page still has to go to. */
 export function retryTaskPage(id){return controller.loadTaskPage(id,pendingTarget);}
-export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,composerHtml,feedHtml,holdComposer,inboxHtml,inboxNav,mount as mountCollaboration,sizeCommentBodies,taskFeedState};
+export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,inboxHtml,inboxNav,mount as mountCollaboration,sizeCommentBodies,taskFeedState};
 
 // Leaving oneloop would lose comments kept for an empty box. While no one
 // is signed in, that is any of them, and any comment still on its way when
@@ -400,15 +382,18 @@ recovery.trackUnsaved(()=>{const userId=me()?.id;return unsentComments.some(item
 Object.assign(App,{
  prepareBlock,
  closeMentions,
- loadOlderActivity:(taskId)=>controller.moreTask(taskId),
- commentDraft,restoreCommentDraft(draft){resumedComment=draft;mount(false);},
+ loadOlderComments:(taskId)=>controller.moreComments(taskId),
+ removeEvent(taskId,eventId){const task=taskById(taskId),event=task?.activity.flatMap(visit=>visit.entries).find(entry=>entry.id===eventId);if(event&&recovery.ensureOnline())controller.removeEvent({task,event});},
+ /** What the person typed under the activity and hasn't sent: a comment, an event or both. `sending` says all of it is on its way. */
+ composerDraft(){const drafts={comment:commentDraft(),event:eventDraft()},kept=Object.values(drafts).filter(Boolean);return kept.length?{...drafts,sending:kept.every(draft=>draft.sending)}:null;},
+ restoreComposerDraft({comment,event}){resumedComment=comment;restoreEventDraft(event);mount(false);},
  addComment:post,replyComment:(taskId,target)=>setMode(taskId,'reply',target),editComment:(taskId,target)=>setMode(taskId,'edit',target),
  toggleCommentText(taskId,commentId){const comment=taskById(taskId)?.comments?.find(item=>item.id===commentId);if(!comment||comment.deleted)return;const key=commentBodyKey(comment),body=document.getElementById(`${key}-content`),before=body?.getBoundingClientRect().height;expandedCommentBodies.has(key)?expandedCommentBodies.delete(key):expandedCommentBodies.add(key);sizeCommentBodies();UIMotion.height(body,before);},
  cancelCommentMode(taskId){const task=taskById(taskId),previous=commentMode;commentEditor=null;commentMode={mode:'comment',target:null};refreshComments(task,true);
   // An edit ends in place, on its comment's menu; a reply ends in the box at the foot, where it was written.
-  const row=previous.mode==='edit'?[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===previous.target):null,focus=row?.querySelector('.comment-menu-button')||document.getElementById('cmtIn');focus?.focus({preventScroll:true});scrollWithinTask(focus?.closest('.collaboration-composer')||focus);},
+  const row=previous.mode==='edit'?commentElement(previous.target):null,focus=row?.querySelector('.comment-menu-button')||document.getElementById('cmtIn');focus?.focus({preventScroll:true});UIMotion.scrollInTask(focus?.closest('.collaboration-composer')||focus);},
  commentMenu(ev,taskId,commentId){const task=taskById(taskId),comment=task?.comments.find(c=>c.id===commentId);if(!comment||comment.deleted||!canComment(task)||comment.who!==me()?.id&&!me()?.admin)return;const r=ev.currentTarget.getBoundingClientRect();openMenu([{label:'Edit',icon:commentIcons.edit,fn:()=>{App.closeOverlays();setMode(taskId,'edit',commentId);}},{label:'Delete',icon:commentIcons.remove,danger:true,fn:()=>{App.closeOverlays();App.deleteComment(taskId,commentId);}}],r.right,r.bottom+4,{commentId,trigger:ev.currentTarget});},
- jumpToComment(taskId,commentId){const el=taskById(taskId)?.comments.some(c=>c.id===commentId)&&findRow({commentId});if(el)goToRow(el);},
+ jumpToComment(_taskId,commentId){const el=commentElement(commentId);if(el)goToRow(el);},
  deleteComment(taskId,commentId){const task=taskById(taskId),c=task?.comments?.find(c=>c.id===commentId);if(!task||!c||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}askConfirmation({title:'Delete comment?',text:'Replies will remain. You can undo this right after.',action:'Delete comment',confirm:()=>{if(taskById(taskId)!==task||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}controller.deleteComment({task,comment:c});}});},
  delComment(taskId,index){const c=taskById(taskId)?.comments?.[index];if(c)App.deleteComment(taskId,c.id);},
  blockReasonInput(ev,taskId){const task=taskById(taskId);if(!task||!canBoardTask(task))return;updateText(task,ev.currentTarget.value,'block');blockFeedback('');suggest(ev.currentTarget,task,'block');blockHint(task);},
@@ -452,12 +437,12 @@ controller=collaborationController.bind(App,{
  inboxPage(meta){const {items,...page}=meta;inboxMeta={...inboxMeta,...page};inboxBusy(false);if(state.view==='inbox')refreshInbox({...meta,items});else badge();},
  taskPage(taskId,meta){
   taskPages.set(taskId,meta);const task=taskById(taskId);if(!task||mountedTaskId!==task.id)return;
-  const next=feedSnapshotFor(task,meta),sameData=feedSnapshot?.taskId===task.id&&feedSnapshot.data===next.data;
-  if(sameData&&feedSnapshot.meta===next.meta&&!pendingTarget)return;
+  const last=feedSnapshot,next=feedSnapshotFor(task,meta),sameComments=last?.taskId===task.id&&last.comments===next.comments;
+  if(sameComments&&last.rest===next.rest&&!pendingTarget)return;
   feedSnapshot=next;
   // An open edit keeps the list as it is, unless the person goes to something in it.
   if(commentMode.mode==='edit'&&!pendingTarget)return;
-  App.refreshTaskActivity(task.id,sameData);mount(false);
+  App.refreshTaskActivity(task.id,{comments:!sameComments});mount(false);
  },
  commentSaved(taskId,comment,result){const task=taskById(taskId);if(task)savedComment(task,comment,result.mode,result.changed,result);},
  commentAcknowledged(submitted,comment){if(commentEditor?.editorId===submitted.editorId&&commentEditor.revision===submitted.revision)commentEditor.revision=comment.revision;},
@@ -469,6 +454,8 @@ controller=collaborationController.bind(App,{
  },
  commentDeleted(taskId,commentId){const task=taskById(taskId);if(!task)return;refreshComments(task);const comment=task.comments?.find(c=>c.id===commentId);if(comment)App.offerUndo('Comment deleted',again=>controller.restoreComment({task,comment,again}));else App.toast('Comment deleted');},
  commentRestored(taskId){const task=taskById(taskId);if(task){refreshComments(task);App.toast('Comment restored');}},
+ eventRemoved(task,event){App.offerUndo('Event removed',again=>controller.restoreEvent({task,event,again}));},
+ eventRestored(){App.toast('Event restored');},
  canonicalTask(taskId){App.refreshTask(taskId);},
  taskFiles:reloadAttachments,
  showTarget,

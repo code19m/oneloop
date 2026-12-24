@@ -35,7 +35,7 @@ function commentPage(execute=()=>new Promise(()=>{})) {
  const comments=[comment,{...comment,id:'comment-2',rootId:'comment-2',content:'Other comment'}];
  const t=bootApp({route:'task/BIR-079',prepare:D=>{D.tasks.find(item=>item.id==='BIR-079').internalId='task-1';},api:{
   command:command=>execute(command.operation,command.payload,{expectedRevision:command.expectedRevision}),
-  comments:async()=>({items:comments.map(item=>({...item})),nextCursor:null}),activity:async()=>({items:[],nextCursor:null}),
+  comments:async()=>({items:comments.map(item=>({...item})),nextCursor:null}),taskActivity:async()=>({visits:[]}),
  }});
  return {...t,controller:t.w.OneloopCollaboration,comment,comments};
 }
@@ -151,7 +151,7 @@ test('a comment edit typed after Save saves over that acknowledged save',async()
 
 /** Boot a task page; `prepare` edits the projection before the views load. Activity reads find nothing new. */
 function boot(prepare, route = 'task/BIR-079') {
-  return bootApp({ route, prepare: prepare || undefined, api: { activity: async () => ({ items: [], nextCursor: null }) } });
+  return bootApp({ route, prepare: prepare || undefined, api: { taskActivity: async () => ({ visits: [] }) } });
 }
 const sent=t=>t.commands.map(command=>[command.operation,command.payload]);
 /** The server saves the last comment command, as comment `id` when it is new. */
@@ -275,7 +275,7 @@ test('comments read as a chat: replies in time order with the comment they answe
   {id:'other-root',who:'blairq',ts:Date.now()-15000,text:'An unrelated note.'},
   {id:'thread-followup',who:'blairq',ts:Date.now()-10000,text:'The fixture is ready.',parentId:'thread-root',replyToId:'thread-reply'}
  ];}),task=t.D.tasks.find(x=>x.id==='BIR-079');
- const row=id=>t.d.querySelector(`[data-comment="${id}"]`),order=()=>[...t.d.querySelectorAll('.timeline [data-comment]')].map(el=>el.dataset.comment),input=()=>t.d.getElementById('cmtIn');
+ const row=id=>t.d.querySelector(`[data-comment="${id}"]`),order=()=>[...t.d.querySelectorAll('.activity-feed [data-comment]')].map(el=>el.dataset.comment),input=()=>t.d.getElementById('cmtIn');
  // A reply takes its place among the other comments by when it was written; nothing is folded away under its root.
  assert.deepEqual(order(),['thread-root','thread-reply','other-root','thread-followup']);assert(!t.d.querySelector('[data-reply-root],.comment-thread'));
  assert(!row('thread-root').querySelector('.reply-reference'));
@@ -299,7 +299,7 @@ test('comments read as a chat: replies in time order with the comment they answe
  // An edit happens in place across the whole width, and the box at the foot steps aside meanwhile.
  t.A.editComment(task.id,'thread-reply');assert(input().closest('[data-comment="thread-reply"]'));assert(input().closest('.comment-row').classList.contains('is-editing'));assert.equal(t.d.querySelector('.comment-composer-home').textContent,'');typeComment(t,'Unsaved edit');t.A.cancelCommentMode(task.id);assert.equal(task.comments.find(c=>c.id==='thread-reply').text,'Checking February.');assert(input().closest('.comment-composer-home'));
  // The line naming the answered comment leads to it, and does again the second time.
- for(let i=0;i<2;i++){t.A.jumpToComment(task.id,'thread-reply');assert.equal(t.d.activeElement.dataset.comment,'thread-reply');assert(row('thread-reply').classList.contains('comment-highlight'));input().focus();}
+ for(let i=0;i<2;i++){t.A.jumpToComment(task.id,'thread-reply');assert.equal(t.d.activeElement.dataset.comment,'thread-reply');assert(row('thread-reply').classList.contains('is-found'));input().focus();}
  t.A.jumpToComment(task.id,'missing');assert.equal(t.d.activeElement,input());
  t.D.users.find(u=>u.id==='taylorwu').admin=false;t.A.refresh();assert(!row('thread-root').querySelector('.comment-menu-button'));assert(row('thread-reply').querySelector('.comment-menu-button'));t.A.commentMenu({currentTarget:row('thread-root')},task.id,'thread-root');assert(!t.d.querySelector('.menu'));
  // A removed comment still shows in its place, and the replies to it say so.
@@ -329,21 +329,20 @@ test('a reply\'s quote is named after the comment it leads to and described by i
  assert.equal(row.querySelector('.avatar').closest('[aria-hidden="true"]')?.parentElement,row);
 });
 
-test('comments shown only as context sit above a line saying earlier comments aren\'t loaded, until they are', async () => {
+test('comments shown only as context sit above Load older comments, until those between are read', async () => {
  const comment=(id,createdAt,reply)=>({id,authorId:'robin',rootId:reply??id,replyToId:reply??null,content:`Comment ${id}`,mentions:[],createdAt,revision:1});
  // The newest page holds a reply to a comment two pages back, which comes as its context.
  const root=comment('old-root',10),middle=comment('middle',100),recent=comment('recent',200),reply=comment('new-reply',300,'old-root');
- const t=bootApp({route:'task/BIR-079',prepare:D=>{D.tasks.find(item=>item.id==='BIR-079').internalId='task-1';},api:{
+ const t=bootApp({route:'task/BIR-079',actions:true,prepare:D=>{D.tasks.find(item=>item.id==='BIR-079').internalId='task-1';},api:{
   comments:async(_id,{cursor})=>cursor?{items:[middle,root],nextCursor:null}:{items:[reply,recent],context:[root],nextCursor:'older'},
-  activity:async()=>({items:[],nextCursor:null}),
+  taskActivity:async()=>({visits:[]}),
  }});
  await settle();
- const feed=()=>[...t.d.querySelectorAll('.timeline > [data-feed-key]')].map(el=>el.dataset.feedKey);
- assert.deepEqual(feed(),['load-older','comment-old-root','comment-gap','comment-recent','comment-new-reply']);
- assert.equal(t.d.querySelector('.comment-gap').textContent,'Earlier comments aren\'t loaded');
- t.A.jumpToComment('BIR-079','old-root');assert.equal(t.d.activeElement.dataset.comment,'old-root','the quote still leads to the comment above the line');
- t.A.loadOlderActivity('BIR-079');await settle();
- assert.deepEqual(feed(),['comment-old-root','comment-middle','comment-recent','comment-new-reply']);
+ const feed=()=>[...t.d.querySelectorAll('.activity-feed > [data-feed-key]')].map(el=>el.dataset.feedKey);
+ assert.deepEqual(feed(),['day-1970-01-01','comment-old-root','older-comments','comment-recent','comment-new-reply']);
+ t.A.jumpToComment('BIR-079','old-root');assert.equal(t.d.activeElement.dataset.comment,'old-root','the quote still leads to the comment above the button');
+ t.d.querySelector('[data-feed-key="older-comments"] button').click();await settle();
+ assert.deepEqual(feed(),['day-1970-01-01','comment-old-root','comment-middle','comment-recent','comment-new-reply']);
 });
 
 test('long comments use the description reader while retaining mention markup', () => {
@@ -368,20 +367,15 @@ test('comments and the reason a task is blocked link web addresses and task keys
  assert.equal(t.d.querySelector('.reply-reference a'),null,'a quote is a button to the comment it quotes');
 });
 
-test('only the timeline rows that changed are drawn again: the others never leave the page, so what has focus or is scrolled in them stays', () => {
- let now=Date.now();
- const t=bootApp({route:'task/BIR-079',api:{serverNow:()=>now},prepare:D=>{Object.assign(D.tasks.find(x=>x.id==='BIR-079'),{
-  activity:[{id:'a1',who:'robin',ts:now-3,text:'created the task'}],comments:['c1','c2','c3'].map((id,index)=>({id,who:'robin',ts:now-2+index,text:'See BIR-064'}))});}});
- const timeline=t.d.querySelector('.timeline'),comments=t.D.tasks.find(x=>x.id==='BIR-079').comments,times=()=>[...timeline.querySelectorAll('time')].map(time=>time.textContent);
- const changes=new t.w.MutationObserver(()=>{});changes.observe(timeline,{childList:true});
- const redrawn=change=>{change();return changes.takeRecords().flatMap(record=>[...record.removedNodes]).map(row=>row.dataset.feedKey);},refresh=()=>t.A.refreshTaskActivity('BIR-079',false);
- assert.deepEqual(times(),['· just now','just now','just now','just now']);
- // Its time, and whether its long text is open, are no reason to draw a row again.
- assert.deepEqual(redrawn(()=>{t.A.toggleCommentText('BIR-079','c1');now+=60_000;refresh();}),[]);
- assert.deepEqual(times(),['· 1m ago','1m ago','1m ago','1m ago']);
+test('only the comments that changed are drawn again: the others never leave the page, so what has focus or is scrolled in them stays', () => {
+ const t=boot(D=>{D.tasks.find(x=>x.id==='BIR-079').comments=['c1','c2','c3'].map((id,index)=>({id,who:'robin',ts:1000+index,text:'See BIR-064'}));});
+ const list=t.d.querySelector('.activity-feed'),comments=t.D.tasks.find(x=>x.id==='BIR-079').comments;
+ const changes=new t.w.MutationObserver(()=>{});changes.observe(list,{childList:true});
+ const redrawn=change=>{change();return changes.takeRecords().flatMap(record=>[...record.removedNodes]).map(row=>row.dataset.feedKey);},refresh=()=>t.A.refreshTaskActivity('BIR-079',{comments:true});
+ assert.deepEqual(redrawn(()=>{t.A.toggleCommentText('BIR-079','c1');refresh();}),[],'whether its long text is open is no reason to draw a row again');
  assert.deepEqual(redrawn(()=>{comments[0].text='Edited';refresh();}),['comment-c1']);
  assert.deepEqual(redrawn(()=>t.A.replyComment('BIR-079','c2')),['comment-c2']);
- assert.deepEqual(redrawn(()=>{comments.push({id:'c4',who:'taylorwu',ts:now,text:'New'});refresh();}),[],'after a reply was started');
+ assert.deepEqual(redrawn(()=>{comments.push({id:'c4',who:'taylorwu',ts:2000,text:'New'});refresh();}),[],'after a reply was started');
 });
 
 test('a folded text stays at the link that has the focus, also while another window has it, and shows its start once no link in it has', () => {
@@ -392,7 +386,7 @@ test('a folded text stays at the link that has the focus, also while another win
  const text=t.d.querySelector('.comment-body-content'),[first,second]=text.querySelectorAll('a'),reach=link=>{link.focus();text.scrollTop=300;};
  for(const [next,to,scrolled] of [['another link in it',second,300],['the text',text,0],['what follows',t.d.querySelector('.description-toggle'),0]]){reach(first);to.focus();assert.equal(text.scrollTop,scrolled,next);}
  reach(first);first.dispatchEvent(new t.w.FocusEvent('focusout',{bubbles:true}));assert.equal(text.scrollTop,300,'another window');
- t.A.refreshTaskActivity('BIR-079',false);t.module('views/app/collaboration.js').sizeCommentBodies();assert.equal(text.scrollTop,300,'its size is measured again');
+ t.A.refreshTaskActivity('BIR-079',{comments:true});t.module('views/app/collaboration.js').sizeCommentBodies();assert.equal(text.scrollTop,300,'its size is measured again');
 });
 
 test('a link or button in a comment keeps its focus when a change draws the comment again', () => {
@@ -400,7 +394,7 @@ test('a link or button in a comment keeps its focus when a change draws the comm
  const row=()=>t.d.querySelector('[data-comment="c1"]'),comment=t.D.tasks.find(x=>x.id==='BIR-079').comments[0];
  for(const [name,control] of [['a link',()=>[...row().querySelectorAll('.cmt-body a')].at(-1)],['a button',()=>row().querySelector('.reply-action')]]){
   const drawn=control();drawn.focus();
-  comment.text='BIR-060, then '+comment.text;t.A.refreshTaskActivity('BIR-079',false);
+  comment.text='BIR-060, then '+comment.text;t.A.refreshTaskActivity('BIR-079',{comments:true});
   assert(!drawn.isConnected);assert.equal(t.d.activeElement,control(),name);
  }
 });
@@ -408,19 +402,6 @@ test('a link or button in a comment keeps its focus when a change draws the comm
 test('comment readers disconnect when task scope is left', () => {
  const observers=[],t=boot((D,w)=>{w.ResizeObserver=class{constructor(callback){this.callback=callback;this.targets=[];observers.push(this);}observe(target){this.targets.push(target);}disconnect(){this.disconnected=true;}};D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'observer-comment',who:'taylorwu',ts:Date.now(),text:'A comment'}];}),commentObserver=observers.findLast(observer=>observer.targets.some(target=>target.classList?.contains('comment-reading')));
  assert(commentObserver);assert(!commentObserver.disconnected);t.module('views/app/collaboration.js').beforeCollaborationRender({userId:null,projectId:null,view:'auth',taskId:null});assert(commentObserver.disconnected);
-});
-
-test('same-timestamp activity, comments and replies use stable IDs for chronological order', () => {
- const t=boot(D=>{const task=D.tasks.find(x=>x.id==='BIR-079');task.activity=[
-  {id:'activity-b',who:'robin',ts:100,text:'attached brief.pdf'},
-  {id:'activity-a',who:'robin',ts:100,text:'created the task'},
- ];task.comments=[
-  {id:'comment-b',who:'robin',ts:100,text:'Second root'},
-  {id:'comment-a',who:'robin',ts:100,text:'First root'},
-  {id:'reply-b',who:'blairq',ts:100,text:'Second reply',parentId:'comment-a',replyToId:'comment-a'},
-  {id:'reply-a',who:'blairq',ts:100,text:'First reply',parentId:'comment-a',replyToId:'comment-a'},
- ];});
- assert.deepEqual([...t.d.querySelectorAll('[data-feed-key]')].map(el=>el.dataset.feedKey),['activity-activity-a','activity-activity-b','comment-comment-a','comment-comment-b','comment-reply-a','comment-reply-b']);
 });
 
 test('Enter submits block, edit, unblock and completion, picks mentions first, and is guarded against Shift, composition and repeats', async () => {
@@ -436,7 +417,7 @@ test('Enter submits block, edit, unblock and completion, picks mentions first, a
  open('block');typeBlock(t,'Final check');key();await acceptBlock(t,{id:'b2',reason:'Final check'});open('completeBlocked');input.value='All checks passed';key();assert.deepEqual(sent(t)[4],['task.unblock-and-complete',{taskId:task.internalId,resolution:'All checks passed'}]);
 });
 
-test('the feed checks posting permission once and indexes people once', () => {
+test('the comments check posting permission once and index people once', () => {
   const { A, D, d, commands, module } = bootApp({ route: 'task/BIR-079', media: () => false });
   const task = D.tasks.find(item => item.id === 'BIR-079');
   task.comments = Array.from({ length: 150 }, (_, i) => ({ id: `perf-${i}`, who: D.session.userId, ts: Date.now() + i, text: 'Long comment '.repeat(50), mentions: [] }));
@@ -447,8 +428,8 @@ test('the feed checks posting permission once and indexes people once', () => {
   const membership = project.members.find(member => member.userId === actor.id); assert.ok(membership);
   let permissionScans = 0; const some = project.members.some;
   project.members.some = function (...args) { permissionScans++; return some.apply(this, args); };
-  module('views/app/collaboration.js').feedHtml(task);
-  assert.equal(permissionScans, 1, 'posting permission is checked once per feed');
+  module('views/app/collaboration.js').commentRows(task).forEach(row => row.html());
+  assert.equal(permissionScans, 1, 'posting permission is checked once for all of them');
   assert.ok(idReads < 3000, 'people are indexed once, not scanned for each member/comment');
   project.members.some = some;
   // Only an active member may comment; anyone else gets nothing sent.
@@ -575,7 +556,7 @@ test('a tab whose live updates a newer tab took says so, and Resume takes them b
  assert.equal(notice(),null);
 });
 
-test('a live change on a task page reads only what it can change: the task and its activity, its comments, or its files', async t => {
+test('a live change on a task page reads only what it can change: the task and its activity, its comments, its activity, or its files', async t => {
  const reads=[];let taskReads;
  // The task as the server sends it. Reading it replaces the task's object, as the projection does.
  const view=(revision,title)=>({id:'bir-079',taskKey:'BIR-079',projectId:'p1',trackId:'t1',epicId:'e2',title,description:'',status:'planning',position:1,createdAt:1,updatedAt:revision,assigneeIds:[],activeBlock:null,revision});
@@ -584,7 +565,7 @@ test('a live change on a task page reads only what it can change: the task and i
  const app=bootApp({route:'board',api:{
   comments:async()=>{reads.push('comments');return empty;},
   comment:async()=>{reads.push('comment');return {items:[],context:[]};},
-  activity:async()=>{reads.push('activity');return empty;},
+  taskActivity:async()=>{reads.push('activity');return {visits:[]};},
   attachments:async()=>{reads.push('files');return {items:[]};},
   task:async()=>{reads.push('task');return latest;},
  },reads:{task:id=>taskReads.task(id)}});
@@ -600,7 +581,9 @@ test('a live change on a task page reads only what it can change: the task and i
  assert.deepEqual(await live({entityType:'task',entityId:'bir-079',entityRevision:2}),['activity','task'],'another person changes the task');
  assert.equal(app.d.querySelector('.tp-title').value,'Changed elsewhere');
  assert.deepEqual(await live({entityType:'task',entityId:'bir-079',entityRevision:2}),['activity'],'a change the page has shows only in the activity');
- assert.deepEqual(await live({entityType:'comment',entityId:'c9'}),['activity','comment','comments'],'a comment');
+ assert.deepEqual(await live({entityType:'comment',entityId:'c9',entityRevision:1}),['comments'],'a new comment');
+ assert.deepEqual(await live({entityType:'comment',entityId:'c9'}),['activity','comment','comments'],'an edited or removed comment');
+ assert.deepEqual(await live({entityType:'task_event',entityId:'e9',entityRevision:1}),['activity'],'a logged event');
  assert.deepEqual(await live({entityType:'attachment',entityId:'f9'}),['activity','files'],'a file');
  assert.deepEqual(await live({entityType:'task',entityId:'bir-079',entityRevision:null}),['activity','files'],'the files\' order, which names no revision');
  t.mock.timers.reset();
@@ -611,7 +594,7 @@ test('a task page shows its comments and activity when the task read lands befor
  const view={id:'bir-079',taskKey:'BIR-079',projectId:'p1',trackId:'t1',epicId:'e2',title:'Flexible reading schedule',description:'',status:'planning',position:1,createdAt:1,updatedAt:1,assigneeIds:[],activeBlock:null,revision:1};
  const t=bootApp({route:'board',api:{
   comments:()=>{const read=deferred();held.push(read);return read.promise;},
-  activity:async()=>({items:[],nextCursor:null}),attachments:async()=>({items:[]}),task:async()=>view,
+  taskActivity:async()=>({visits:[]}),attachments:async()=>({items:[]}),task:async()=>view,
  },reads:{task:id=>taskReads.task(id)}});
  // The route loader's task read draws the page again, as boot.js wires it.
  taskReads=createReadController({api:t.api,data:t.D,onTask:task=>{const context=t.A.context();if(context.view==='task'&&context.taskId===task.id)t.A.refresh();}});
@@ -619,9 +602,9 @@ test('a task page shows its comments and activity when the task read lands befor
  t.A.openTask('BIR-079');await settle();
  await t.bridge.loadCurrentRoute();await settle();
  for(const read of held.splice(0))read.resolve({items:[{id:'c1',projectId:'p1',taskId:'bir-079',authorId:'taylorwu',authorName:'Taylor Wu',rootId:'c1',replyToId:null,content:'Arrived late',mentions:[],createdAt:20,editedAt:null,deletedAt:null,revision:1}],nextCursor:null});
- const timeline=()=>t.d.querySelector('.task-page .timeline').textContent;
- await waitFor(()=>timeline().includes('Arrived late'),'the comment shows');
- assert.doesNotMatch(timeline(),/Loading activity/);
+ const activity=()=>t.d.querySelector('.task-activity').textContent;
+ await waitFor(()=>activity().includes('Arrived late'),'the comment shows');
+ assert.doesNotMatch(activity(),/Loading activity/);
 });
 
 /** What the server sends of a comment of BIR-079 whose text is its ID. */
@@ -635,7 +618,7 @@ function olderComments(route,api={},options={}) {
  const t=bootApp({route,api:{
   comments:async()=>{reads.push('page');return {items:[sentComment('newest')],nextCursor:'more'};},
   comment:async(_task,id)=>{reads.push(id);if(id==='gone')throw new ApiError('Not found',{status:404,code:'not_found'});return {items:[sentComment(id)],context:[]};},
-  activity:async()=>({items:[],nextCursor:null}),attachments:async()=>({items:[]}),...api,
+  taskActivity:async()=>({visits:[]}),attachments:async()=>({items:[]}),...api,
  },...options});
  return {...t,read:()=>reads.splice(0).sort(),focused:()=>t.d.activeElement.dataset.comment??t.d.activeElement.id,toasts:()=>t.d.getElementById('toast-region').textContent};
 }
@@ -643,7 +626,7 @@ function olderComments(route,api={},options={}) {
 test('an address that names a comment leads to it once, however old it is, and says when it is gone', async () => {
  const t=olderComments('task/BIR-079?comment=older');
  await waitFor(()=>t.focused()==='older','the visit leads to the comment');
- assert(t.d.activeElement.classList.contains('comment-highlight'));
+ assert(t.d.activeElement.classList.contains('is-found'));
  assert.deepEqual(t.read(),['older','page'],'both come at once');
  t.d.activeElement.blur();t.A.refresh();await settle();
  assert.notEqual(t.focused(),'older','a redraw leaves the person where they are');

@@ -45,3 +45,10 @@ export function setTrustedHTML(element, source) {
   template.innerHTML = trustedHTML(source);
   (element.tagName === 'TEMPLATE' ? /** @type {HTMLTemplateElement} */ (element).content : element).replaceChildren(template.content);
 }
+
+/** The element that the app's own markup of one describes. @param {string} source */
+export function elementFrom(source) {
+  const template = document.createElement('template');
+  setTrustedHTML(template, source);
+  return /** @type {HTMLElement} */ (template.content.firstElementChild);
+}

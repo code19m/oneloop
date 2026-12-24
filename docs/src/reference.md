@@ -242,6 +242,7 @@ only, and MCP replies include `"partial": true`.
 | Pool item | Title 140 characters, description 2,000 |
 | Block reason | 500 characters; unblock note 500 |
 | Comment or reply | 2,000 characters |
+| Logged event | Name 60 characters, note 500; 500 events per task |
 
 Some emoji count as two characters.
 
@@ -274,8 +275,9 @@ Some emoji count as two characters.
 | --- | --- |
 | `@everyone` | Once a minute per person in each project |
 | Archived Inbox items | Removed after 90 days; cannot be restored |
-| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files and comment text, and within about an hour the text's words from the search index |
-| Activity | Edits by one person to the same field within 5 minutes show as one entry. History is kept forever. |
+| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files, comment text and events, and within about an hour the text's words from the search index |
+| Activity | Edits by one person to the same field within 5 minutes show as one entry; a task's own page shows each move of its card, except one taken back within 5 minutes. History is kept forever. |
+| Work after one event | 2 hours; the time after that, until the next event, is **No activity** |
 
 **AI assistants**
 

@@ -1,5 +1,5 @@
-// The task page: editing, blocks, discussion and the activity feed.
-import { test, expect, openApp, waitForLiveChannel, holdResponses, command, useTheme } from '../support/test.mjs';
+// The task page: editing, blocks, comments and the activity.
+import { test, expect, openApp, waitForLiveChannel, holdResponses, fulfillChanged, command, useTheme } from '../support/test.mjs';
 
 test('the task page integrates comments and attachments', { tag: '@smoke' }, async ({ page, instance }) => {
   await useTheme(page, 'dark');
@@ -116,7 +116,7 @@ test('Enter posts a comment, and a reply shows last in the chat with the comment
   await expect(root).toBeFocused();
   // The flash fades back to the comment's own surface, not to a paler one that then snaps back.
   const [fading, after] = await root.evaluate(el => {
-    const flash = el.getAnimations().find(animation => animation.animationName === 'comment-flash');
+    const flash = el.getAnimations().find(animation => animation.animationName === 'found');
     flash.pause(); flash.currentTime = 1990;
     const fading = getComputedStyle(el).backgroundColor;
     flash.finish();
@@ -246,8 +246,8 @@ test('moving a task to another track by keyboard takes it out of its epic and sa
   await expect(page.locator('#tpEpic-note')).toHaveText(`Epic cleared: “${epic.title}” is on ${track.name}, not Mobile.`);
   await expect(epicSelect).toContainText('No epic');
   await expect(trackSelect).toBeFocused();
-  await expect(page.locator('.timeline')).toContainText('moved the task to Mobile');
-  await expect(page.locator('.timeline')).toContainText(`removed the task from ${epic.title}`);
+  await expect(page.locator('.activity-feed')).toContainText('Moved to Mobile');
+  await expect(page.locator('.activity-feed')).toContainText(`Removed from ${epic.title}`);
   const saved = await (await instance.api.get(`/api/tasks/${task.id}`)).json();
   expect(saved.epicId).toBeNull();
 });
@@ -375,6 +375,37 @@ test('comment readers avoid duplicate landmarks and focus only bounded bodies', 
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
 });
 
+test('a logged event starts its stage, others\' events arrive by themselves, and a removed one comes back', { tag: '@smoke' }, async ({ page, instance }) => {
+  const { task } = instance.projects[0];
+  await openApp(page, instance);
+  const feed = page.locator('.activity-feed'), stages = page.getByRole('group', { name: 'Time by stage' });
+  await expect(feed).toContainText('Created');
+  await expect(stages).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log event' }).press('Enter');
+  await page.keyboard.type('build st');
+  await expect(page.getByRole('option')).toHaveText([/^Build started/, 'Use “build st”']);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('From the approved plan');
+  await page.keyboard.press('Enter');
+  await expect(feed.locator('.feed-event')).toHaveText(/Build started From the approved plan/);
+  await expect(stages.getByRole('button', { name: 'Build' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log event' })).toBeFocused();
+  // As if each event had taken a while: its time stands beside its Remove button.
+  await page.route('**/api/tasks/*/activity', route => fulfillChanged(route, async response => {
+    const { visits } = await response.json();
+    for (const { entries } of visits) for (const entry of entries) if (entry.event) entry.minutes = { work: 90, waiting: 0, noActivity: 0 };
+    return { response, json: { visits } };
+  }));
+  for (const event of ['Commit pushed', 'Tests started']) await command(instance.writer, 'task.event.log', { taskId: task.id, event });
+  await expect(stages.getByRole('button', { name: 'Test' })).toBeVisible();
+  // What someone reads doesn't close when another stage starts.
+  await expect(feed.locator('.feed-event').first()).toHaveText(/Build started.*1h 30m/);
+  await feed.getByRole('button', { name: 'Remove Build started' }).click();
+  await expect(stages.getByRole('button', { name: 'Build' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(stages.getByRole('button', { name: 'Build' })).toBeVisible();
+});
+
 test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { project, epic, task } = instance.projects[0], line = 'A line that a narrow window breaks into two or three, moving the link after it\n', text = `${line.repeat(18)}https://example.com/guide\n${line.repeat(4)}`;
@@ -411,14 +442,14 @@ test('a link that the keyboard reaches in a folded text shows clearly there, and
   await reach(page.locator('.task-description'), resize(390), resize(1440));
   await reach(page.locator('.comment-reading').first(), resize(390), resize(1440), async () => {
     await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: 'From a teammate', mentions: [] });
-    await expect(page.locator('.timeline')).toContainText('From a teammate');
+    await expect(page.locator('.activity-feed')).toContainText('From a teammate');
   });
   await openApp(page, instance, `roadmap/${project.taskPrefix}`);
   await page.evaluate(id => App.openPeek(id), epic.id);
   await reach(page.locator('.peek-description'));
 });
 
-test('feed updates reuse unchanged comments and animate only connected document nodes', async ({ page, context, browserName, instance }) => {
+test('activity updates reuse unchanged comments and animate only connected document nodes', async ({ page, context, browserName, instance }) => {
   await page.addInitScript(() => {
     window.invalidAnimations = 0;
     const animate = Element.prototype.animate;
@@ -429,10 +460,10 @@ test('feed updates reuse unchanged comments and animate only connected document 
   await openApp(page, instance);
   await expect(page.locator('.comment-row')).toHaveCount(50);
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: 'Load older activity' }).click();
+    await page.getByRole('button', { name: 'Load older comments' }).click();
     await expect(page.locator('.comment-row')).toHaveCount(i === 0 ? 100 : 105);
   }
-  // Background refresh retains the already loaded history window.
+  // Background refresh retains the comments that are loaded.
   await page.evaluate(() => OneloopCollaboration.loadTaskPage(App.context().taskId));
   await expect(page.locator('.comment-row')).toHaveCount(105);
   expect(await page.evaluate(() => window.invalidAnimations)).toBe(0);
@@ -442,15 +473,15 @@ test('feed updates reuse unchanged comments and animate only connected document 
   await expect(page.locator('.comment-row')).toHaveCount(50);
   const liveComment = async i => {
     await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: `Live comment ${i}`, mentions: [] });
-    await expect(page.locator('.timeline')).toContainText(`Live comment ${i}`);
+    await expect(page.locator('.activity-feed')).toContainText(`Live comment ${i}`);
   };
   // The first live comment arrives after the event stream's opening
-  // reconciliation, which may legitimately reload the feed.
+  // reconciliation, which may legitimately read the comments again.
   await liveComment(0);
   // Only a row that changed is drawn again.
   const row = await page.locator('.comment-row').last().elementHandle();
   for (let i = 1; i < 20; i++) await liveComment(i);
-  expect(await row.evaluate(el => el.isConnected)).toBe(true);
+  expect(await row.evaluate(element => element.isConnected)).toBe(true);
   expect(await page.evaluate(() => window.invalidAnimations)).toBe(0);
   if (browserName !== 'chromium') return;
   // New live comments legitimately extend the retained window. Measure leaks
@@ -470,25 +501,25 @@ test('feed updates reuse unchanged comments and animate only connected document 
   await cdp.detach();
 });
 
-test('Load older activity still works when a live comment arrives during the click', async ({ page, instance }) => {
+test('Load older comments still works when a live comment arrives during the click', async ({ page, instance }) => {
   const task = instance.projects[0].task;
   for (let i = 0; i < 55; i++) await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: `Comment ${i}`, mentions: [] });
   await openApp(page, instance);
   await expect(page.locator('.comment-row')).toHaveCount(50);
-  await expect(page.locator('.timeline')).not.toContainText('Comment 0');
-  await page.getByRole('button', { name: 'Load older activity' }).hover();
+  await expect(page.locator('.activity-feed')).not.toContainText('Comment 0');
+  await page.getByRole('button', { name: 'Load older comments' }).hover();
   await page.mouse.down();
-  // The live update refreshes the timeline between press and release.
+  // The live update refreshes the list between press and release.
   await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: 'Live during the click', mentions: [] });
-  await expect(page.locator('.timeline')).toContainText('Live during the click');
+  await expect(page.locator('.activity-feed')).toContainText('Live during the click');
   await page.mouse.up();
-  await expect(page.locator('.timeline')).toContainText('Comment 0');
+  await expect(page.locator('.activity-feed')).toContainText('Comment 0');
 });
 
 test('a live change re-reads the task page in the background, so it does not count as use', async ({ page, instance }) => {
   const { task } = instance.projects[0];
   await openApp(page, instance);
-  await expect(page.locator('.timeline')).toBeVisible();
+  await expect(page.locator('.activity-feed')).toBeVisible();
   await expect(page.locator('.attachment-dropzone')).toBeVisible();
   const reads = [];
   page.on('request', request => {
@@ -498,7 +529,7 @@ test('a live change re-reads the task page in the background, so it does not cou
   await command(instance.writer, 'task.update', { taskId: task.id, title: 'Renamed elsewhere' }, task.revision);
   await expect(page.locator('.tp-title')).toHaveValue('Renamed elsewhere');
   // The live change reads the task and its activity, which is all a new title can change.
-  await expect.poll(() => reads.filter(read => read.path.startsWith('/api/activity/')).length).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => reads.filter(read => read.path === `/api/tasks/${task.id}/activity`).length).toBeGreaterThanOrEqual(1);
   expect(reads.filter(read => read.path.endsWith('/comments') || read.path.endsWith('/attachments'))).toEqual([]);
   expect(reads.filter(read => read.path === `/api/tasks/${task.id}`)).not.toEqual([]);
   expect(reads.filter(read => !read.background)).toEqual([]);

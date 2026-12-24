@@ -215,6 +215,16 @@ pub(crate) fn require_scope(
     }
 }
 
+/// What a person wrote, such as a comment, is theirs to change, and an
+/// admin's. An app changes only what its own person wrote: moderation is an
+/// account-administration power, which stays in the browser.
+pub(crate) fn require_author_or_admin(actor: &Actor, author_id: &str) -> AppResult<()> {
+    if actor.user_id == author_id {
+        return Ok(());
+    }
+    actor.require_admin()
+}
+
 /// Turns an access check into a yes or no. Other errors stay errors.
 pub(crate) fn allowed<T>(result: AppResult<T>) -> AppResult<bool> {
     match result {

@@ -111,7 +111,7 @@ test('every read a live update repeats can be sent as passive',async()=>{
   const reads={
     attachments:options=>api.attachments('t1',options),sessions:options=>api.sessions(options),connectedApps:options=>api.connectedApps(options),
     users:options=>api.users(options),storageUsage:options=>api.storageUsage(options),pool:options=>api.pool('p1',{scope:'personal'},options),
-    me:options=>api.me(options),task:options=>api.task('t1',options),comment:options=>api.comment('t1','c1',options),block:options=>api.block('t1','b1',options),
+    me:options=>api.me(options),task:options=>api.task('t1',options),comment:options=>api.comment('t1','c1',options),taskActivity:options=>api.taskActivity('t1',options),
   };
   for(const read of Object.values(reads)){await read({background:true});await read();}
   assert.deepEqual(calls.map(([,header])=>header),Object.keys(reads).flatMap(()=>['1',undefined]),calls.map(([url])=>url).join(' '));

@@ -1,7 +1,7 @@
 // views/app.js: dates, Today and displayed instants follow the instance time zone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, settle } = require('../../support/dom.cjs');
+const { bootApp, settle, activityEntry } = require('../../support/dom.cjs');
 
 test('Roadmap geometry, skipped calendar dates, server Today and rollover ignore the host time zone', async t => {
   const originalZone = process.env.TZ;
@@ -60,14 +60,14 @@ test('the configured UTC zone controls every displayed instant, whatever the hos
  const t=bootApp({route:'task/BIR-079',api:{storageUsage},prepare:D=>{
    const task=D.tasks.find(item=>item.id==='BIR-079');D.timeZone='UTC';task.created=instant;
    task.comments=[{id:'utc-comment',who:'taylorwu',text:'UTC comment',ts:instant,mentions:[]}];
-   task.activity=[{id:'utc-activity',who:'taylorwu',text:'UTC activity',ts:instant}];
+   task.activity=[{place:'build',entries:[activityEntry({at:instant})]}];
    task.attachments=[{id:'utc-file',name:'utc.txt',size:1,type:'text/plain',previewKind:'text',url:'data:text/plain;base64,eA==',ephemeral:false,uploadedBy:'taylorwu',uploadedAt:instant,state:'available'}];
    D.browserSessions.find(item=>item.id==='web-phone').lastActiveAt=instant;
    Object.assign(D.appGrants[0],{authorizedAt:instant,lastUsedAt:instant,expiresAt:Date.parse('2099-01-03T23:04:05Z')});
  }});
  assert.equal(t.d.querySelector('.task-created-at').textContent,expected);
  assert.equal(t.d.querySelector('.tl-cmt .act-time').dataset.tip,expected);
- assert.equal(t.d.querySelector('.tl-act .act-time').dataset.tip,expected);
+ const event=t.d.querySelector('.feed-event .feed-time');assert.equal(event.dataset.tip,expected);assert.equal(event.textContent,'23:04');
  t.A.previewAttachment('BIR-079','utc-file');assert(t.d.querySelector('.file-info').textContent.includes(expected));
  t.A.nav('storage');await settle();assert.equal(t.d.querySelector('.storage-history time').textContent,expected);
  t.A.nav('profile');assert(t.d.querySelector('.profile-access').textContent.includes(expected));
@@ -75,12 +75,14 @@ test('the configured UTC zone controls every displayed instant, whatever the hos
  assert(board.d.querySelector('.blocked-badge').dataset.tip.endsWith(expected));
 });
 
-test('relative times count from the server clock, so a computer clock that runs fast changes nothing', () => {
- const serverNow=()=>Date.now()-10*60_000;
- const t=bootApp({route:'task/BIR-079',api:{serverNow},prepare:D=>{
-   D.tasks.find(item=>item.id==='BIR-079').comments=[{id:'new-comment',who:'taylorwu',text:'Posted now',ts:serverNow(),mentions:[]}];
- }});
- assert.equal(t.d.querySelector('[data-comment="new-comment"] .act-time').textContent,'just now');
+test('relative times and the work that goes on count from the server clock, so a computer clock that runs fast changes nothing', () => {
+ const now=Date.parse('2026-09-12T10:00:30Z'),minutes=60_000;
+ const t=bootApp({route:'task/BIR-079',api:{serverNow:()=>now},prepare:D=>{Object.assign(D.tasks.find(item=>item.id==='BIR-079'),{
+   block:{id:'new-block',reason:'Blocked now',by:'robin',at:now},
+   activity:[{place:'build',entries:[activityEntry({at:now-5*minutes,silentAt:now+115*minutes,running:'work'})]}],
+ });}});
+ assert(t.d.querySelector('.task-block').textContent.includes('just now'));
+ assert.equal(t.d.querySelector('.activity-legend').textContent,'Work 5m');
 });
 
 test('the instance time zone decides Today across the UTC day boundary', () => {

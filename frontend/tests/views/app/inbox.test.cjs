@@ -72,30 +72,34 @@ test('opening a notification scrolls only the task page and targets its comment'
   assert(jumpScrollers.length > 0); assert(jumpScrollers.every(el => el.classList.contains('task-page')));
 });
 
-test('opening a notification about a block reason leads to it, also when it is older than what the page reads', async () => {
-  const event = (id, more) => ({ id, eventType: 'task.moved', actorUserId: 'robin', actorName: 'Robin Vale', createdAt: 1700000000, ...more }), asked = [];
+/** What the server sends of a card event of BIR-064. */
+const cardEvent = (id, more) => ({ card: { id, eventType: 'task.created', actorUserId: 'robin', actorName: 'Robin Vale', createdAt: 1700000000, ...more } });
+
+test('opening a notification about a block reason leads to it once the page has it', async () => {
+  const visits = [{ place: 'queue', entries: [cardEvent('a1'), cardEvent('a2', { eventType: 'task.blocked', after: { reason: 'No printer' }, metadata: { blockId: 'b1' } })] }];
+  let reads = 0;
   const t = bootApp({ route: 'inbox', api: {
-    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), activity: async () => ({ items: [event('a9')], nextCursor: 'more' }),
-    block: async (_taskId, id) => { asked.push(id); return { items: [event('a1', { eventType: 'task.blocked', after: { reason: 'No printer' }, metadata: { blockId: id } })] }; },
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), taskActivity: async () => { reads++; return { visits }; },
   } });
   t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
   t.w.App.openNotification('n1');
-  await waitFor(() => t.d.activeElement.dataset.blockId === 'b1', 'the reason takes focus');
-  assert(t.d.activeElement.textContent.includes('No printer')); assert.deepEqual(asked, ['b1']);
+  await waitFor(() => t.d.activeElement.dataset.feedKey === 'event-a2', 'the block takes focus');
+  assert(t.d.activeElement.textContent.includes('No printer')); assert.equal(reads, 1);
   assert.equal(t.w.location.hash, '#/task/BIR-064');
 });
 
-test('a notification about a block reason that nothing tells of any more says so, and asks for it once', async () => {
-  let asked = 0;
+test('a notification about a block reason that nothing tells of any more says so, and doesn\'t go on asking', async () => {
+  let reads = 0;
   const t = bootApp({ route: 'inbox', api: {
-    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), activity: async () => ({ items: [], nextCursor: null }),
-    block: async () => { asked++; return asked > 9 ? new Promise(() => {}) : { items: [] }; },
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }),
+    taskActivity: async () => { reads++; return reads > 9 ? new Promise(() => {}) : { visits: [{ place: 'queue', entries: [cardEvent('a1')] }] }; },
   } });
   t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
   t.w.App.openNotification('n1');
   await waitFor(() => t.d.getElementById('toast-region').textContent.includes('This item is no longer available'), 'oneloop says so');
   await settle(); await settle();
-  assert.equal(asked, 1);
+  // The visit's own read, then one for the reason.
+  assert.equal(reads, 2);
 });
 
 test('Storage shows the capacity meter, instance totals and a row per project', async () => {

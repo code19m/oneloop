@@ -2,6 +2,7 @@
 
 mod board;
 mod checklist;
+mod events;
 mod reads;
 mod roadmap;
 mod search;

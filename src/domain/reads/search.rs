@@ -1,5 +1,5 @@
 //! Search across the projects an actor may read: the tasks and epics whose
-//! texts hold every word of a query. Migration 11 keeps the index of those
+//! texts hold every word of a query. Migration 12 keeps the index of those
 //! texts current.
 
 use std::{cmp::Reverse, collections::HashMap};

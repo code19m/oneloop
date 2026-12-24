@@ -105,7 +105,7 @@ export function formFieldName(field) {
 /** @param {string} field */
 function fieldLabel(field) {
   return ({
-    assigneeIds:'assignees', deadline:'deadline', description:'description', displayName:'name',
+    assigneeIds:'assignees', at:'time', deadline:'deadline', description:'description', displayName:'name',
     endDate:'end date', epicId:'epic', milestoneDate:'date', name:'name', reason:'reason',
     startDate:'start date', taskPrefix:'task prefix', title:'title', trackId:'track', username:'username',
   })[field] ?? field.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);

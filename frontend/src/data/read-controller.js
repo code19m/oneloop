@@ -5,7 +5,7 @@ import {
   setBoardPageInfo, setPoolPageInfo, setProjectTaskCounts,
 } from './projection-store.js';
 import {byStatus, toLegacyScope, toLegacyStatus, toWireStatus} from './wire.js';
-import {mapActivity} from './activity-mapper.js';
+import {mapEpicActivity} from './activity-mapper.js';
 import {NO_ASSIGNEE, boardFiltered, matchesBoardFilters, normalizeBoardFilters, sameBoardFilters} from './board-filters.js';
 
 const STATUSES=['planning','progress','review','done'];
@@ -412,7 +412,7 @@ export function createReadController({api,data,writes={readUnchanged:(/** @type 
         ]);
         if(!current(token))return {stale:true};
         if(taskPage)mergeEpicTaskPage(data,epicId,taskPage.items,taskPage,taskPage.append);
-        if(activityPage)mergeEpicActivityPage(data,epicId,(activityPage.items??[]).map((item)=>mapActivity(item,data.users,data)).filter(Boolean),activityPage.nextCursor,appendActivity);
+        if(activityPage)mergeEpicActivityPage(data,epicId,(activityPage.items??[]).map(mapEpicActivity),activityPage.nextCursor,appendActivity);
         onEpic(data.epicPageInfo[epicId]);
         return {stale:false,page:data.epicPageInfo[epicId]};
       }catch(error){if(ignored(token,error))return {stale:true};onError(error);throw error;}

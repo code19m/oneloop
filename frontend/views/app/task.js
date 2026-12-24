@@ -4,19 +4,19 @@
    the save status in its top bar. */
 
 import { UIMotion } from '../../src/app/motion.js';
-import { fadeOutRows, placeRows } from '../../src/app/rows.js';
+import { activityHtml, refreshActivity } from '../../src/features/activity/activity.js';
 import { checklistHtml, refreshChecklist } from '../../src/features/checklist/checklist.js';
 import { sourcePosition } from '../../src/features/files/file-views.js';
 import { attachmentsHtml } from './attachments.js';
 import { renderBoard } from './board.js';
-import { blockText, composerHtml, feedHtml, holdComposer, retryTaskPage, sizeCommentBodies, taskFeedState } from './collaboration.js';
+import { blockText, commentRows, composerHomeHtml, retryTaskPage, sizeCommentBodies, taskFeedState } from './collaboration.js';
 import { dateHtml, multiHtml, selectHtml, setSelectValue } from './controls.js';
 import {
   I, STATUS, UIAction, ago, avatarHtml, esc, formatInstant, overdue, setHTML, stIcon,
 } from './format.js';
 import { epicOptions, mountDescription, sizeDescription, sizeTaskTitle, trackOptions } from './forms.js';
 import {
-  App, canBoard, epicById, me, projectMembers, recovery, report, runtime, state, taskById, trackById, userById, userHandle,
+  App, canBoard, epicById, instanceNow, me, projectMembers, recovery, report, runtime, state, taskById, taskLink, trackById, userById, userHandle,
 } from './model.js';
 import { openMenu } from './overlays.js';
 import { announce } from './toasts.js';
@@ -42,46 +42,15 @@ function clearTaskSaving(token) {
   clearTaskSaved();
 }
 
-function taskActivityHtml(task){
-  const feed=feedHtml(task),state=taskFeedState(task.id);
-  const retry=`<button class="btn quiet" ${UIAction('retryTaskActivity', task.id)}>Retry</button>`;
-  if(!feed)return state?.error?`<div class="access-note" role="alert">Could not load activity. ${retry}</div>`:state?.loaded===false?'<div class="access-note" role="status">Loading activity…</div>':'<div class="access-note">No activity yet</div>';
-  return state?.error?`<div class="access-note" role="alert">Could not refresh activity. ${retry}</div>${feed}`:feed;
-}
-const feedRowMarkup = new WeakMap();
-/** A timeline row's markup without how long ago it was, which changes by itself and is no reason to draw the row again. */
-const rowMarkup = (row) => row.outerHTML.replace(/(<time[^>]*>)[^<]*/, '$1');
-function refreshTaskActivity(id,preserveComments=true) {
-  if(state.view!=='task'||state.taskId!==id)return;
-  App.namePage();
-  const timeline=document.querySelector('.task-page .timeline');if(!timeline)return;
-  const active=document.activeElement,before=timeline.getBoundingClientRect().height,rows=UIMotion.rows(timeline,'[data-feed-key]','data-feed-key'),existing=new Map([...timeline.children].filter(el=>el.dataset.feedKey).map(el=>[el.dataset.feedKey,el])),timelineRect=timeline.getBoundingClientRect();
-  const template=document.createElement('template');setHTML(template,taskActivityHtml(taskById(id)));
-  const next=[...template.content.children],wanted=new Set(next.map(el=>el.dataset.feedKey).filter(Boolean));
-  // The link or button in focus gets it back when its row is drawn again, as after an edit.
-  const alike=row=>[...row?.querySelectorAll('a,button')??[]].filter(el=>el.className===active.className&&el.getAttribute('href')===active.getAttribute('href'));
-  const focusedKey=active?.closest?.('[data-feed-key]')?.dataset.feedKey,focusedAt=alike(existing.get(focusedKey)).indexOf(active);
-  const changed=[];let drawn=false;
-  const children=next.map(el=>{
-    const old=existing.get(el.dataset.feedKey),markup=rowMarkup(el);
-    if(old&&feedRowMarkup.get(old)===markup){
-      const time=old.querySelector('time'),label=el.querySelector('time')?.textContent;
-      if(time&&time.textContent!==label)time.textContent=label;
-      return old;
-    }
-    if(old&&preserveComments&&old.classList.contains('comment-row'))return old;
-    feedRowMarkup.set(el,markup);drawn=true;if(old)changed.push(el);return el;
-  });
-  const gone=[...existing].filter(([key])=>!wanted.has(key)).map(([key,el])=>[el,rows.get(key)]),viewport=timeline.closest('.content')?.getBoundingClientRect();
-  timeline.style.position='relative';
-  // Long comments fold before the comment box and the focus get their places back.
-  const held=holdComposer(()=>{placeRows(timeline,children);if(drawn)sizeCommentBodies();});
-  if(children.length<=100)changed.forEach(el=>UIMotion.fade(el));
-  if(gone.length<=20)fadeOutRows(timeline,gone,{listRect:timelineRect,viewport,height:before});
-  if(active?.isConnected&&timeline.contains(active))active.focus({preventScroll:true});
-  else if(focusedAt>=0)alike(children.find(el=>el.dataset.feedKey===focusedKey))[focusedAt]?.focus({preventScroll:true});
-  if(!held)UIMotion.height(timeline,before);
-  UIMotion.reflow(timeline,'[data-feed-key]','data-feed-key',rows);
+/** What the activity section shows of `task`, and to whom: people remove their own events, and admins any. */
+function activityView(task) {
+  const { loaded, error, commentsFrom = null } = taskFeedState(task.id), actor = me(), edits = canBoard();
+  return {
+    scope: `${actor?.id}:${task.internalId}`, taskId: task.id, loaded, error, visits: task.activity ?? [], now: instanceNow(),
+    comments: commentRows(task), commentsFrom, sizeComments: sizeCommentBodies, taskLink, instant: formatInstant,
+    nameOf: (entry) => userById(entry.who)?.name ?? entry.name,
+    removable: (entry) => entry.kind === 'event' && edits && (entry.who === actor?.id || !!actor?.admin),
+  };
 }
 
 // A title or description that is not saved yet stays as typed, with Save.
@@ -286,7 +255,6 @@ export function renderTask() {
   if (!t) { state.view = 'board'; return renderBoard(); }
   const canEdit = canBoard();
   const title = taskDraft(t, 'title')?.value ?? t.title;
-  const feed = taskActivityHtml(t);
   if (descriptionOpen && !descriptionIsOpen(t)) descriptionOpen = null;
 
   const late = overdue(t);
@@ -309,9 +277,8 @@ export function renderTask() {
         <button type="button" class="description-toggle" aria-controls="${descriptionBodyId(t, canEdit)}" aria-expanded="false" ${UIAction('toggleDescription')} hidden>Show more</button>${taskDraftNote(t, 'desc')}</div>
       ${checklistHtml(t, canEdit)}
       ${attachmentsHtml(t, canEdit)}
-      <div class="tp-sec task-activity"><h2>Activity</h2>
-        <div class="timeline">${feed}</div>
-        <div class="comment-composer-home">${composerHtml(t)}</div></div>
+      <div class="tp-sec task-activity">${activityHtml(activityView(t))}
+        <div class="comment-composer-home">${composerHomeHtml(t)}</div></div>
     </div>
   </div></div>`;
 }
@@ -342,15 +309,8 @@ export function taskTopbarHtml() {
   ${canBoard() ? `<div class="right"><button class="btn icon task-actions-button" aria-label="Task actions" title="Task actions" aria-controls="action-menu" aria-expanded="${!!state.menu?.taskActions}" ${UIAction('taskActions', UIAction.event, t.id)}>${I.kebab}</button></div>` : '<div class="right"><span class="read-only-pill">read only</span></div>'}`;
 }
 
-/**
- * After the task page draws: remember the timeline's rows, so a refresh keeps
- * the ones that did not change, and fold long comments.
- */
-export function mountTaskPage() {
-  document.querySelectorAll('.timeline > [data-feed-key]').forEach(el=>feedRowMarkup.set(el,rowMarkup(el)));
-  // Long comments fold before the render puts the scroll position back, so the reader stays at the same comment.
-  sizeCommentBodies();
-}
+/** After the task page draws: long comments fold before the render puts the scroll position back, so the reader stays at the same comment. */
+export function mountTaskPage() { sizeCommentBodies(); }
 
 /** Clear a Saved status, and an Epic cleared note, that belong to another page or person. */
 export function clearStaleTaskSave() {
@@ -451,8 +411,18 @@ Object.assign(App, {
   refreshTaskChecklist(id) { refreshChecklist(taskById(id)); },
   noteTaskSaving: taskSaving,
   clearTaskSaving,
-  retryTaskActivity(id){retryTaskPage(id);},
-  refreshTaskActivity,
+  /** Read the activity again. Retry goes with its notice, so its focus goes to the first button of what came. */
+  async retryTaskActivity(id){
+    const {stale}=await retryTaskPage(id);
+    if(!stale&&document.activeElement===document.body)document.querySelector('.task-activity button')?.focus({preventScroll:true});
+  },
+  /** Show the activity of the open task as it is now, in place, and with `comments` its comments too. */
+  refreshTaskActivity(id, options) {
+    const t = state.view === 'task' && state.taskId === id ? taskById(id) : null;
+    if (!t) return;
+    App.namePage();
+    refreshActivity(activityView(t), options);
+  },
   clearTaskSaved,
   noteTaskSaved:taskSaved,
   taskActions(ev,id) {

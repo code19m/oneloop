@@ -6,6 +6,7 @@ mod bootstrap;
 mod lanes;
 mod roadmap;
 mod search;
+mod task_activity;
 
 use board::{
     board_columns, board_counts_connection, board_page_connection, epic_task_page_connection,
@@ -36,6 +37,7 @@ use super::{
 
 pub(super) use board::{checklist_item, task_view};
 pub use search::SearchQuery;
+pub(super) use task_activity::placed_event;
 
 /// How many tasks and epics a track has, not counting deleted ones. Reads of
 /// a track's tasks name its index, as the Board's track filter does: each

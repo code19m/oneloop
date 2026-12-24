@@ -8,8 +8,8 @@ use tokio::{
 };
 
 use crate::{
-    AppResult, Db, auth, clock::unix_now, collaboration::CollaborationService, files::FileService,
-    retention,
+    AppResult, Db, auth, clock::unix_now, collaboration::CollaborationService, domain,
+    files::FileService, retention,
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -45,16 +45,18 @@ enum Job {
     TransientState,
     QueryPlanner,
     DeletedComments,
+    DeletedEvents,
     SearchIndex,
     ArchivedInbox,
 }
 
 impl Job {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::LoginThrottles,
         Self::TransientState,
         Self::QueryPlanner,
         Self::DeletedComments,
+        Self::DeletedEvents,
         Self::SearchIndex,
         Self::ArchivedInbox,
     ];
@@ -65,6 +67,7 @@ impl Job {
             Self::TransientState => "transient state cleanup",
             Self::QueryPlanner => "query planner maintenance",
             Self::DeletedComments => "deleted comment purge",
+            Self::DeletedEvents => "deleted event purge",
             Self::SearchIndex => "search index cleanup",
             Self::ArchivedInbox => "archive purge",
         }
@@ -73,7 +76,7 @@ impl Job {
     /// The wait after a pass that left nothing to do.
     fn every(self) -> Duration {
         match self {
-            Self::LoginThrottles | Self::DeletedComments => MINUTE,
+            Self::LoginThrottles | Self::DeletedComments | Self::DeletedEvents => MINUTE,
             Self::TransientState | Self::QueryPlanner | Self::SearchIndex | Self::ArchivedInbox => {
                 HOUR
             }
@@ -83,7 +86,7 @@ impl Job {
     /// The wait after a pass that filled its batch, so more is waiting.
     fn again(self) -> Duration {
         match self {
-            Self::DeletedComments => Duration::ZERO,
+            Self::DeletedComments | Self::DeletedEvents => Duration::ZERO,
             _ => MINUTE,
         }
     }
@@ -101,6 +104,7 @@ impl Job {
                 .await
             }
             Self::DeletedComments => collaboration.purge_deleted_comments(now).await,
+            Self::DeletedEvents => domain::purge_deleted_events(db, now).await,
             Self::SearchIndex => retention::clean_search_index(db).await.map(|()| false),
             Self::ArchivedInbox => collaboration.purge_archived(now).await.map(|_| false),
         }

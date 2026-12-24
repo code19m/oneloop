@@ -6,9 +6,10 @@ for (const theme of ['light', 'dark']) {
   test(`views and open controls have no serious accessibility violations (${theme})`, { tag: theme === 'light' ? '@smoke' : [] }, async ({ page, instance }) => {
     test.setTimeout(90_000);
     page.setDefaultTimeout(10_000);
-    // The Board and the task page are scanned with a blocked task. Its page also has a chat:
-    // someone else's comment and the owner's reply to it.
+    // The Board and the task page are scanned with a blocked task. Its page also has times in
+    // stages, and a chat: someone else's comment and the owner's reply to it.
     const chatTask = instance.projects[0].task;
+    for (const event of ['Plan started', 'Build started']) await command(instance.api, 'task.event.log', { taskId: chatTask.id, event, note: 'From the brief' });
     await command(instance.api, 'task.block', { taskId: chatTask.id, reason: 'Waiting for the API', mentions: [] }, chatTask.revision);
     const [question] = (await command(instance.writer, 'discussion.comment.create', { taskId: chatTask.id, content: 'Which API do we call?', mentions: [] })).entities;
     await command(instance.api, 'discussion.comment.create', { taskId: chatTask.id, content: 'The new one.', replyToId: question.id, mentions: [] });
@@ -45,6 +46,13 @@ for (const theme of ['light', 'dark']) {
       await expect.poll(() => page.evaluate(() => App.context().view)).toBe(route.startsWith('task/') ? 'task' : route);
       if (route.startsWith('task/')) await expect(page.locator('.task-block')).toBeVisible();
       await scan(page, route);
+      if (!route.startsWith('task/')) continue;
+      await page.getByRole('button', { name: 'Log event' }).click();
+      await expect(page.getByRole('option', { name: /Build started/ })).toBeVisible();
+      await scan(page, 'Log event');
+      await page.getByRole('button', { name: /^Time:/ }).click();
+      await scan(page, 'Time of an event');
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     }
   });
 }
@@ -269,7 +277,8 @@ test('Blocked reasons and comment times add no Tab stops, and keep their details
   expect((await title.getAttribute('aria-describedby')).split(' ')).not.toContain('app-tip');
   await title.press('Enter');
   const comment = page.locator('[data-comment]');
-  await expect(comment.getByRole('group')).toHaveAccessibleName(/^Smoke Owner \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  await expect(comment.getByRole('group')).toHaveAccessibleName(/^Smoke Owner \d{2}:\d{2}$/);
+  await expect(page.locator('.activity-feed').getByRole('heading').last()).toHaveText(/^(Today|Yesterday)$/);
   await comment.locator('.comment-menu-button').focus();
   await page.keyboard.press('Shift+Tab');
   // The time between Reply and the menu is no Tab stop.
