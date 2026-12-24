@@ -472,5 +472,6 @@ controller=collaborationController.bind(App,{
  canonicalTask(taskId){App.refreshTask(taskId);},
  taskFiles:reloadAttachments,
  showTarget,
- targetGone(){App.toast(`This ${pendingTarget?.blockId?'item':'comment'} is no longer available`,'info');pendingTarget=null;},
+ // The page may have another target by now, or none after Back.
+ targetGone(target){if(pendingTarget!==target)return;pendingTarget=null;App.toast(`This ${target.blockId?'item':'comment'} is no longer available`,'info');},
 });

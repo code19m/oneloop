@@ -43,9 +43,12 @@ CREATE VIRTUAL TABLE search_index USING fts5(
     words, content='', contentless_delete=1, detail='none', prefix='2 3', tokenize='ascii'
 );
 
--- Maintenance rewrites the index in steps. With the default of 4, a step does
--- nothing after two or three writes, and the rest of the rewrite never comes.
-INSERT INTO search_index (search_index, rank) VALUES ('usermerge', 2);
+-- The hourly maintenance merges the parts of the index, in short steps. Saves
+-- would do it too by default, which takes longer the more often the index was
+-- rewritten, and most of the time of deleting a project. Also by default, a
+-- step does nothing after two or three saves, and the rest of the rewrite
+-- never comes.
+INSERT INTO search_index (search_index, rank) VALUES ('automerge', 0), ('usermerge', 2);
 
 -- The distinct words of the index, for close matches of a misspelled word.
 CREATE VIRTUAL TABLE search_words USING fts5vocab(search_index, 'row');

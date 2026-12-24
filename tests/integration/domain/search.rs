@@ -76,7 +76,9 @@ async fn searchable() -> Fixture {
              INSERT INTO comments(id,project_id,task_id,author_id,root_id,content,created_at,deleted_at)
              VALUES('c1','p1','talk','u1','c1','They confirmed the refund limit.',1,NULL),
                    ('c2','p1','talk','u2','c2','The bank asked again.',2,NULL),
-                   ('c3','p1','talk','u1','c3','A deleted refund note.',3,3);
+                   ('c3','p1','talk','u1','c3','A deleted refund note.',3,3),
+                   ('c4','p1','plan','u1','c4','Asked for a date.',4,NULL),
+                   ('c5','p1','plan','u1','c5','No payment yet.',5,NULL);
              UPDATE epics SET title='Payments',description='**Refund** rules for the [bank](https://example.com/limits)' WHERE id='e1';",
         )?;
         Ok(())
@@ -89,7 +91,7 @@ async fn searchable() -> Fixture {
 #[tokio::test]
 async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_come_first() {
     let f = searchable().await;
-    let cases: [(&str, &[&str], &[&str]); 20] = [
+    let cases: [(&str, &[&str], &[&str]); 21] = [
         // Words start with what is typed, in any order, case and spelling.
         ("SCHED pay cafe", &["cafe title"], &[]),
         ("qo'ng'iroq", &["bell title"], &[]),
@@ -109,11 +111,16 @@ async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_c
             &["e1 title"],
         ),
         // The words may be in different places, and the excerpt shows what
-        // the title lacks.
+        // the places before it lack, also when a newer comment has the rest.
         (
             "bank refund",
             &["talk comment Manager They confirmed the refund limit."],
             &["e1 description Refund rules for the bank"],
+        ),
+        (
+            "asked payment",
+            &["plan comment Manager Asked for a date."],
+            &[],
         ),
         // A description shows its Markdown only when that hides a word.
         (
@@ -181,7 +188,7 @@ async fn a_misspelled_word_finds_close_matches_when_no_key_or_title_fits() {
         found(results.tasks.as_ref()),
         ["plan description The payment day moves"]
     );
-    assert!(found(results.close.as_ref()).is_empty());
+    assert_eq!(results.close.unwrap().page.total, 0);
     assert!(search(&f, &f.member, "payment").await.close.is_none());
 }
 

@@ -227,6 +227,14 @@ test('a group shows the rest of its results in place', async ctx => {
   // The rest of an older query is not asked for once something else is typed.
   await t.type('cards'); await t.reply('work', { tasks: tasks(5, { total: 7, nextCursor: 'after 5' }) }); await t.reply('knowledge', documents());
   await t.type('cash', { wait: 0 }); t.click(t.d.querySelector('[data-search-more="tasks"]')); await settle(); assert.deepEqual(t.asked(), []);
+  // Neither does it say that they failed to load when typing stopped them.
+  await t.type('cards'); await t.reply('work', { tasks: tasks(5, { total: 7, nextCursor: 'after 5' }) }); await t.reply('knowledge', documents());
+  t.click(t.d.querySelector('[data-search-more="tasks"]')); await t.type('cash', { wait: 0 }); assert.equal(t.said(), ''); assert(!t.text().includes('Retry'));
+});
+
+test('a project that shows under the window by then is the one it searches', async ctx => {
+  const t = boot(ctx); t.openSearch(); t.A.selectProject('p2');
+  await t.type('card'); assert.deepEqual(t.asked(), ['/api/search?query=card&projectId=p2&limit=5', '/api/projects/p2/knowledge/search?q=card']);
 });
 
 test('a click opens a result, and one with a modifier leaves the window open', async ctx => {

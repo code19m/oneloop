@@ -1346,9 +1346,12 @@ test('an address opens the epic it names, the address names the epic that is ope
   assert.equal(t.d.querySelector('.peek'), null);
   assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months');
   assert.equal(t.d.activeElement.dataset.epic, 'e9');
-  t.d.querySelector('[data-epic="e5"]').click();
+  const bar = t.d.querySelector('[data-epic="e5"]'); bar.focus(); bar.click();
   assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e5');
   assert.equal(t.w.history.length, 1, 'in place, as with the scale');
+  // Another epic that opens in its place, as from Search, is the one to go back to.
+  await t.bridge.followLink('#/roadmap/BIR?epic=e9'); t.A.dismissOverlays();
+  assert.equal(t.d.activeElement.dataset.epic, 'e9');
 });
 
 test('an epic opened on its own Roadmap shows in place and keeps the scale, and Back closes only one that a link in the page opened', async () => {

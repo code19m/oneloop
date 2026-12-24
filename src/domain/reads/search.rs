@@ -155,7 +155,8 @@ pub(super) fn search_connection(
     // Only a search that found nothing by its name may have a typo. The index
     // has the words of every project, so the group is there also when no word
     // is close: without it, someone would learn which words other projects use.
-    // For the same reason every close word counts, however many there are.
+    // For the same reason every close word counts, however many there are, and
+    // the query alone says whether to look for them.
     if wanted(Group::Close) && !named_or_titled {
         let close = words
             .into_iter()
@@ -166,7 +167,11 @@ pub(super) fn search_connection(
                 })
             })
             .collect::<AppResult<Vec<_>>>()?;
-        let mut found = search.find(&close)?;
+        let mut found = if close.iter().any(|word| may_have_typo(&word.start)) {
+            search.find(&close)?
+        } else {
+            HashMap::new()
+        };
         found.retain(|_, item| item.close);
         let mut matches = search.matches(TASK_MATCHES_SQL, &found)?;
         matches.extend(search.matches(EPIC_MATCHES_SQL, &found)?);
@@ -283,14 +288,12 @@ impl Search<'_> {
     /// The words of the index that `word` may be a misspelling of: with the
     /// same first letter, and one letter missing, extra, wrong or swapped
     /// with the next, or two in a word of eight letters or more. A longer
-    /// word counts by its start. Short words and numbers have too many
-    /// neighbors to guess.
+    /// word counts by its start.
     fn close_words(&self, word: &str) -> AppResult<Vec<String>> {
-        const SHORTEST: usize = 4;
-        let letters: Vec<char> = word.chars().collect();
-        if letters.len() < SHORTEST || letters.iter().any(|letter| letter.is_numeric()) {
+        if !may_have_typo(word) {
             return Ok(Vec::new());
         }
+        let letters: Vec<char> = word.chars().collect();
         let allowed = if letters.len() < 8 { 1 } else { 2 };
         let mut statement = self.connection.prepare_cached(WORDS_BY_LETTER_SQL)?;
         let mut rows = statement.query([letters[0].to_string()])?;
@@ -303,7 +306,7 @@ impl Search<'_> {
             }
             candidate.clear();
             candidate.extend(term.chars().take(letters.len() + allowed));
-            if candidate.len() < SHORTEST.max(letters.len() - allowed) {
+            if candidate.len() < SHORTEST_GUESS.max(letters.len() - allowed) {
                 continue;
             }
             if edits_to_start(&letters, &candidate) <= allowed {
@@ -392,20 +395,28 @@ impl Search<'_> {
             return Ok(());
         }
         let mut best: HashMap<String, Shown> = HashMap::new();
+        // Which words each item has at the places before this one.
+        let mut before: HashMap<String, Vec<bool>> = HashMap::new();
         let mut statement = self.connection.prepare_cached(ITEM_TEXTS_SQL)?;
         let mut rows = statement.query(params![place, json_ids(ids)?])?;
         while let Some(row) = rows.next()? {
             let item: String = row.get(0)?;
-            let Some(hit) = hits.get(&item) else {
+            let text: String = row.get(2)?;
+            let before = before
+                .entry(item.clone())
+                .or_insert_with(|| vec![false; words.len()]);
+            if row.get::<_, i64>(3)? < place {
+                for (known, at) in std::iter::zip(before, words_found(&text, words)) {
+                    *known |= at.is_some();
+                }
                 continue;
-            };
-            let titled = words_found(&hit.title, words);
-            let mut shown = Shown::new(row.get(1)?, row.get(2)?, words, &titled);
+            }
+            let mut shown = Shown::new(row.get(1)?, text, words, before);
             // A description shows as its reader sees it, unless that hides a
             // word that only the text itself has, such as in a link's target.
             if shown.source == item {
                 let text = markdown::plain_text(&shown.text);
-                let plain = Shown::new(item.clone(), text, words, &titled);
+                let plain = Shown::new(item.clone(), text, words, before);
                 if plain.score.0 >= shown.score.0 {
                     shown = plain;
                 }
@@ -444,7 +455,8 @@ impl Search<'_> {
 
 /// A text of a match, and how well it shows why the task or epic matched.
 struct Shown {
-    /// How many words it has that the title lacks, then how many at all.
+    /// How many words it has that the places before it lack, then how many at
+    /// all.
     score: (usize, usize),
     source: String,
     text: String,
@@ -453,12 +465,12 @@ struct Shown {
 }
 
 impl Shown {
-    fn new(source: String, text: String, words: &[Word], titled: &[Option<usize>]) -> Self {
+    fn new(source: String, text: String, words: &[Word], before: &[bool]) -> Self {
         let found = words_found(&text, words);
         let all = || found.iter().copied().flatten();
         let lacking = || {
-            std::iter::zip(&found, titled)
-                .filter(|(_, titled)| titled.is_none())
+            std::iter::zip(&found, before)
+                .filter(|(_, before)| !**before)
                 .filter_map(|(at, _)| *at)
         };
         Self {
@@ -503,6 +515,15 @@ fn words_to_mark(words: &[Word], hits: &[SearchHit]) -> Vec<String> {
         }
     }
     marked
+}
+
+/// The length of the shortest word that may have a typo or be meant by one.
+const SHORTEST_GUESS: usize = 4;
+
+/// Whether to look for words close to this one. Short words and numbers have
+/// too many neighbors to guess.
+fn may_have_typo(word: &str) -> bool {
+    word.chars().count() >= SHORTEST_GUESS && !word.chars().any(char::is_numeric)
 }
 
 /// The fewest letters to add, remove, replace or swap with the next to turn
@@ -567,11 +588,11 @@ const HITS_SQL: &str = "SELECT 'task',id,task_key,title,status,project_id FROM t
     UNION ALL SELECT 'epic',id,NULL,title,state,project_id FROM epics
     WHERE id IN (SELECT value FROM json_each(?1))";
 
-/// The texts of tasks and epics at one place: for each the description first,
-/// then the newest first.
-pub(super) const ITEM_TEXTS_SQL: &str = "SELECT item_id,source_id,text FROM search_texts
-    WHERE place=?1 AND item_id IN (SELECT value FROM json_each(?2))
-    ORDER BY item_id,source_id=item_id DESC,source_id DESC";
+/// The texts of tasks and epics up to a place: for each by place, and there
+/// the description first, then the newest first.
+pub(super) const ITEM_TEXTS_SQL: &str = "SELECT item_id,source_id,text,place FROM search_texts
+    WHERE place<=?1 AND item_id IN (SELECT value FROM json_each(?2))
+    ORDER BY item_id,place,source_id=item_id DESC,source_id DESC";
 
 const COMMENT_AUTHORS_SQL: &str = "SELECT c.id,u.display_name FROM comments c
     JOIN users u ON u.id=c.author_id WHERE c.id IN (SELECT value FROM json_each(?1))";

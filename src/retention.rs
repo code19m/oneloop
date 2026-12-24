@@ -89,19 +89,22 @@ const INDEX_STEPS: usize = 1000;
 /// until it rewrites the part of itself that has them. When other writes cut a
 /// pass short, the next one does the rest.
 pub async fn clean_search_index(db: &Db) -> AppResult<()> {
-    // A negative number begins to rewrite the whole index. A positive one goes
-    // on, also after other writes, where another negative one begins again.
-    let mut pages = -INDEX_PAGES;
-    for _ in 0..INDEX_STEPS {
+    for pages in index_steps(INDEX_PAGES) {
         let more = db
             .delivery_transaction(move |tx| rewrite_index_pages(tx, pages))
             .await?;
         if !more {
             break;
         }
-        pages = INDEX_PAGES;
     }
     Ok(())
+}
+
+/// What each step of a pass asks for. A negative number begins to rewrite the
+/// whole index. A positive one goes on, also after other writes, where another
+/// negative one begins again.
+fn index_steps(pages: i64) -> impl Iterator<Item = i64> {
+    std::iter::once(-pages).chain(std::iter::repeat_n(pages, INDEX_STEPS - 1))
 }
 
 /// Returns whether there was something to rewrite.
@@ -177,9 +180,10 @@ mod tests {
             connection.execute("UPDATE tasks SET title='Zebra' WHERE id='1'", [])?;
             assert!(holds(connection, "ossing"));
             let mut steps = 0;
-            let mut pages = -4;
-            while rewrite_index_pages(connection, pages)? {
-                pages = 4;
+            for pages in index_steps(4) {
+                if !rewrite_index_pages(connection, pages)? {
+                    break;
+                }
                 steps += 1;
                 if steps == 1 {
                     for number in 1000..1003 {

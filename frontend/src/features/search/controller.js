@@ -57,14 +57,14 @@ export function installSearch(context) {
  * @param {Context} context @param {()=>void} onClose
  */
 function openWindow({ app, bridge, runtime }, onClose) {
-  const { projectId } = app.context();
-  const narrow = innerWidth <= 600, lead = narrow ? 12 : 30;
+  let { projectId } = app.context();
+  const narrow = () => innerWidth <= 600;
   // With a finger no row is selected before a tap, so Enter only puts the on-screen keyboard away.
   const touch = onTouch();
   const form = document.createElement('div');
   form.className = 'search-dialog';
   for (const [name, value] of Object.entries({ role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' })) form.setAttribute(name, value);
-  setTrustedHTML(form, `<div class="search-field">${ICONS.search}<input type="search" role="combobox" aria-label="Search" aria-autocomplete="list" aria-expanded="false" aria-controls="search-options" placeholder="${narrow ? 'Tasks, epics, knowledge' : 'Search tasks, epics and knowledge'}" enterkeyhint="search" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="btn quiet" data-search-cancel>Cancel</button></div>
+  setTrustedHTML(form, `<div class="search-field">${ICONS.search}<input type="search" role="combobox" aria-label="Search" aria-autocomplete="list" aria-expanded="false" aria-controls="search-options" placeholder="${narrow() ? 'Tasks, epics, knowledge' : 'Search tasks, epics and knowledge'}" enterkeyhint="search" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="btn quiet" data-search-cancel>Cancel</button></div>
     <p class="sr-only" role="status"></p><div class="search-results" hidden></div>`);
   const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
   const list = /** @type {HTMLElement} */ (form.querySelector('.search-results'));
@@ -117,7 +117,7 @@ function openWindow({ app, bridge, runtime }, onClose) {
 
   /** Draw the answers, and return their groups. */
   function draw() {
-    const page = { projectId, projects: runtime.data.projects, query, lead };
+    const page = { projectId, projects: runtime.data.projects, query, lead: narrow() ? 12 : 30 };
     const groups = work ? [...workGroups(work, page), ...knowledgeGroups(knowledge, page)] : [];
     const html = groupsHtml(groups) + (knowledge === null ? knowledgeFailedHtml(page) : '');
     show(!work ? failedHtml : html || emptyHtml(query));
@@ -140,6 +140,8 @@ function openWindow({ app, bridge, runtime }, onClose) {
   async function search() {
     clearTimeout(searchTimer); searchTimer = 0;
     requests.abort(); requests = new AbortController(); searching = true;
+    // The project that someone switched to may have come under the window.
+    ({ projectId } = app.context());
     const { signal } = requests;
     const answers = [
       askWork({ limit: String(FIRST_ROWS) }),

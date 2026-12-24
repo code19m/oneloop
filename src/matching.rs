@@ -2,6 +2,9 @@
 //! difference, so `qongiroq` and `qo'ng'iroq` find `Qoʻngʻiroq`. The browser
 //! compares the same way in `frontend/src/data/matching.js`, and both sides
 //! are tested with the cases in `tests/fixtures/matching.json`.
+//!
+//! The database keeps folded titles and the words of every text, so a change to
+//! `fold` or `words_in` needs a migration that writes them again.
 
 use icu_normalizer::properties::{CanonicalDecompositionBorrowed, Decomposed};
 

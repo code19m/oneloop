@@ -41,14 +41,14 @@ function excerptHtml(/** @type {string} */ text, /** @type {string[]} */ found, 
 /**
  * A result's row. `kind` is what a screen reader hears in place of the icon,
  * and `label` says what the excerpt is from.
- * @param {{href:string,icon:string,key?:string,title:string,marked?:string,done?:boolean,where?:string,label?:string,excerpt?:string,kind:string}} result `icon`, `key`, `label`, `excerpt` and `marked`, the title with its matches, are HTML
+ * @param {{href:string,icon:string,key?:string,title:string,done?:boolean,where?:string,label?:string,excerpt?:string,kind:string}} result `icon`, `key`, `title`, `label` and `excerpt` are HTML
  * @returns {Row}
  */
-const row = ({ href, icon, key = '', title, marked = esc(title), done = false, where = '', label = '', excerpt = '', kind }) => ({
+const row = ({ href, icon, key = '', title, done = false, where = '', label = '', excerpt = '', kind }) => ({
   href,
   html: [
     `<span class="search-hit-icon" aria-hidden="true">${icon}</span>`,
-    `<span class="search-hit-title${done ? ' done' : ''}">${key && `${key} `}<b data-tip="${esc(title)}" data-tip-overflow>${marked}</b></span>`,
+    `<span class="search-hit-title${done ? ' done' : ''}">${key && `${key} `}<b>${title}</b></span>`,
     where && `<span class="search-hit-where" data-tip="${esc(where)}" data-tip-overflow>${esc(where)}</span>`,
     excerpt && `<span class="search-hit-text">${label && `<i>${label}</i> `}<bdi>${excerpt}</bdi></span>`,
     `<span class="sr-only">${esc(kind)}</span>`,
@@ -61,7 +61,7 @@ function workRow(/** @type {Hit} */ hit, /** @type {string[]} */ found, /** @typ
     href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : projectAddress('roadmap', projectNameOf(hit.projectId, projects), { epicId: hit.id }),
     icon: ICONS[/** @type {keyof typeof ICONS} */ (task ? `st_${toLegacyStatus(hit.status)}` : done ? 'check' : 'roadmap')],
     key: task ? `<span class="mono">${hit.foundIn === 'key' ? `<mark>${esc(hit.key)}</mark>` : esc(hit.key)}</span>` : '',
-    title: hit.title, marked: highlight(hit.title, found, starts), done,
+    title: highlight(hit.title, found, starts), done,
     where: hit.projectId === projectId ? '' : projects.find((project) => project.id === hit.projectId)?.name,
     label: hit.foundIn === 'checklist' ? 'Checklist' : esc(hit.author),
     excerpt: hit.excerpt ? excerptHtml(hit.excerpt, found, lead, starts) : '',
@@ -104,11 +104,11 @@ export function knowledgeGroups(knowledge, page) {
   const rows = [
     ...knowledge.files.map(({ path, folder }) => row({
       href: routeHash(project, folder ? 'tree' : 'blob', path), icon: fileMark(path, folder),
-      title: baseName(path), marked: highlight(baseName(path), found), where: parentPath(path), kind: folder ? 'Folder' : 'File',
+      title: highlight(baseName(path), found), where: parentPath(path), kind: folder ? 'Folder' : 'File',
     })),
     ...knowledge.documents.filter((document) => !named.has(document.path)).map(({ path, hits: [hit] }) => row({
       href: routeHash(project, 'blob', path, hit.section ?? ''), icon: fileMark(path),
-      title: baseName(path), where: parentPath(path), label: highlight(hit.heading, found),
+      title: esc(baseName(path)), where: parentPath(path), label: highlight(hit.heading, found),
       excerpt: excerptHtml(hit.snippet, found, page.lead), kind: 'File',
     })),
   ];

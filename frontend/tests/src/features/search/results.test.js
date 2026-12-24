@@ -72,5 +72,6 @@ test('Knowledge lists names first, then the documents with the words in their te
   // The server lists a part of a very long result, and says how long it is.
   const [cut] = knowledgeGroups({ ...knowledge, shown: 1, hitCount: 90 }, page);
   assert.deepEqual([cut.heading, cut.more, countOf([cut])], ['Knowledge <span>3+</span> <em>Harbor</em>', 'Show more', '3+ results']);
+  assert.equal(knowledgeGroups({ ...knowledge, shown: 1, fileCount: 90 }, page)[0].more, 'Show more');
   assert.deepEqual(knowledgeGroups({ query: 'x1', shown: 5, files: [], documents: [], fileCount: 0, hitCount: 0 }, page), []);
 });

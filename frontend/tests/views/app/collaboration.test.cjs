@@ -691,6 +691,16 @@ test('an older comment comes also when it is chosen while a live change is read'
  }
 });
 
+test('a late answer that a comment is gone says nothing once the page goes elsewhere, and another comment still opens', async () => {
+ for(const [next,focused] of [['#/task/BIR-079?comment=older','older'],['#/task/BIR-079','']]){
+  const gone=deferred(),t=olderComments('task/BIR-079',{comment:(_task,id)=>id==='gone'?gone.promise:Promise.resolve({items:[sentComment(id)],context:[]})});
+  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+  await t.bridge.followLink('#/task/BIR-079?comment=gone');await settle();await t.bridge.followLink(next);await settle();
+  gone.reject(new ApiError('Not found',{status:404,code:'not_found'}));await settle();
+  await waitFor(()=>t.focused()===focused,next);assert.equal(t.toasts(),'',next);
+ }
+});
+
 test('a page left at its task alone stays where it is when the comment of the address before comes', async () => {
  const older=deferred(),t=olderComments('task/BIR-079',{comment:()=>older.promise});
  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
