@@ -282,6 +282,19 @@ test('a blocked card describes its block reason', () => {
   assert.match(d.getElementById(button.getAttribute('aria-describedby')).textContent, /Waiting for books/);
 });
 
+test('blocking a task live shows Blocked after its ID and keeps its Move button', () => {
+  const { w, d } = bootApp({ media: () => true });
+  const task = w.DATA.tasks.find(item => item.state !== 'done'), row = () => d.querySelector(`[data-task="${task.id}"] .id-row`);
+  const move = row().querySelector('.card-move');
+  move.focus();
+  task.block = { reason: 'Waiting for books', by: w.DATA.users[0].id, at: Date.now() }; w.App.refreshBoard();
+  assert.equal(row().firstElementChild.textContent, task.id + 'Blocked');
+  assert.equal(d.activeElement, move, 'the button keeps its element, so also its focus');
+  task.block = null; w.App.refreshBoard();
+  assert.equal(row().textContent, task.id);
+  assert.equal(d.activeElement, move);
+});
+
 test('a click on a card opens its task, and one on its Move button opens only the menu', () => {
   const t = bootApp({ actions: true });
   const card = t.d.querySelector('.card[data-task]'), id = card.dataset.task;

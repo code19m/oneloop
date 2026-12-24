@@ -67,6 +67,18 @@ test('no text is smaller than 12 px',()=>{
   assert.deepEqual(sizes.filter(size=>size<12),[]);
 });
 
+test('a blocked card and the Blocked panel have the same thick line on all four sides',()=>{
+  // jsdom drops a border that reads a custom property, so every one reads a plain color here.
+  const styles=css.replace(/var\([^()]*\)/g,'red');
+  const {window}=new JSDOM(`<style>${styles}</style><div class="card blocked"></div><div class="card review blocked"></div><section class="task-block"></section>`);
+  for(const element of window.document.body.children){
+    const style=window.getComputedStyle(element);
+    const sides=['left','top','right','bottom'].map(side=>['width','style','color'].map(part=>style.getPropertyValue(`border-${side}-${part}`)).join(' '));
+    assert.deepEqual(sides,Array(4).fill('5px solid rgb(255, 0, 0)'),element.className);
+  }
+  window.close();
+});
+
 test('the Knowledge reader keeps its own width and padding inside the Markdown preview styles',()=>{
   const styles=['style','knowledge','markdown-preview'].map(name=>`<style>${stylesheet(name)}</style>`).join('');
   const markdown='<div class="markdown-scroll"><article class="markdown-body"></article></div>';
