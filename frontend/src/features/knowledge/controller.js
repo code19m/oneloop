@@ -10,11 +10,11 @@
 
 import { actionErrorFeedback, errorMessage } from '../../app/action-feedback.js';
 import { completeForm } from '../../app/form-feedback.js';
-import { UIAction, escapeHtml as esc } from '../../app/markup.js';
+import { UIAction, displayText, escapeHtml as esc } from '../../app/markup.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 import { formatInstant } from '../../data/time.js';
 import { htmlView, markdownView, textView } from '../files/file-views.js';
-import { byteSize, displayText, mountInlinePreview, previewFile } from '../files/preview.js';
+import { byteSize, mountInlinePreview, previewFile } from '../files/preview.js';
 import {
   baseName, failureText, fileAt, fileUrl, folderEntries, folderExists, highlight,
   iconKind, originOf, parentPath, parseRoute, readmeIn, resolveImage, resolveLink, routeHash, searchTerms,
@@ -489,7 +489,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     const viewer = viewerFile(projectId, file);
     // A synced file has a path and a date, never an uploader or a retention choice.
     const details = `<dt>File name</dt><dd>${esc(displayText(viewer.name))}</dd><dt>Path</dt><dd>${esc(displayText(viewer.path || viewer.name))}</dd><dt>Size</dt><dd>${byteSize(viewer.size)}</dd>${viewer.updatedAt ? `<dt>Updated</dt><dd>${instant(viewer.updatedAt)}</dd>` : ''}`;
-    previewFile({ file: viewer, files: [viewer], details, canRead, session: () => runtime.data.session, open: () => {} });
+    previewFile({ file: viewer, place: 'Knowledge', files: [viewer], details, canRead, session: () => runtime.data.session, open: () => {} });
     documentObject.querySelector('.file-overlay:not([data-motion-exiting])')?.classList.add('knowledge-full-view');
   }
 

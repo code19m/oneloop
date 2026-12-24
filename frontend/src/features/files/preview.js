@@ -1,16 +1,17 @@
 // @ts-check
 
 /**
- * File previews, which attachments and Knowledge share: the file dialog, and
- * images and PDFs shown inside a page. Text formats show through
- * file-views.js.
+ * File previews, which attachments and Knowledge share: the file view, a
+ * dialog that fills the window, and images and PDFs shown inside a page. Text
+ * formats show through file-views.js.
  */
 
 import { placeNear, trapFocus } from '../../app/layers.js';
-import { escapeHtml } from '../../app/markup.js';
+import { displayText, escapeHtml } from '../../app/markup.js';
 import { UIMotion } from '../../app/motion.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 import { htmlView, markdownView, textView } from './file-views.js';
+import { closeLinkQuestion, installHtmlPages } from './html-page.js';
 
 // The app's files, as this module's address names them: `/v/<version>/` in a
 // release, so PDF.js comes from the same version.
@@ -21,14 +22,12 @@ const find=(root,selector)=>/** @type {HTMLElement} */ (root.querySelector(selec
 
 const textExtensions=new Set('txt log md markdown mdx json jsonc jsonl ndjson csv tsv yaml yml toml xml ini cfg conf config properties sql graphql gql js mjs cjs jsx ts mts cts tsx py pyi rs go java c h cc cpp cxx hpp cs php rb swift kt kts scala dart lua pl pm r sh bash zsh fish ps1 bat cmd css scss sass less svelte vue astro diff patch gitignore gitattributes editorconfig env dockerfile makefile cmake tex rst adoc svg'.split(' '));
 const textNames=new Set(['.dockerignore', '.editorconfig', '.env', '.gitattributes', '.gitignore', '.npmrc', '.nvmrc', 'authors', 'changelog', 'containerfile', 'dockerfile', 'gemfile', 'gnumakefile', 'justfile', 'licence', 'license', 'makefile', 'notice', 'procfile', 'rakefile', 'readme']);
-/** A file name without the direction controls that could make it read as another. */
-export const displayText=value=>String(value??'').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
 const escape=value=>escapeHtml(displayText(value));
 /** A byte count as people read it, such as 1.5 MiB. */
 export const byteSize=n=>n>=1073741824?(n/1073741824).toFixed(n%1073741824?1:0)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?Math.round(n/1024)+' KiB':n+' B';
 /** A file's extension, in lowercase. */
 export const fileExtension=file=>file.name.split('.').pop().toLowerCase();
-/** Whether the file dialog can show `file`; the server says so for files it lists. */
+/** Whether the file view can show `file`; the server says so for files it lists. */
 export const canPreview=file=>Object.hasOwn(file,'previewKind')?!!file.previewKind:['png','jpg','jpeg','webp','gif','avif','pdf','html','htm'].includes(fileExtension(file))||textExtensions.has(fileExtension(file))||textNames.has(file.name.toLowerCase());
 const icon=paths=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 /** The icons of files and their actions. */
@@ -47,18 +46,18 @@ function cacheSource(id,source) {
   let bytes=[...sources.values()].reduce((total,item)=>total+item.buffer.byteLength+item.blob.size,0);
   for(const [key,item] of sources){
     if(bytes<=PREVIEW_CACHE_BYTES)break;
-    if(key===preview?.fileId)continue;
+    if(key===preview?.file.id)continue;
     bytes-=item.buffer.byteLength+item.blob.size;sources.delete(key);
   }
 }
 
 /**
- * The dialog's preview, while it shows: what opened it, with the file it
- * shows. The dialog's renderers take it as their owner.
+ * The file view's preview, while it shows: what opened it, its layer and the
+ * file it shows. The view's renderers take it as their owner.
  * @type {any}
  */
 let preview=null;
-/** The dialog's preview owns `preview`; an inline preview lives while its host does. */
+/** The file view's preview owns `preview`; an inline preview lives while its host does. */
 const previewActive=(owner,host)=>!!owner&&!owner.disposed&&(owner.inline?host.isConnected:preview===owner);
 function bindWheelZoom(surface,owner,zoom){
   surface.setAttribute('aria-description','Hold Ctrl or Command and scroll to zoom.');
@@ -91,56 +90,134 @@ function mountRetentionHelp(layer,owner){
   owner.hideRetentionHelp=()=>{if(tip.hidden)return false;hide();return true;};
   owner.retentionHelpOff=()=>{hide();tip.remove();document.removeEventListener('pointerdown',outside);document.removeEventListener('scroll',position,true);window.removeEventListener('resize',position);};
 }
-function disposePreview(owner){if(!owner)return;owner.disposed=true;owner.sourceController?.abort();clearTimeout(owner.sourceTimeout);owner.retentionHelpOff?.();owner.zoomWheelOff?.();clearTimeout(owner.pdfWheelTimer);clearTimeout(owner.pdfTimeout);clearTimeout(owner.pdfResizeTimer);owner.pdfResize?.disconnect();owner.imageResize?.disconnect();owner.detailsMedia?.removeEventListener?.('change',owner.detailsSync);owner.pdfRender?.cancel();owner.pdfLoading?.destroy()?.catch?.(()=>{});}
+function disposePreview(owner){if(!owner)return;owner.disposed=true;owner.sourceController?.abort();clearTimeout(owner.sourceTimeout);owner.retentionHelpOff?.();owner.zoomWheelOff?.();clearTimeout(owner.pdfWheelTimer);clearTimeout(owner.pdfTimeout);clearTimeout(owner.pdfResizeTimer);owner.pdfResize?.disconnect();owner.imageResize?.disconnect();owner.detailsOff?.();owner.pdfRender?.cancel();owner.pdfLoading?.destroy()?.catch?.(()=>{});}
 /**
- * The control that opened the dialog. A live update can draw it again while
- * the dialog shows; then its copy runs the same action and has the same name.
+ * The control that opened the file view. A live update can draw it again while
+ * the view shows; then its copy runs the same action and has the same name.
  * @param {any} el
  */
 const opener=el=>!el||el.isConnected?el:[...document.querySelectorAll(`${el.tagName}[data-action]`)].find(other=>['data-action','data-args','aria-label'].every(name=>other.getAttribute(name)===el.getAttribute(name)));
-/** Close the file dialog, and give focus back to where it was. */
-export function closePreview(){if(!preview)return;disposePreview(preview);const focus=opener(preview.focus);UIMotion.remove(document.querySelector('.file-overlay'));document.getElementById('app').inert=false;preview=null;focus?.focus({preventScroll:true});}
+/** Close the file view, and give focus back to where it was. */
+export function closePreview(){
+  // The question gives the page behind it back first.
+  closeLinkQuestion();
+  if(!preview)return;
+  const {layer,focus}=preview;
+  disposePreview(preview);preview=null;
+  UIMotion.remove(layer);document.getElementById('app').inert=false;
+  opener(focus)?.focus({preventScroll:true});
+}
+
+/** The file view: one bar, and under it the file and its details. */
+const viewHtml=({file,place,details})=>`<section class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
+  <header>
+    <span class="file-preview-symbol" aria-hidden="true">${fileIcons.document}</span>
+    <div class="file-preview-heading"><h2 id="file-preview-title" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span aria-live="polite" data-file-meta>${metaHtml(place,fileExtension(file).toUpperCase(),byteSize(file.size))}</span></div>
+    <div class="file-toolbar">
+      <div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" data-file-next>${fileIcons.right}</button></div>
+      <div class="file-tools"></div>
+    </div>
+    <button class="btn quiet file-details-toggle" aria-label="File details" aria-expanded="false" aria-controls="file-preview-details" data-tip="Details" data-tip-overflow data-file-details>${fileIcons.info}<span>Details</span></button>
+    <a class="btn primary" href="${escape(file.downloadUrl||file.url||'#')}" download="${escape(file.name)}" aria-label="Download ${escape(file.name)}" data-tip="Download" data-tip-overflow data-file-download>${fileIcons.download}<span>Download</span></a>
+    <button class="btn icon" aria-label="Close file preview" data-file-close title="Close preview (Esc)">${fileIcons.close}</button>
+  </header>
+  <div class="file-preview-body">
+    <div class="file-preview-content"></div>
+    <aside class="file-info" id="file-preview-details" hidden><h3>File details</h3><dl>${details}</dl>${file.checksum?`<div class="file-integrity"><button type="button" class="file-integrity-toggle" aria-expanded="false" aria-controls="file-checksum-value"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m4 2 5 4-5 4z"/></svg>File checksum</button><div class="file-integrity-content" id="file-checksum-value" aria-hidden="true" inert><div><div class="file-checksum">${escape(file.checksum)}</div></div></div></div>`:''}</aside>
+  </div>
+</section>`;
+const metaHtml=(...parts)=>parts.map(escape).join('<span aria-hidden="true"> · </span>');
+
 /**
- * Show `file` in the file dialog, or switch the dialog that shows to it.
- * Previous and Next step through `files`, and `open(id)` shows one of them;
- * `details` is the list the Details panel shows. While the dialog shows,
- * `canRead` says whether the person may still see the file, and `key` names
- * what opened it, such as its task.
- * @param {{file:any,files:any[],details:string,canRead:()=>boolean,session:()=>any,open:(id:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
+ * Show `file` in the file view, or switch the view that shows to it. `place`
+ * names where the file is, such as its task. Previous and Next step through
+ * `files`, and `open(id)` shows one of them; `details` is the list the Details
+ * panel shows. While the view shows, `canRead` says whether the person may
+ * still see the file, and `key` names what opened it, such as its task.
+ * @param {{file:any,place:string,files:any[],details:string,canRead:()=>boolean,session:()=>any,open:(id:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
  */
 export function previewFile(request){
-  const {file}=request;
-  const existingLayer=preview?/** @type {HTMLElement|null} */ (document.querySelector('.file-overlay:not([data-motion-exiting])')):null,switching=!!existingLayer,detailsOpen=existingLayer?.querySelector('[data-file-details]')?.getAttribute('aria-expanded')==='true',oldFocus=preview?.focus||document.activeElement;disposePreview(preview);existingLayer?.querySelectorAll('iframe').forEach(frame=>frame.remove());preview={...request,fileId:file.id,scale:1,focus:oldFocus};file.lastAccessAt=Date.now();
+  const {file}=request,previous=preview;
+  const phone=matchMedia('(max-width:600px)');
+  // On a phone the details cover the file, so the next file shows without them.
+  const detailsOpen=!!previous?.detailsOpen&&!phone.matches;
   /** @type {HTMLElement} */
-  let layer=document.createElement('div');layer.className='file-overlay';setTrustedHTML(layer,`<div class="scrim"></div><section class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-preview-title"><header><span class="file-preview-symbol" aria-hidden="true">${fileIcons.document}</span><div class="file-preview-heading"><h2 id="file-preview-title" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span>${escape(fileExtension(file).toUpperCase())}<span aria-hidden="true"> · </span>${byteSize(file.size)}</span></div><button class="btn quiet file-details-toggle" aria-label="File details" aria-expanded="false" aria-controls="file-preview-details" data-file-details>${fileIcons.info}<span>Details</span></button><a class="btn primary" href="${escape(file.downloadUrl||file.url||'#')}" download="${escape(file.name)}" data-file-download aria-label="Download ${escape(file.name)}">${fileIcons.download}<span>Download</span></a><button class="btn icon" aria-label="Close file preview" data-file-close title="Close preview (Esc)">${fileIcons.close}</button></header><div class="file-toolbar"><div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" data-file-next>${fileIcons.right}</button></div><div class="file-tools"></div></div><div class="file-preview-body"><div class="file-preview-content"></div><aside class="file-info" id="file-preview-details" hidden><h3>File details</h3><dl>${request.details}</dl>${file.checksum?`<div class="file-integrity"><button type="button" class="file-integrity-toggle" aria-expanded="false" aria-controls="file-checksum-value"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m4 2 5 4-5 4z"/></svg>File checksum</button><div class="file-integrity-content" id="file-checksum-value" aria-hidden="true" inert><div><div class="file-checksum">${escape(file.checksum)}</div></div></div></div>`:''}</aside></div></section>`);
-  if(existingLayer){
-    // Keep the scrim, dialog and layout mounted; only the selected file changes.
-    existingLayer.querySelector('header').replaceWith(find(layer,'header'));
-    existingLayer.querySelector('.file-tools').replaceChildren();
-    existingLayer.querySelector('.file-navigation').replaceChildren(...find(layer,'.file-navigation').childNodes);
-    existingLayer.querySelector('.file-preview-content').replaceWith(find(layer,'.file-preview-content'));
-    existingLayer.querySelector('.file-info').replaceWith(find(layer,'.file-info'));
-    layer=existingLayer;
+  let layer=document.createElement('div');layer.className='file-overlay';setTrustedHTML(layer,viewHtml(request));
+  disposePreview(previous);
+  if(previous){
+    // Keep the dialog and its layout mounted; only the shown file changes.
+    for(const part of ['header','.file-preview-content','.file-info'])find(previous.layer,part).replaceWith(find(layer,part));
+    layer=previous.layer;
   }else{document.body.append(layer);UIMotion.enter(find(layer,'.file-dialog'));}
+  /** @type {any} */
+  const owner=preview={...request,layer,scale:1,focus:previous?previous.focus:document.activeElement};file.lastAccessAt=Date.now();
   find(document,'#app').inert=true;
-  find(layer,'[data-file-close]').onclick=closePreview;find(layer,'[data-file-close]').focus();if(request.download)find(layer,'[data-file-download]').onclick=request.download;
-  const files=request.files.filter(canPreview),index=files.indexOf(file),previous=/** @type {HTMLButtonElement} */ (find(layer,'[data-file-prev]')),next=/** @type {HTMLButtonElement} */ (find(layer,'[data-file-next]'));
-  find(layer,'[data-file-position]').textContent=`File ${index+1} of ${files.length}`;find(layer,'.file-navigation').hidden=files.length<2;previous.disabled=index<=0;next.disabled=index>=files.length-1;
-  const move=delta=>{const target=files[index+delta];if(!target)return;request.open(target.id);find(document,delta<0?'[data-file-prev]:not(:disabled)':'[data-file-next]:not(:disabled)')?.focus({preventScroll:true});};previous.onclick=()=>move(-1);next.onclick=()=>move(1);
+  const closeButton=find(layer,'[data-file-close]');closeButton.onclick=closePreview;closeButton.focus();
+  if(request.download)find(layer,'[data-file-download]').onclick=request.download;
+  mountNavigation(layer,request);
   const checksumToggle=find(layer,'.file-integrity-toggle');
   if(checksumToggle)checksumToggle.onclick=()=>{const open=checksumToggle.getAttribute('aria-expanded')!=='true',content=find(layer,'.file-integrity-content');checksumToggle.setAttribute('aria-expanded',String(open));content.setAttribute('aria-hidden',String(!open));content.inert=!open;checksumToggle.closest('.file-integrity').classList.toggle('is-expanded',open);};
   const host=find(layer,'.file-preview-content'),ext=fileExtension(file),kind=file.previewKind||(['png','jpg','jpeg','webp','gif','avif'].includes(ext)?'image':ext==='pdf'?'pdf':['html','htm'].includes(ext)?'html':['md','markdown'].includes(ext)?'markdown':'text');
-  if(switching&&ext!=='pdf')UIMotion.animate(host,[{opacity:0},{opacity:1}]);host.dataset.format=ext;host.setAttribute('role','region');host.setAttribute('aria-label','File preview');
-  const detailsButton=find(layer,'[data-file-details]'),detailsPanel=find(layer,'.file-info'),detailsBody=find(layer,'.file-preview-body'),owner=preview;
-  mountRetentionHelp(layer,owner);owner.detailsPanel=detailsPanel;detailsButton.setAttribute('aria-expanded',String(detailsOpen));detailsPanel.hidden=!detailsOpen;detailsBody.classList.toggle('has-details',detailsOpen);
-  owner.detailsMedia=matchMedia('(max-width:600px)');owner.detailsSync=()=>{const covered=owner.detailsMedia.matches&&detailsButton.getAttribute('aria-expanded')==='true';host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};owner.detailsMedia.addEventListener('change',owner.detailsSync);owner.detailsSync();
-  detailsButton.onclick=()=>{owner.hideRetentionHelp?.();const open=detailsButton.getAttribute('aria-expanded')!=='true';detailsButton.setAttribute('aria-expanded',String(open));UIMotion.visibility(detailsPanel,open);detailsBody.classList.toggle('has-details',open);owner.detailsSync();};
+  if(previous&&ext!=='pdf')UIMotion.animate(host,[{opacity:0},{opacity:1}]);host.dataset.format=ext;host.setAttribute('role','region');host.setAttribute('aria-label','File preview');
+  // A picture or PDF is read with its tools, so these stay in reach.
+  owner.keepsTools=['image','pdf'].includes(kind);find(layer,'.file-dialog').classList.toggle('keeps-tools',owner.keepsTools);
+  mountRetentionHelp(layer,owner);mountDetails(layer,owner,phone,detailsOpen);
   if(!file.url){setTrustedHTML(host,'<div class="preview-unavailable">File bytes are unavailable. Try downloading the file again.</div>');return;}
   if(kind==='image')renderImage(host,file,preview,find(layer,'.file-tools'));
   else if(kind==='html')renderHTML(host,file);
   else if(kind==='pdf')renderPDF(host,file);
   else if(canPreview(file))renderText(host,file,ext);
   else setTrustedHTML(host,'<div class="preview-unavailable">Preview is not available for this format. Download the original file.</div>');
+}
+/** Previous and Next, and where the file stands among those that can be shown. */
+function mountNavigation(layer,{file,files,open}){
+  const shown=files.filter(canPreview),index=shown.indexOf(file);
+  setTrustedHTML(find(layer,'[data-file-position]'),`<span class="file-position-word">File </span>${index+1} of ${shown.length}`);
+  find(layer,'.file-navigation').hidden=shown.length<2;
+  for(const [selector,target] of /** @type {[string,any][]} */ ([['[data-file-prev]',shown[index-1]],['[data-file-next]',shown[index+1]]])){
+    const button=/** @type {HTMLButtonElement} */ (find(layer,selector));
+    button.disabled=!target;
+    button.onclick=()=>{open(target.id);find(layer,`${selector}:not(:disabled)`)?.focus({preventScroll:true});};
+  }
+}
+/**
+ * The Details panel. On a phone, where the bar has room for one row, it also
+ * holds the tools that the file can be read without; using one shows the file
+ * again.
+ */
+function mountDetails(layer,owner,phone,open){
+  const button=find(layer,'[data-file-details]'),panel=find(layer,'.file-info'),body=find(layer,'.file-preview-body'),host=find(layer,'.file-preview-content'),toolbar=find(layer,'.file-toolbar'),navigation=find(layer,'.file-navigation');
+  const cover=()=>{const covered=phone.matches&&owner.detailsOpen;host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};
+  const setOpen=(/** @type {boolean} */ value)=>{owner.detailsOpen=value;button.setAttribute('aria-expanded',String(value));body.classList.toggle('has-details',value);cover();};
+  const arrange=()=>{
+    // In the panel, the file's own tools come first.
+    if(phone.matches&&!owner.keepsTools){panel.prepend(toolbar);toolbar.append(navigation);}else{button.before(toolbar);toolbar.prepend(navigation);}
+    cover();
+  };
+  panel.hidden=!open;setOpen(open);arrange();
+  owner.showDetails=(/** @type {boolean} */ value)=>{owner.hideRetentionHelp?.();UIMotion.visibility(panel,value);setOpen(value);};
+  button.onclick=()=>owner.showDetails(!owner.detailsOpen);
+  toolbar.addEventListener('click',event=>{if(panel.contains(toolbar)&&/** @type {Element} */ (event.target).closest('.file-tools button'))owner.showDetails(false);});
+  phone.addEventListener('change',arrange);owner.detailsOff=()=>phone.removeEventListener('change',arrange);
+}
+/**
+ * A newer file took the place of the one that shows. The old one stays, so
+ * nobody loses their place in it, and `show` opens the new one. Its details
+ * and download go, and the tools that it can be read without.
+ * @param {()=>void} show
+ */
+export function offerNewVersion(show){
+  const {layer,place}=preview,panel=find(layer,'.file-info'),focused=document.activeElement;
+  let button=/** @type {HTMLButtonElement|null} */ (find(layer,'[data-file-new-version]'));
+  if(!button){
+    button=document.createElement('button');button.type='button';button.className='btn primary';button.textContent='Show new version';button.setAttribute('data-file-new-version','');
+    if(preview.detailsOpen)preview.showDetails(false);
+    preview.detailsOff();find(layer,'[data-file-details]').remove();find(layer,'[data-file-download]').replaceWith(button);
+    find(layer,preview.keepsTools?'.file-navigation':'.file-toolbar').remove();
+    setTrustedHTML(find(layer,'[data-file-meta]'),metaHtml(place,'Old version'));
+    if(!focused?.isConnected||panel.contains(focused))button.focus({preventScroll:true});
+  }
+  button.onclick=show;
 }
 function renderImage(host,file,owner,tools){
   setTrustedHTML(host,`<div class="image-controls"><div class="preview-control-group"><button class="btn quiet" data-image-fit>Fit</button><span class="preview-position" data-image-zoom>100%</span><button class="btn icon" aria-label="Zoom out" data-image-out>−</button><button class="btn icon" aria-label="Zoom in" data-image-in>+</button></div></div><div class="image-stage" tabindex="0" role="region" aria-label="Image"><div class="preview-unavailable" data-image-loading role="status">Loading image…</div><div class="image-canvas" hidden><img alt="${escape(file.name)}" src="${escape(file.url)}"></div></div>`);
@@ -171,19 +248,21 @@ async function sourceFor(file,url,owner=preview,host=null){
 function renderText(host,file,ext){
   const current=cachedSource(file.id);if(current){showText(host,file,ext,current);return;}
   setTrustedHTML(host,'<p class="access-note" role="status">Loading preview…</p>');
-  sourceFor(file,file.sourceUrl).then(source=>{if(!source||preview?.fileId!==file.id)return;showText(host,file,ext,source);}).catch(()=>{if(preview?.fileId===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
+  sourceFor(file,file.sourceUrl).then(source=>{if(!source||preview?.file.id!==file.id)return;showText(host,file,ext,source);}).catch(()=>{if(preview?.file.id===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
 }
 function showText(host,file,ext,source){
   host.replaceChildren();const text=new TextDecoder().decode(source.buffer.slice(0,200000));if(['md','markdown'].includes(ext)){markdownView(host,file,text,file.size>200000,file.markdownContext);return;}textView(host,file,text,file.size>200000);
 }
 function renderHTML(host,file){
   const current=cachedSource(file.id);if(current){showHTML(host,file,current);return;}
-  sourceFor(file,file.sourceUrl).then(source=>{if(preview?.fileId!==file.id)return;if(!source){setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');return;}showHTML(host,file,source);}).catch(()=>{if(preview?.fileId===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
+  sourceFor(file,file.sourceUrl).then(source=>{if(preview?.file.id!==file.id)return;if(!source){setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');return;}showHTML(host,file,source);}).catch(()=>{if(preview?.file.id===file.id)setTrustedHTML(host,'<div class="preview-unavailable">Preview unavailable. Download the original file.</div>');});
 }
 // The server decides whether a page has a preview: `htmlView` shows it only
 // with the file's preview address.
 function showHTML(host,file,source){
   htmlView(host,file,new TextDecoder().decode(source.buffer));
+  // The page takes the keys, as in a tab of its own: Space scrolls it, and doesn't press Close.
+  if(document.activeElement===find(preview.layer,'[data-file-close]'))find(host,'iframe')?.focus({preventScroll:true});
 }
 
 async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialog')?.querySelector('.file-tools')){
@@ -217,14 +296,24 @@ async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialo
 }
 
 /**
- * Close the file dialog with Escape and on a new address, and keep Tab inside
- * it while it shows. When the session ends or another person signs in, close
- * it and forget the cached file bytes, whatever page opened it.
+ * Close the file view with Escape and on a new address, and keep Tab inside it
+ * while it shows. When the session ends or another person signs in, close it
+ * and forget the cached file bytes, whatever page opened it. Also answer the
+ * HTML pages that show here or inside a page, where `notify` says why a link
+ * didn't open.
  * @param {Document} doc
  * @param {{data:{session?:{id?:string}|null},subscribe:(listener:(change:any)=>void)=>unknown}} transport
+ * @param {(text:string)=>void} notify
  */
-export function installPreviews(doc,transport){
-  doc.addEventListener('keydown',e=>{if(!preview)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(preview.hideRetentionHelp?.())return;closePreview();}trapFocus(e,/** @type {HTMLElement[]} */ ([...doc.querySelectorAll('.file-dialog button:not(:disabled),.file-dialog a[href],.file-dialog input:not(:disabled),.file-dialog summary,.file-dialog [tabindex="0"]')]).filter(el=>!el.closest('[hidden]')&&el.getClientRects().length));},true);
+export function installPreviews(doc,transport,notify){
+  const escape=()=>{if(!preview.hideRetentionHelp?.())closePreview();};
+  doc.addEventListener('keydown',e=>{
+    // A question over the view takes the keys.
+    if(!preview||preview.layer.inert)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();escape();}
+    trapFocus(e,/** @type {HTMLElement[]} */ ([...doc.querySelectorAll('.file-dialog button:not(:disabled),.file-dialog a[href],.file-dialog input:not(:disabled),.file-dialog summary,.file-dialog [tabindex="0"]')]).filter(el=>!el.closest('[hidden]')&&el.getClientRects().length));
+  },true);
+  installHtmlPages(doc,{notify,onEscape:frame=>{if(preview?.layer.contains(frame)&&!preview.layer.inert)escape();}});
   doc.defaultView.addEventListener('hashchange',closePreview);
   let session=transport.data.session?.id;
   transport.subscribe(change=>{if(change?.type==='auth'&&session!==transport.data.session?.id){session=transport.data.session?.id;resetPreviews();}});
@@ -242,14 +331,14 @@ export function mountInlinePreview(host,file,tools,session){
   return ()=>disposePreview(owner);
 }
 
-/** The file the dialog shows, and what opened it, or null. */
-export const shownPreview=()=>preview?{fileId:preview.fileId,key:preview.key??null}:null;
+/** The file that the file view shows, and what opened it, or null. */
+export const shownPreview=()=>preview?{file:preview.file,key:preview.key??null}:null;
 
-/** Close the dialog when the person may no longer see its file. */
+/** Close the file view when the person may no longer see its file. */
 export function checkPreviewAccess(){if(preview&&!preview.canRead())closePreview();}
 
 /** Forget the bytes of a file, such as one that was deleted. @param {string} id */
 export function forgetPreview(id){sources.delete(id);}
 
-/** Close the dialog and forget every file, as when the person changes. */
+/** Close the file view and forget every file, as when the person changes. */
 export function resetPreviews(){closePreview();sources.clear();}

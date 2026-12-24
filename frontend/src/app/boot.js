@@ -100,7 +100,7 @@ installKnowledgeController({runtime:runtimeHooks,getApp:()=>app});
 installTooltips(document);
 installSaveShortcut(document,recovery);
 installDisclosures(document);
-installPreviews(document,runtimeHooks);
+installPreviews(document,runtimeHooks,(text)=>app?.toast(text,'info'));
 
 runtimeHooks.subscribe(change=>{
   const boardChanged=change.type==='sse'&&change.kind!=='inbox.changed'&&!['comment','attachment','knowledge_source'].includes(change.entityType)

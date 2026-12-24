@@ -6,36 +6,32 @@
 (() => {
   document.currentScript.remove();
   const post = parent.postMessage.bind(parent), app = location.origin;
-  const tell = (type, address) => post({ oneloop: type, address }, app);
-
-  const openInApp = (address) => {
-    let url;
-    try { url = new URL(address, document.baseURI); } catch { return; }
-    if (/^https?:$/.test(url.protocol)) tell('open', url.href);
-  };
+  /** Asks the app to open `address`, as it is written. */
+  const open = (address) => post({ oneloop: 'open', address: String(address) }, app);
   window.open = (address) => {
-    if (address) openInApp(address);
+    if (address) open(address);
     return null;
   };
 
   // The browser would load a link in the page's own frame, where the app
   // refuses other sites, and the page would be gone. It keeps the links that
   // stay inside the page, and the page keeps those it handles itself.
-  const follow = (event) => {
-    if (event.defaultPrevented || event.type === 'auxclick' && event.button !== 1) return;
-    const link = event.composedPath().find((node) => node.matches?.('a[*|href], area[href]'));
-    const address = link && (link.getAttribute('href') ?? link.getAttribute('xlink:href'));
-    if (!link || /^\s*(#|javascript:)/i.test(address)) return;
+  const linkOf = (event) => event.composedPath().find((node) => node.matches?.('a[*|href], area[href]'));
+  const follow = (event, link) => {
+    if (!link || event.defaultPrevented || event.button > 1) return;
+    const address = link.getAttribute('href') ?? link.getAttribute('xlink:href');
+    if (/^\s*(#|$|javascript:)/i.test(address)) return;
     event.preventDefault();
-    openInApp(address);
+    open(address);
   };
   for (const type of ['click', 'auxclick']) {
-    addEventListener(type, follow);
+    addEventListener(type, (event) => follow(event, linkOf(event)));
     // A page may stop a click on its way here, such as one on a link inside a
     // row that can be pressed itself. The link still opens.
     addEventListener(type, (event) => {
+      const link = linkOf(event);
       for (const stop of ['stopPropagation', 'stopImmediatePropagation']) {
-        event[stop] = () => { Event.prototype[stop].call(event); queueMicrotask(() => follow(event)); };
+        event[stop] = () => { Event.prototype[stop].call(event); queueMicrotask(() => follow(event, link)); };
       }
     }, true);
   }
@@ -48,7 +44,7 @@
     changes.observe(document, { attributes: true, childList: true, subtree: true });
     setTimeout(() => {
       changes.disconnect();
-      if (!used && !event.defaultPrevented) tell('escape');
+      if (!used && !event.defaultPrevented) post({ oneloop: 'escape' }, app);
     });
   }, true);
 

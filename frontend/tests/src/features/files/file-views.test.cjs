@@ -37,10 +37,10 @@ test('the preview sequence spans every previewable format and keeps its shell', 
   // Download-only and cleaned records are skipped.
   task.attachments.push({ id: 'cleaned-test', name: 'old.txt', previewKind: 'text', state: 'cleaned' });
   open('README.md'); assert.equal(d.querySelector('[data-file-position]').textContent, 'File 1 of 5'); assert(d.querySelector('[data-file-prev]').disabled);
-  const shell = d.querySelector('.file-dialog'), scrim = d.querySelector('.file-overlay>.scrim'); d.querySelector('[data-file-details]').click();
+  const shell = d.querySelector('.file-dialog'), layer = d.querySelector('.file-overlay'); d.querySelector('[data-file-details]').click();
   for (const name of ['broken.json', 'source.ts', 'Dockerfile', 'report.html']) {
     d.querySelector('[data-file-next]').click(); assert.equal(d.querySelector('#file-preview-title').textContent, name);
-    assert.strictEqual(d.querySelector('.file-dialog'), shell); assert.strictEqual(d.querySelector('.file-overlay>.scrim'), scrim); assert.equal(d.querySelector('[data-file-details]').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(d.querySelector('.file-dialog'), shell); assert.strictEqual(d.querySelector('.file-overlay'), layer); assert.equal(d.querySelector('[data-file-details]').getAttribute('aria-expanded'), 'true');
   }
   assert(d.querySelector('[data-file-next]').disabled); d.querySelector('[data-file-prev]').click(); assert.equal(d.querySelector('#file-preview-title').textContent, 'Dockerfile'); assert(!d.querySelector('iframe')); close();
 });
@@ -78,18 +78,19 @@ test('Markdown can\'t point a label or a control at the app\'s own elements', as
   assert.deepEqual(clicks, [], 'the label reaches nothing outside the file');
 });
 
-test('HTML previews frame the server preview in a sandbox, open it from the cache and reload it', async () => {
+test('an HTML preview opens from the browser\'s copy, reloads on demand and stays as it was behind its source', async () => {
   const { d, file, open, close } = await taskWithFiles();
   file('report.html').htmlPreviewUrl = '/api/attachments/report/preview/html';
+  const shown = () => { const { pathname, search } = new URL(d.querySelector('.document-preview iframe').src); return pathname + search; };
   open('report.html');
   await waitFor(() => d.querySelector('iframe'), 'the preview loads');
-  let frame = d.querySelector('iframe');
-  assert.equal(frame.getAttribute('sandbox'), ''); assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
+  const first = d.querySelector('iframe');
   // The same address each time, so the browser's copy serves it again.
-  assert.equal(new URL(frame.src).href, new URL('/api/attachments/report/preview/html', frame.src).href); assert(!frame.hasAttribute('srcdoc'));
-  d.querySelector('[data-html-restart]').click(); assert(!frame.isConnected); frame = d.querySelector('iframe'); assert.equal(new URL(frame.src).pathname, '/api/attachments/report/preview/html'); assert.equal(new URL(frame.src).searchParams.get('reload'), '1');
-  d.querySelector('[data-view-source]').click(); assert(!frame.isConnected); assert(!d.querySelector('.document-preview iframe')); assert(d.querySelector('[data-html-restart]').hidden);
-  d.querySelector('[data-view-preview]').click(); frame = d.querySelector('.document-preview iframe'); assert.equal(new URL(frame.src).search, ''); assert(!d.querySelector('[data-html-restart]').hidden); close();
+  assert.equal(shown(), '/api/attachments/report/preview/html'); assert(!first.hasAttribute('srcdoc'));
+  d.querySelector('[data-html-restart]').click(); assert(!first.isConnected); assert.equal(shown(), '/api/attachments/report/preview/html?reload=1');
+  const page = d.querySelector('iframe');
+  d.querySelector('[data-view-source]').click(); assert(page.closest('.document-preview').hidden); assert(d.querySelector('[data-html-restart]').hidden);
+  d.querySelector('[data-view-preview]').click(); assert.strictEqual(d.querySelector('.document-preview:not([hidden]) iframe'), page); assert(!d.querySelector('[data-html-restart]').hidden); close();
 });
 
 test('large Markdown previews are bounded in both modes', async () => {
@@ -300,6 +301,7 @@ function lazyPreviews() {
   const dom = new JSDOM('<!doctype html><div id="host"></div>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
   const d = w.document, host = d.getElementById('host');
   w.matchMedia = () => ({ matches: true });
+  w.fetch = async () => ({ ok: false });
   const views = importModule(dom, 'src/features/files/file-views.js');
   const loaded = [], append = d.head.append.bind(d.head);
   const state = { failMath: true };
@@ -349,10 +351,9 @@ test('HTML previews keep Source usable without parsing, and show nothing without
   const create = d.implementation.createHTMLDocument.bind(d.implementation);
   d.implementation.createHTMLDocument = (...args) => { parses++; return create(...args); };
   views.htmlView(host, { name: 'server.html', size: 20, htmlPreviewUrl: '/api/attachments/f/preview' }, '<h1>Source</h1>');
-  assert(host.querySelector('iframe').src.includes('/api/attachments/f/preview')); assert.equal(host.querySelector('iframe').getAttribute('sandbox'), '');
+  assert(host.querySelector('iframe').src.includes('/api/attachments/f/preview'));
   host.querySelector('[data-html-restart]').click(); host.querySelector('[data-view-source]').click();
-  assert(!host.querySelector('iframe')); assert.equal(host.querySelector('.html-source').textContent, '<h1>Source</h1>');
-  host.querySelector('[data-view-preview]').click();
+  assert.equal(host.querySelector('.html-source').textContent, '<h1>Source</h1>');
   views.htmlView(host, { name: 'local.html', size: 20 }, '<h1>Local</h1><iframe src="bad"></iframe>');
   assert(!host.querySelector('iframe')); assert.match(host.querySelector('.preview-unavailable').textContent, /Preview unavailable/);
   assert(host.querySelector('[data-html-restart]').hidden); assert.equal(host.querySelector('.html-source').textContent, '<h1>Local</h1><iframe src="bad"></iframe>');

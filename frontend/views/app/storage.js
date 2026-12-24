@@ -3,7 +3,8 @@
    cleanup of temporary files. */
 
 import { errorMessage } from '../../src/app/action-feedback.js';
-import { byteSize as size, displayText, fileIcons as icons } from '../../src/features/files/preview.js';
+import { displayText } from '../../src/app/markup.js';
+import { byteSize as size, fileIcons as icons } from '../../src/features/files/preview.js';
 import { UIAction, esc, formatInstant } from './format.js';
 import { App, D, me, recovery, runtime } from './model.js';
 

@@ -3,11 +3,12 @@
    and opening them in the file dialog. */
 
 import { errorMessage, retryableFailure } from '../../src/app/action-feedback.js';
+import { displayText } from '../../src/app/markup.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { sortable } from '../../src/app/sortable.js';
 import {
-  byteSize as size, canPreview, closePreview, displayText, fileExtension as extension, fileIcons as icons, forgetPreview,
-  previewFile, shownPreview,
+  byteSize as size, canPreview, closePreview, fileExtension as extension, fileIcons as icons, forgetPreview,
+  offerNewVersion, previewFile, shownPreview,
 } from '../../src/features/files/preview.js';
 import { UIAction, esc, formatInstant, setHTML } from './format.js';
 import { App, D, canReadTask, hasPermission, recovery, runtime, taskById, taskTrack } from './model.js';
@@ -48,7 +49,8 @@ const transport=()=>runtime().transport.api;
 /** Whether the person may change `taskId`'s attachments. */
 const canEdit=taskId=>hasPermission('manage_board',taskTrack(taskById(taskId))?.projectId);
 const escape=value=>esc(displayText(value));
-const available=task=>(task.attachments||[]).filter(f=>!f.state||f.state==='available');
+const isAvailable=file=>!file.state||file.state==='available';
+const available=task=>(task.attachments||[]).filter(isAvailable);
 
 const serverFile=file=>({id:file.id,name:file.name,size:file.size,type:file.mediaType,previewKind:file.previewKind,checksum:file.checksum,ephemeral:file.isEphemeral,uploadedBy:file.uploadedBy,uploadedAt:file.uploadedAt*1000,lastAccessAt:file.lastAccessedAt*1000,state:file.state,revision:file.revision,url:file.contentUrl||file.downloadUrl,downloadUrl:file.downloadUrl,contentUrl:file.contentUrl,thumbnailUrl:file.thumbnailUrl,sourceUrl:file.sourceUrl,htmlPreviewUrl:file.htmlPreviewUrl});
 // A live update replaces task objects, so a reply finds its task again by id.
@@ -75,11 +77,7 @@ function loadAttachments(taskId,force=false,background=false){
     const current=currentTask();if(!current)return;
     if(edits(taskId).count!==editsBefore||edits(taskId).waiting){refreshPending.set(taskId,(refreshPending.get(taskId)??true)&&background);return;}
     setFiles(current,(result.items||[]).map(serverFile));attachmentsRead.add(internalId);
-    const shown=shownPreview();
-    if(shown?.key===taskId){
-      const file=current.attachments.find(item=>item.id===shown.fileId);
-      if(!file||file.state!=='available')closePreview();else syncRetention(taskId,file);
-    }
+    followShownFile(taskId);
     refreshAttachments(taskId);
   }).catch(error=>{
     const current=currentTask();if(!current)return;
@@ -98,6 +96,22 @@ function loadAttachments(taskId,force=false,background=false){
   });
   loading.set(taskId,request);
 }
+/**
+ * Keep the file view with the files of its task, which were read again. When
+ * the shown file is gone, a newer one with its name took its place, such as
+ * the next version of a report, and the view offers that one. Without one,
+ * it closes and says why.
+ */
+function followShownFile(taskId){
+  const shown=shownPreview();if(shown?.key!==taskId)return;
+  const files=taskById(taskId).attachments,file=files.find(item=>item.id===shown.file.id);
+  if(file&&isAvailable(file)){syncRetention(taskId,file);return;}
+  const newer=files.filter(item=>isAvailable(item)&&item.name===shown.file.name&&item.uploadedAt>=shown.file.uploadedAt).sort((a,b)=>b.uploadedAt-a.uploadedAt)[0];
+  if(newer){offerNewVersion(()=>previewAttachment(taskId,newer.id));return;}
+  closePreview();reportUnavailable(file);
+}
+/** Say that `file` can't be shown: cleaned up, or no longer among the task's files. */
+function reportUnavailable(file){App.toast(...file?.state==='cleaned'?['This temporary file was cleaned up','info']:['This attachment is no longer available','error']);}
 /** Read the files of task `id` again, as they changed elsewhere; the open task page shows them. */
 export function reloadAttachments(id){loadAttachments(id,true,true);}
 /**
@@ -158,7 +172,7 @@ function setTemporary(taskId,fileId,value){
 // the untrusted preview body, so the preview's switch gets its handler here.
 function syncRetention(taskId,file){
   document.querySelectorAll('[data-attachment-id]').forEach(row=>{if(row.dataset.attachmentId!==file.id)return;const toggle=row.querySelector('.retention-switch');if(toggle){toggle.setAttribute('aria-checked',String(file.ephemeral));toggle.dataset.args=JSON.stringify([taskId,file.id,!file.ephemeral]);}});
-  if(shownPreview()?.fileId===file.id){const toggle=document.querySelector('[data-file-ephemeral]');if(toggle){toggle.setAttribute('aria-checked',String(file.ephemeral));toggle.onclick=()=>setTemporary(taskId,file.id,!file.ephemeral);}const value=document.querySelector('[data-file-retention]');if(value)value.textContent=file.ephemeral?'Temporary':'Permanent';}
+  if(shownPreview()?.file.id===file.id){const toggle=document.querySelector('[data-file-ephemeral]');if(toggle){toggle.setAttribute('aria-checked',String(file.ephemeral));toggle.onclick=()=>setTemporary(taskId,file.id,!file.ephemeral);}const value=document.querySelector('[data-file-retention]');if(value)value.textContent=file.ephemeral?'Temporary':'Permanent';}
 }
 function retentionSwitch(taskId,file,previewControl=false){
   return `<button type="button" class="retention-switch" role="switch" aria-checked="${!!file.ephemeral}" aria-label="Temporary: ${escape(file.name)}" title="Allow this file to be removed when storage is low" ${previewControl?'data-file-ephemeral':UIAction('setAttachmentTemporary',taskId,file.id,!file.ephemeral)}>${icons.clock}<span>Temporary</span><span class="retention-track" aria-hidden="true"></span></button>`;
@@ -195,12 +209,12 @@ function renderAttachments(task,editable){
   return rows||(!editable?'<div class="attachment-empty">No attachments yet</div>':'');
 }
 function previewAttachment(taskId,fileId){
-  if(!D.session||!canReadTask(taskById(taskId))){App.toast('This file is unavailable','error');return;}const task=taskById(taskId),file=task?.attachments?.find(f=>f.id===fileId);if(!file){App.toast('This attachment is no longer available','error');return;}
-  if(file.state&&file.state!=='available'){App.toast(file.state==='cleaned'?'This temporary file was cleaned up':'This attachment is no longer available','info');return;}
+  if(!D.session||!canReadTask(taskById(taskId))){App.toast('This file is unavailable','error');return;}const task=taskById(taskId),file=task?.attachments?.find(f=>f.id===fileId);
+  if(!file||!isAvailable(file)){reportUnavailable(file);return;}
   if(!canPreview(file)){downloadOriginal(taskId,fileId);return;}
   const editable=canEdit(taskId);
   const details=`<dt>File name</dt><dd>${escape(file.name)}</dd><dt>Type</dt><dd>${escape(file.name.split('.').pop().toUpperCase())}</dd><dt>Size</dt><dd>${size(file.size)}</dd><dt>Uploaded by</dt><dd>${escape(D.users.find(u=>u.id===file.uploadedBy)?.name||'Unavailable')}</dd><dt>Uploaded</dt><dd>${file.uploadedAt?formatInstant(file.uploadedAt):'Unavailable'}</dd><dt>Retention</dt><dd class="file-retention-control"><span data-file-retention>${file.ephemeral?'Temporary':'Permanent'}</span>${editable?`${retentionSwitch(taskId,file,true)}<span class="retention-help"><button type="button" class="btn icon" aria-label="About temporary files" aria-expanded="false" aria-describedby="retention-help-text">${icons.info}</button><span id="retention-help-text" role="tooltip">Allow this file to be removed when storage is low.</span></span>`:''}</dd>`;
-  previewFile({file,files:available(task),details,key:taskId,canRead:()=>canReadTask(taskById(taskId)),session:()=>D.session,open:id=>previewAttachment(taskId,id),download:event=>download(event,taskId,fileId)});
+  previewFile({file,place:taskId,files:available(task),details,key:taskId,canRead:()=>canReadTask(taskById(taskId)),session:()=>D.session,open:id=>previewAttachment(taskId,id),download:event=>download(event,taskId,fileId)});
   if(editable)syncRetention(taskId,file);
 }
 function download(event,taskId,fileId){const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);if(!D.session||!canReadTask(taskById(taskId))||!(file?.downloadUrl||file?.url)||file.state&&file.state!=='available'){event.preventDefault();App.toast('File unavailable','error');return false;}return true;}
@@ -325,7 +339,7 @@ function clearAccount(){jobs.splice(0).forEach(job=>{job.cancelled=true;job.read
 
 Object.assign(App, {
   reorderAttachment,openAttachment,previewAttachment,downloadAttachment:download,setAttachmentTemporary:setTemporary,
-  delAttachment(id,index){const task=taskById(id),file=task?.attachments?.[index];if(!editableAttachment(id,file?.id,true))return;askConfirmation({title:'Delete attachment?',text:`${displayText(file.name)} will be deleted. You can undo this right after.`,action:'Delete attachment',confirm:()=>{if(!editableAttachment(id,file.id,true))return;if(!sameTask(id,task)){App.toast('This task is no longer available.','error');return;}transport().deleteAttachment(file.id,{expectedRevision:file.revision,idempotencyKey:file.deleteKey ||= crypto.randomUUID()}).then(()=>{const current=sameTask(id,task);if(current){editedHere(id);setFiles(current,current.attachments.filter(item=>item.id!==file.id));}forgetPreview(file.id);if(shownPreview()?.fileId===file.id)closePreview();refreshAttachments(id);App.offerUndo('Attachment deleted',again=>restoreAttachment(id,task,file,again));}).catch(error=>{if(error?.status===404||error?.status===409||error?.uncertain)loadAttachments(id,true);App.toast(errorMessage(error,'Attachment could not be deleted.'),'error');});}});},
+  delAttachment(id,index){const task=taskById(id),file=task?.attachments?.[index];if(!editableAttachment(id,file?.id,true))return;askConfirmation({title:'Delete attachment?',text:`${displayText(file.name)} will be deleted. You can undo this right after.`,action:'Delete attachment',confirm:()=>{if(!editableAttachment(id,file.id,true))return;if(!sameTask(id,task)){App.toast('This task is no longer available.','error');return;}transport().deleteAttachment(file.id,{expectedRevision:file.revision,idempotencyKey:file.deleteKey ||= crypto.randomUUID()}).then(()=>{const current=sameTask(id,task);if(current){editedHere(id);setFiles(current,current.attachments.filter(item=>item.id!==file.id));}forgetPreview(file.id);if(shownPreview()?.file.id===file.id)closePreview();refreshAttachments(id);App.offerUndo('Attachment deleted',again=>restoreAttachment(id,task,file,again));}).catch(error=>{if(error?.status===404||error?.status===409||error?.uncertain)loadAttachments(id,true);App.toast(errorMessage(error,'Attachment could not be deleted.'),'error');});}});},
   chooseAttachments(){document.getElementById('attIn')?.click();},
   attachFiles(id,input){if(!canEdit(id)){App.toast('You no longer have permission to upload attachments','error');return;}for(const file of [...input.files]){const job={id:'upload-'+(++next),taskId:id,file,owner:D.session?.userId,ephemeral:false,state:'queued',progress:0};jobs.push(job);start(job);}input.value='';},
 });

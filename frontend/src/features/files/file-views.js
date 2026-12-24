@@ -2,13 +2,13 @@
 
 /**
  * How attachments and Knowledge show a file's text: rendered Markdown, an
- * HTML page in an opaque-origin sandbox without scripts, or plain text.
- * Originals stay unchanged. Task and epic descriptions use the same
- * Markdown renderer.
+ * HTML page in a frame of its own (html-page.js), or plain text. Originals
+ * stay unchanged. Task and epic descriptions use the same Markdown renderer.
  */
 
 import { UIMotion } from '../../app/motion.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
+import { htmlFrame } from './html-page.js';
 
 /** The browser libraries that Markdown previews load on demand, as globals. */
 const vendor = /** @type {any} */ (globalThis);
@@ -459,10 +459,10 @@ export function htmlView(host,file,text){
   // again; **Reload preview** asks for a new copy.
   const start=(reload=false)=>{
     if(!file.htmlPreviewUrl){setTrustedHTML(ui.view,'<p class="preview-unavailable">Preview unavailable. Download the original file.</p>');return;}
-    const frame=document.createElement('iframe');frame.className='html-preview';frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'; payment 'none'");frame.title=file.name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')+' preview';frame.tabIndex=0;
-    const url=new URL(file.htmlPreviewUrl,location.href);if(reload)url.searchParams.set('reload','1');frame.src=url.href;ui.view.replaceChildren(frame);
+    ui.view.replaceChildren(htmlFrame(file,reload));
   };
-  ui.onMode(rendered=>{restart.hidden=!rendered||!file.htmlPreviewUrl;if(rendered){if(!ui.view.firstChild)start();}else ui.view.replaceChildren();});
+  // The page runs on behind its source, so it comes back as it was left.
+  ui.onMode(rendered=>{restart.hidden=!rendered||!file.htmlPreviewUrl;});
   restart.onclick=()=>start(true);start();
 }
 

@@ -66,8 +66,7 @@
 .knowledge-preview-actions .btn.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; min-height:36px; padding:0; color:var(--ink); background:var(--glass-2); border:1px solid rgb(var(--tone-rgb) / 0.08); border-radius:var(--radius-sm); }
 .knowledge-preview-actions .btn.icon:hover { background:var(--fill-selected); border-color:var(--line-strong); }
 .knowledge-preview-actions .btn.icon svg { width:18px; height:18px; stroke-width:1.8; }
-.knowledge-preview-modes .html-preview-tools { border:0; padding:0; background:none; }
-.knowledge-preview-modes .image-controls,.knowledge-preview-modes .pdf-controls { padding:0; border:0; background:none; gap:12px; min-height:30px; }
+.knowledge-preview-modes .image-controls,.knowledge-preview-modes .pdf-controls { min-height:30px; }
 .knowledge-preview-modes .preview-position { font-size:var(--text-sm); color:var(--ink-muted); }
 .knowledge-preview-modes .btn { border-radius:6px; color:var(--ink-muted); }
 .knowledge-preview-modes .btn.icon { width:30px; height:30px; min-height:30px; padding:5px; }
