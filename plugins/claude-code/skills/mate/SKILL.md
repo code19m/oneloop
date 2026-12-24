@@ -33,17 +33,18 @@ Your task's Activity shows the user how long each stage worked and waited, from 
 | Work in a stage starts | `Plan started`; `Review started`; `Fix started`, when findings, a failed gate or the user's changes send you back; `Tests started`, for the full gate; "Report started", a name of your own with `starts: "review"` |
 | A stage runs on for 2 hours | The part that is done, under a name of your own, such as "Server done". After 2 hours without an event, work counts as no activity |
 | The work stops for the user | `Question asked`, `Plan ready`; `Result ready`, when a changed result is ready and the card is still In Review |
-| The user answers | `Question answered`, `Plan approved`, `Plan changes requested`, `Result approved` or `Changes requested`, with `at`: the time of the user's message |
+| The user answers | `Question answered`, `Plan approved`, `Plan changes requested`, `Result approved` or `Changes requested`, with `at`: the time of the user's message, to the second |
+| You go on after a stop, such as a night or a usage limit | `Session started` |
 | Something comes out | `Tests passed` or `Tests failed`, for the full gate; `Pull request opened`, with its link |
 | The plan turns | `Problem found` or `Scope changed` |
 
 Don't log:
 
 - small steps: an edit, a commit, a targeted test run, a rerun, one finding or its fix, a PR update, anything else under about 10 minutes;
-- what the card records itself: its moves (In Progress starts Build, In Review waits for the user, Done ends the time), blocks, files and comments;
+- what the card records itself: its moves (In Progress starts Build, In Review waits for the user, Done ends the time), its blocks, such as for a teammate or another task, its files and its comments;
 - the work of your subagents, who log nothing either.
 
-A planned task comes to about 10 events, a small one to 3 or 4. In a batch, log on the task that the event is about, or on the first one when it is about them all. Never delete an event: for a wrong one, ask the user to remove it with × on the task's page, then log the right one.
+A planned task comes to about 10 events, a small one to 3 or 4. In a batch, log an event on each task it is about. Never delete an event: for a wrong one, ask the user to remove it with × on the task's page, then log the right one.
 
 ## Plan
 

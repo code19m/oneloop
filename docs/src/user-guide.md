@@ -277,7 +277,8 @@ time went.
   worked and, next to an hourglass, how long the task waited. **2×** means that
   the task was in the stage twice. Click a box to go to its events.
 - In the list, each row is one time in a stage. A closed row shows the last event
-  logged there. Click a row to open or close it.
+  logged there or, without one, the last move or block of the card. Click a row
+  to open or close it.
 - A move to **In Progress** starts Build. A move to **In Review** starts
   Review, which then waits for someone to check. The Board can't know more than
   that, so log the rest.
@@ -303,9 +304,9 @@ How the time counts:
   the next event, is **No activity**.
 - The time before work starts is **In queue** and belongs to no stage, also while
   the task is **Blocked** then.
-- Once work has started, a task waits while it is **Blocked**, while its plan or
-  its result waits for approval, and after an event such as **Waiting for a
-  person**.
+- Once work has started, a task waits while it is **Blocked**, from **Plan
+  ready** or a move to **In Review** until work goes on, and after an event such
+  as **Waiting for a person**.
 - The times stop when the task is **Done**, and go on if its card moves back.
 
 ### Undo a deletion

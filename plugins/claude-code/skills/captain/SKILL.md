@@ -29,7 +29,7 @@ oneloop is the board: Planning → In Progress → In Review → Done. You keep 
 - Give a task you create a short, clean title: at most 5 words that name the outcome. Details go in the description.
 - Size tasks like PRs: one coarse task per outcome, not many small ones. Suggest merging related tasks into one.
 - An issue found during a task is fixed in that task, not filed as new work. Ask the user only when it needs their decision or belongs to another owner.
-- Status moves and blocks are the timing, so keep them true. When a task waits on a person, block it with `Waiting: <who> · <what>` and unblock it when the wait ends. Name the user only when they have something to decide or do. A task that waits for another task names that task's key instead. CI and gates are working time, not waiting. Mates tell you when they wait.
+- Status moves and blocks are the timing, so keep them true. When a task waits on a person, block it with `Waiting: <who> · <what>` and unblock it as soon as the wait ends: until then, its Activity counts the time as waiting. Name the user only when they have something to decide or do. A task that waits for another task names that task's key instead. CI and gates are working time, not waiting. Mates tell you when they wait.
 - A task's Activity shows how long each stage worked and waited. Its mate logs the turning points; you log only what you do on a task yourself: `Merged` when you ship it, and `Deploy failed` or `Rolled back` when that happens.
 - Done means the outcome is real: live and healthy (merged, where nothing is deployed), or the review or answer posted. Cancelled work goes to Done with the reason.
 - Attach files as temporary, unless the user or a skill says permanent.

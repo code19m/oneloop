@@ -373,14 +373,16 @@ schema describes the payload of each operation.
   case, or a name of your own, which can start a stage or a wait with `starts`.
   The tool's input schema lists the ready names with what each one does. Log an
   event when it happens; `at`, in Unix seconds, is for one that happened
-  earlier. The answer has the `place` that the event put the task in, and what
-  its time counts as while it is `running`. An event has no edits: to correct
-  your own, delete it with `task.event.delete`, which needs Delete access, and
-  log it again.
+  earlier. The answer has the `place` that the event put the task in and, while
+  its time runs, `running`: `work`, `waiting` or, before a stage starts,
+  `queued`. An event has no edits: to correct your own, delete it with
+  `task.event.delete`, which needs Delete access, and log it again.
 - **Times.** The first page of `read_activity` for a task says where its time
-  went: the minutes before work started, as `queuedMinutes`, and in `stages`
-  the `visits` to each stage with their minutes of `work`, of `waiting` and with
-  `noActivity`. It also has the newest 100 logged `events`, the oldest first.
+  went: `queuedMinutes` in the queue and, in `stages`, how many `visits` each
+  stage had, with its `minutes` of `work`, `waiting` and `noActivity`. It also
+  has the newest 100 logged `events`, the oldest first. An event's `minutes`
+  last until the next event, and are left out when there are none. `silentAt` is
+  when its work stops counting, and `failed` marks one such as `Tests failed`.
 - **Mentions.** A mention names the member by ID and marks its place in the
   text. A name alone doesn't notify anyone. `@everyone` has a
   [rate limit](reference.md#limits) in each project.
