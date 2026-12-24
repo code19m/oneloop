@@ -246,10 +246,10 @@ a { color: var(--accent); text-decoration: none; }
 .btn.icon { width:var(--button-height);height:var(--button-height);min-width:var(--button-height);flex-shrink:0;padding:5px;border-radius:8px; }
 .btn > svg { flex-shrink: 0; }
 @media (hover: hover) {
-  .btn:hover:not(:disabled) { background: var(--btn-hover); }
+  .btn:hover:not(:disabled,[aria-disabled=true]) { background: var(--btn-hover); }
 }
-.btn:active:not(:disabled) { background: var(--btn-pressed); }
-.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:active:not(:disabled,[aria-disabled=true]) { background: var(--btn-pressed); }
+.btn:is(:disabled,[aria-disabled=true]) { opacity: 0.4; cursor: default; }
 /* Project selection is a field, not an action button. */
 .switcher-btn.btn {
   --btn-bg: transparent;
@@ -1289,9 +1289,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 :root .description-content .markdown-body.markdown-body > :first-child { margin-top:0; }
 :root .description-content .markdown-body.markdown-body > :last-child { margin-bottom:0; }
 :root .description-content .markdown-body.markdown-body a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums; }
-/* In comments and block reasons, a link's focus ring stays close to it, and a key keeps its line's height. */
-:is(.cmt-body,.task-block p) a:focus-visible { outline-offset:0; }
-:is(.cmt-body,.task-block p) a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums;line-height:1; }
+/* In comments, block reasons and events, a link's focus ring stays close to it, and a key keeps its line's height. */
+:is(.cmt-body,.task-block p,.feed-note) a:focus-visible { outline-offset:0; }
+:is(.cmt-body,.task-block p,.feed-note) a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums;line-height:1; }
 .task-layout .task-attachments,.task-layout .task-activity { border-top:1px solid var(--line-strong);padding-top:24px; }
 .task-layout .task-attachments h2 .btn { font-size:var(--text-label);min-height:30px;padding:4px 10px; }
 .task-layout .access-note { font-family:var(--font-sans);font-size:var(--text-label);color:var(--ink-muted); }

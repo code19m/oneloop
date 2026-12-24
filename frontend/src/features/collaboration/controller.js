@@ -13,6 +13,8 @@ const chronological = (left, right) => left.ts - right.ts || String(left.id ?? '
 // What a live read of an open task reads: the whole projection, or the task,
 // its comments, its activity or its files.
 const READ_ALL = 1, READ_TASK = 2, READ_COMMENTS = 4, READ_ACTIVITY = 8, READ_FILES = 16;
+/** The records whose changes no card, plan, Pool or account screen shows: a task's page and the Knowledge base follow theirs themselves. */
+export const ONLY_ON_THEIR_PAGE = ['comment', 'attachment', 'knowledge_source', 'task_event'];
 
 /** @param {any} comment */
 function mapComment(comment) {
@@ -303,10 +305,29 @@ export function installCollaborationController({ transport, recovery, eventSourc
   }
   const restoreComment=(input)=>once(`restore:${input.comment.id}`,()=>performRestoreComment(input));
 
-  /** Read the activity of `task` again after a change made here, if its page is still open. */
+  /** Read `parts` of the open `task` again, in one read with those that other changes ask for at the same time. */
+  function readAgain(task,parts){
+    const id=task.internalId,{projectId}=app.context(),session=currentSession(),route=routeKey,left=()=>session!==currentSession()||route!==routeKey;
+    return scheduleLiveRead(`task:${session}:${id}`,parts,async flags=>{
+      if(left())return;
+      if(flags&READ_ALL){const loaded=await transport.reload({projectId,background:true});if(loaded?.stale)return;}
+      const current=currentTask(id);
+      if(left()||!current)return;
+      const next=flags&READ_TASK&&!(flags&READ_ALL)?await readCanonicalTask(current):current;
+      if(!next||left())return;
+      // A full refresh draws the files again with the page.
+      if(flags&READ_FILES&&!(flags&READ_ALL))facade?.taskFiles?.(next.id);
+      const comments=!!(flags&(READ_ALL|READ_COMMENTS)),activity=!!(flags&(READ_ALL|READ_ACTIVITY));
+      if(comments||activity){
+        const targets=comments?[...changedComments]:[];if(comments)changedComments.clear();
+        await readTask(next,{background:true,targetCommentIds:targets,reconcile:!!(flags&READ_ALL),comments,activity});
+      }
+    });
+  }
+  /** Read the activity of `task` again after a change made here, if its page is still open. The change's own hint shares the read. */
   async function readActivityAgain(task){
     const context=app?.context?.();
-    if(context?.view==='task'&&context.taskId===task.id)await readTask(task,{background:true,comments:false});
+    if(context?.view==='task'&&context.taskId===task.id)await readAgain(task,READ_ACTIVITY);
   }
 
   /**
@@ -458,31 +479,14 @@ export function installCollaborationController({ transport, recovery, eventSourc
       if(!metadataChange&&hint.taskId&&hint.taskId!==task.internalId)return;
       const parts=kind==='reconcile'||metadataChange?READ_ALL:taskPageParts(hint);
       if(!parts)return;
-      const session=currentSession(),route=routeKey;
       // A new comment comes with the latest page; any other may be on an older one.
       if(hint.entityType==='comment'&&hint.entityId&&hint.entityRevision!==1)changedComments.add(hint.entityId);
-      scheduleLiveRead(`task:${session}:${task.internalId}`,parts,async flags=>{
-        if(session!==currentSession()||route!==routeKey)return;
-        if(flags&READ_ALL){const loaded=await transport.reload({projectId:context.projectId,background:true});if(loaded?.stale)return;}
-        if(session!==currentSession()||route!==routeKey)return;
-        const current=currentTask(context.taskId);
-        if(!current)return;
-        const next=flags&READ_TASK&&!(flags&READ_ALL)?await readCanonicalTask(current):current;
-        if(!next||session!==currentSession()||route!==routeKey)return;
-        // A full refresh draws the files again with the page.
-        if(flags&READ_FILES&&!(flags&READ_ALL))facade?.taskFiles?.(next.id);
-        const comments=!!(flags&(READ_ALL|READ_COMMENTS)),activity=!!(flags&(READ_ALL|READ_ACTIVITY));
-        if(comments||activity){
-          const targets=comments?[...changedComments]:[];if(comments)changedComments.clear();
-          await readTask(next,{background:true,targetCommentIds:targets,reconcile:!!(flags&READ_ALL),comments,activity});
-        }
-      });
+      void readAgain(task,parts);
       return;
     }
     // These hints cannot change cards, timeline planning, Pool or account screens.
     if(kind==='activity.changed'){
-      // Knowledge syncs refresh only the Knowledge page, which follows them itself.
-      if(['comment','attachment','knowledge_source'].includes(hint.entityType))return;
+      if(ONLY_ON_THEIR_PAGE.includes(hint.entityType))return;
       // Besides its task's page, a checklist shows only as a Board card's counts.
       if(hint.entityType==='checklist'&&context.view!=='board')return;
       const accessChange=['project','membership'].includes(hint.entityType);
@@ -579,7 +583,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
     saveComment,deleteComment,restoreComment,logEvent,removeEvent,restoreEvent,
     loadInbox:(filter)=>readInbox(filter),
     moreInbox:(filter)=>inboxPage.nextCursor?readInbox(filter,{append:true}):Promise.resolve({done:true}),
-    moreComments(id){const task=currentTask(id);return taskPages.get(task?.internalId)?.commentsCursor?readTask(task,{append:true}):Promise.resolve({done:true});},
+    moreComments(id){const task=currentTask(id);return taskPages.get(task?.internalId)?.commentsCursor?once(`older:${task.internalId}`,()=>readTask(task,{append:true})):Promise.resolve({done:true});},
     loadTaskPage(id){const task=currentTask(id);return task?readTask(task):Promise.resolve({done:true});},
     setRead:(id,currentlyRead)=>changeInbox(currentlyRead?'inbox.markUnread':'inbox.markRead',id),
     setArchived:(id,currentlyArchived)=>changeInbox(currentlyArchived?'inbox.restore':'inbox.archive',id),

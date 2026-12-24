@@ -16,7 +16,7 @@ import { createRuntimeHooks } from './runtime-hooks.js';
 import { actionErrorFeedback } from './action-feedback.js';
 import { presentFormError } from './form-feedback.js';
 import { createReadController } from '../data/read-controller.js';
-import { installCollaborationController } from '../features/collaboration/controller.js';
+import { installCollaborationController, ONLY_ON_THEIR_PAGE } from '../features/collaboration/controller.js';
 import { installKnowledgeController } from '../features/knowledge/controller.js';
 import { createRecoveryController } from '../features/recovery/controller.js';
 import { createProjectionReload, createSignInLoad, routeScope as scopeOfRoute } from './projection-reload.js';
@@ -105,7 +105,7 @@ installDisclosures(document);
 installPreviews(document,runtimeHooks);
 
 runtimeHooks.subscribe(change=>{
-  const boardChanged=change.type==='sse'&&change.kind!=='inbox.changed'&&!['comment','attachment','knowledge_source'].includes(change.entityType)
+  const boardChanged=change.type==='sse'&&change.kind!=='inbox.changed'&&!ONLY_ON_THEIR_PAGE.includes(change.entityType)
     ||change.type==='command'&&change.result?.entities?.some((/** @type {{entityType?:string}} */ entity)=>['project','membership','track','epic','milestone','task','taskBlock','poolItem'].includes(entity.entityType));
   if(boardChanged&&app?.context?.().view!=='board')reads.invalidateBoard();
   if(change.type==='live-open')void buildMonitor.check();

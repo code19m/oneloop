@@ -1,7 +1,7 @@
 /* A task's activity: the time of each stage in one strip, everything that happened in one list,
    and the form that logs an event. Work is blue, waiting amber with an hourglass, no activity gray. */
-:root { --time-work:#5b93dd;--time-waiting:#c2933f;--time-silent:#6a6a6a; }
-:root[data-theme="light"] { --time-work:#2867ac;--time-waiting:#b87608;--time-silent:#a3a3a3; }
+:root { --time-work:#5b93dd;--time-waiting:#c2933f;--time-silent:#707070; }
+:root[data-theme="light"] { --time-work:#2867ac;--time-waiting:#b87608;--time-silent:#868686; }
 .task-activity .is-work { --tone:var(--time-work); } .task-activity .is-waiting { --tone:var(--time-waiting); } .task-activity .is-silent { --tone:var(--time-silent); }
 .task-layout .task-activity { container:activity/inline-size;gap:0; }
 .waiting-time { display:flex;align-items:center;gap:4px;min-height:20px;font-size:var(--text-sm);line-height:20px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--warn); }
@@ -72,8 +72,10 @@ div.stage-cell svg { opacity:.6; }
 .feed-visit .feed-what.is-failed::before { content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--err);vertical-align:2px; }
 .feed-note { margin-left:4px;color:var(--ink-faint); }
 .feed-visit .feed-who+.feed-note { margin-left:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.feed-who { display:inline-flex;gap:7px;min-width:0;overflow:hidden;white-space:nowrap;color:var(--ink-muted); }
+.feed-who { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-muted); }
 .feed-who i { font-style:normal;color:var(--ink-faint); }
+/* A name that is cut off tells the whole of it. */
+.feed-visit .feed-who { pointer-events:auto; }
 .feed-work { grid-column:6;font-weight:500;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;color:var(--ink); }
 .feed-row>.waiting-time { grid-column:7;justify-content:flex-end;overflow:hidden; }
 .silent-time { display:inline-flex;align-items:center;align-self:center;flex:none;gap:4px;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink-faint); }
@@ -85,7 +87,7 @@ div.stage-cell svg { opacity:.6; }
 .feed-visit.is-open+.feed-event { margin-top:-4px; }
 .feed-event>.feed-main { padding-right:4px; }
 .feed-event .feed-what { overflow-wrap:anywhere; }
-.feed-event .feed-who { gap:5px;font-size:var(--text-xs);color:var(--ink-faint); }
+.feed-event .feed-who { flex:none;max-width:50%;font-size:var(--text-xs);color:var(--ink-faint); }
 .feed-event>:is(.feed-work,.waiting-time) { font-weight:400; }
 .feed-event>.feed-work { color:var(--ink-muted); }
 .feed-dot { grid-column:4;display:grid;place-items:center;width:12px;height:20px;color:var(--ink-faint); }
@@ -93,7 +95,7 @@ div.stage-cell svg { opacity:.6; }
 .feed-event.is-waiting>.feed-dot>i { background:var(--tone); }
 .feed-event.is-failed>.feed-dot>i { background:var(--err); }
 .feed-event.is-silent :is(.feed-what,.feed-work),.feed-event.is-silent>.feed-work { color:var(--ink-faint); }
-.feed-earlier>button { grid-column:5;justify-self:start; }
+.feed-earlier>button { grid-column:5;justify-self:start;text-align:left; }
 /* It stands in the free left end of the work column, so it takes no room from the text. */
 .feed-remove { position:absolute;top:0;right:-15px;display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:5px;background:none;color:var(--ink-faint);opacity:0;cursor:pointer;transition:opacity var(--motion-fast) var(--ease-out); }
 .feed-remove:hover { background:var(--fill-selected);color:var(--ink); }
@@ -157,7 +159,7 @@ div.stage-cell svg { opacity:.6; }
 .event-now { position:absolute;top:14px;right:14px;padding:0;border:0;background:none;font:inherit;font-size:var(--text-sm);line-height:20px;color:var(--ink-muted);cursor:pointer; }
 .event-now:hover { color:var(--ink);text-decoration:underline;text-underline-offset:3px; }
 
-@media(hover:none) { .feed-remove { opacity:.7; } }
+@media(hover:none) { .feed-remove { opacity:.85; } }
 @media(pointer:coarse) {
   .feed-fold-all { margin:-12px 0;padding:12px 0; }
   .feed-event { min-height:44px;padding:6px 0; }
@@ -170,13 +172,14 @@ div.stage-cell svg { opacity:.6; }
   .event-when .field .ctl { min-height:44px;font-size:var(--text-body); }
   .event-now { margin:-12px;padding:12px; }
 }
-/* On a phone, a time in a stage takes two lines and its times stand at the right edge. */
+@container activity (max-width:600px) { .stage-label svg { display:none; } }
+/* On a phone, a time in a stage takes two lines and its times stand at the right edge. The strip shrinks to the smallest ones. */
 @container activity (max-width:520px) {
   .activity-heading { row-gap:6px; } .activity-legend { gap:4px 14px; }
-  .stage-cell { padding:10px 7px 12px 9px; }
-  .stage-label { font-size:var(--text-xs); } .stage-label :is(svg,small),.stage-cell .waiting-time svg { display:none; }
-  .stage-cell>b { font-size:var(--text-label);line-height:20px;letter-spacing:-.02em; }
-  .stage-cell .waiting-time { min-height:18px;font-size:var(--text-xs);line-height:18px; }
+  .stage-cell { padding:10px 1.6cqi 12px; }
+  .stage-label { gap:1.5cqi;font-size:min(var(--text-xs),3.8cqi); } .stage-label small,.stage-cell .waiting-time svg { display:none; }
+  .stage-cell>b { font-size:min(var(--text-label),4cqi);line-height:20px;letter-spacing:-.02em; }
+  .stage-cell .waiting-time { min-height:18px;font-size:min(var(--text-xs),3.8cqi);line-height:18px; }
   .stage-bar { margin-top:8px; }
   .feed-visit { grid-template-columns:40px auto auto 14px minmax(0,1fr) auto auto;grid-template-rows:20px 18px;align-content:center;min-height:54px; }
   .feed-visit>.feed-node { grid-row:1/3; } .feed-visit>.feed-time { padding:0 6px 0 8px; } .feed-visit>.feed-main { grid-area:2/2/3/8;line-height:18px; }
@@ -186,8 +189,8 @@ div.stage-cell svg { opacity:.6; }
   .feed-event { grid-template-columns:40px 38px 18px minmax(0,1fr) 76px; }
   .feed-event>.feed-time { grid-column:2; } .feed-event>.feed-dot { grid-column:3; } .feed-event>:is(.feed-work,.waiting-time) { grid-area:1/5; } .feed-earlier>button { grid-column:4; }
   .feed-event>.feed-main { grid-column:4;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:0 8px;padding:0; }
-  .feed-event .feed-what { display:contents; } .feed-event .feed-note { grid-area:2/1/3/3;margin-left:0; } .feed-event .feed-who { grid-area:3/1/4/3; } .feed-event .feed-remove { grid-area:1/2;align-self:start; }
+  .feed-event .feed-what { display:contents; } .feed-event .feed-note { grid-area:2/1/3/3;margin-left:0; } .feed-event .feed-who { grid-area:3/1/4/3;max-width:none; } .feed-event .feed-remove { grid-area:1/2;align-self:start; }
   .feed-visit.is-open+.feed-event { margin-top:0; }
   .feed-row.is-found::before { inset:0 -6px 0 34px; }
 }
-@media(forced-colors:active) { .activity-legend i,.stage-bar i,.stage-now,.feed-dot>i,.event-mark>i { forced-color-adjust:none; } }
+@media(forced-colors:active) { .activity-legend i,.stage-bar i,.stage-now,.feed-dot>i,.event-mark>i { forced-color-adjust:none; } .event-option[aria-selected=true] :is(small,.event-mark) { color:inherit; } }

@@ -401,13 +401,12 @@ test('a tab whose stream a newer tab took reconnects only when it is used or sho
   }finally{t.controller.dispose();}
 });
 
-test('discussion hints skip unrelated views but refresh the visible Inbox across project context',async()=>{
+test('hints of what only its own page shows skip the other views but refresh the visible Inbox across project context',async()=>{
   useMockedClock();
   for(const view of ['board','roadmap','profile','users','settings','storage','inbox']){
     const reloads=[];let inboxReads=0;
     const t=fixture({app:{context:()=>({view,projectId:'other'})},transport:{reload:async scope=>{reloads.push(scope);return {}; }},api:{inbox:async()=>{inboxReads++;return {items:[],nextCursor:null};}}});
-    t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',entityType:'comment',projectId:'p1'})});
-    t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',entityType:'attachment',projectId:'p1'})});
+    for(const entityType of ['comment','attachment','knowledge_source','task_event'])t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',entityType,projectId:'p1'})});
     await delay(80);assert.equal(reloads.length,0,view);assert.equal(inboxReads,view==='inbox'?1:0,view);t.controller.dispose();
   }
 });
@@ -443,7 +442,9 @@ test('three pages of comments and deep cursors survive live comments and local s
     comments:async(_id,options)=>{cursors.push(options.cursor);const n=Number(options.cursor??0);return {items:[comment(`c${n}`,100-n)],nextCursor:n<3?String(n+1):null};},
     comment:async()=>({items:[comment('c2',98,edited?'Updated':'Original')]}),
   }});
-  t.controller.beforeRender(t.app.context());await t.controller.loadTaskPage('ONE-101');await t.controller.moreComments('ONE-101');await t.controller.moreComments('ONE-101');
+  t.controller.beforeRender(t.app.context());await t.controller.loadTaskPage('ONE-101');
+  await Promise.all([t.controller.moreComments('ONE-101'),t.controller.moreComments('ONE-101')]);assert.deepEqual(cursors.slice(1),['1'],'a second press shares the first');
+  await t.controller.moreComments('ONE-101');
   edited=true;t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',entityType:'comment',entityId:'c2'})});await delay(90);
   assert.deepEqual(t.data.tasks[0].comments.map(item=>item.id),['c2','c1','c0']);assert.equal(t.data.tasks[0].comments[0].text,'Updated');
   await t.controller.moreComments('ONE-101');assert.equal(cursors.at(-1),'3');assert.equal(t.data.tasks[0].comments.length,4);t.controller.dispose();
@@ -554,17 +555,18 @@ test('a new comment the server did not take tells the page, so its text comes ba
 });
 
 test('logging, removing and restoring an event each send one command, and the page hears of it once the activity is read again',async()=>{
-  const context={view:'task',taskId:'ONE-101',projectId:'p1'},heard=[];
+  useMockedClock();
+  const context={view:'task',taskId:'ONE-101',projectId:'p1'},heard=[],done=async change=>{await delay(70);return change;};
   const reads=()=>t.apiCalls.splice(0).map(([kind,,options])=>[kind,options.background]);
   const t=fixture({app:{context:()=>context},facade:{eventRemoved:(task,event)=>heard.push(['removed',task.id,event.revision,reads()]),eventRestored:()=>heard.push(['restored',reads()])}}),[task]=t.data.tasks;
   t.transport.commands.execute=async(...args)=>{t.commandCalls.push(args);return {entities:[{entityType:'taskEvent',id:'e1',projectId:'p1',revision:t.commandCalls.length}],events:[]};};
   const log=(input)=>t.controller.logEvent({task,interactionId:1,event:'Tests passed',starts:'',note:'',at:null,...input});
   const first=log();assert.equal(log(),first,'a second press shares the first');
-  assert.equal((await first).id,'e1');assert.deepEqual(reads(),[['activity',true]]);
-  await log({interactionId:2,event:'Load test started',starts:'test',note:'k6',at:1000});reads();
-  await t.controller.removeEvent({task,event:{id:'e1',revision:1}});
+  assert.equal((await done(first)).id,'e1');assert.deepEqual(reads(),[['activity',true]]);
+  await done(log({interactionId:2,event:'Load test started',starts:'test',note:'k6',at:1000}));reads();
+  await done(t.controller.removeEvent({task,event:{id:'e1',revision:1}}));
   // Undo also works from another page, which has nothing of the task to read.
-  context.view='board';await t.controller.restoreEvent({task,event:{id:'e1',revision:3}});
+  context.view='board';await done(t.controller.restoreEvent({task,event:{id:'e1',revision:3}}));
   assert.deepEqual(t.commandCalls,[
     ['task.event.log',{taskId:'opaque-task',event:'Tests passed',note:''},{expectedRevision:undefined,interactionKey:'task.event.log:1'}],
     ['task.event.log',{taskId:'opaque-task',event:'Load test started',note:'k6',starts:'test',at:1000},{expectedRevision:undefined,interactionKey:'task.event.log:2'}],
@@ -584,6 +586,24 @@ test('a hint of an event reads the activity again unless the page has that chang
   for(const listener of t.listeners)listener({type:'command',result:{entities:[{entityType:'taskEvent',id:'e2',deleted:true,revision:2}]}});
   assert.deepEqual(await read('e2',2),[],'this tab removed it');
   assert.deepEqual(await read('e2',3),['activity'],'and someone restored it elsewhere');
+  t.controller.dispose();
+});
+
+test('a change made here reads the activity once, together with its own hint',async()=>{
+  useMockedClock();
+  const t=fixture({api:{comment:async()=>({items:[]})}}),[task]=t.data.tasks,comment={id:'c1',revision:1};
+  t.transport.commands.execute=async()=>({entities:[{id:'c1',taskId:'opaque-task',rootId:'c1',content:'Edited',revision:2}],events:[{}]});
+  t.controller.beforeRender(t.app.context());
+  for(const [name,change,hint] of [
+    ['a logged event',()=>t.controller.logEvent({task,interactionId:1,event:'Tests passed',starts:'',note:'',at:null}),{entityType:'task_event',entityId:'c1',entityRevision:2}],
+    ['a removed event',()=>t.controller.removeEvent({task,event:comment}),{entityType:'task_event',entityId:'c1',entityRevision:2}],
+    ['an edited comment',()=>t.controller.saveComment({task,mode:'edit',commentId:'c1',revision:1,text:'Edited',mentions:[],interactionId:'i1'}),{entityType:'comment',entityId:'c1',entityRevision:2}],
+    ['a deleted comment',()=>t.controller.deleteComment({task,comment}),{entityType:'comment',entityId:'c1',entityRevision:2}],
+  ]){
+    t.apiCalls.length=0;void change();await settle();
+    t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',...hint})});await delay(150);
+    assert.equal(t.apiCalls.filter(([kind])=>kind==='activity').length,1,name);
+  }
   t.controller.dispose();
 });
 

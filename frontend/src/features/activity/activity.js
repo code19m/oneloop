@@ -10,7 +10,8 @@
 import { UIAction, escapeHtml as esc } from '../../app/markup.js';
 import { UIMotion } from '../../app/motion.js';
 import { fadeOutRows, patchInPlace, placeRows } from '../../app/rows.js';
-import { setTrustedHTML } from '../../app/trusted-types.js';
+import { linkText } from '../../app/text-links.js';
+import { elementFrom } from '../../app/trusted-types.js';
 import { MINUTE, duration, minuteOf, minutesAt, paceAt, totalAt } from './clock.js';
 
 /** @typedef {import('../../data/activity-mapper.js').ActivityEntry} ActivityEntry */
@@ -21,21 +22,23 @@ import { MINUTE, duration, minuteOf, minutesAt, paceAt, totalAt } from './clock.
  * server's time and `instant` writes a time as `YYYY-MM-DD HH:MM:SS`. While
  * older comments aren't read, `commentsFrom` is the first one that is: those
  * before it show only because a reply or a link leads to them.
- * `sizeComments` folds the long comments once their rows are on the page.
+ * `sizeComments` folds the long comments once their rows are on the page, and
+ * `taskLink` is the address of the task that a key in a note names.
  * @typedef {{
  *   scope:string, taskId:string, loaded:boolean, error:boolean, visits:ActivityVisit[], now:number,
  *   comments:{id:string,ts:number,html:()=>string}[], commentsFrom:{id:string,ts:number}|null,
- *   sizeComments:()=>void, instant:(at:number)=>string, nameOf:(entry:ActivityEntry)=>string|null, removable:(entry:ActivityEntry)=>boolean,
+ *   sizeComments:()=>void, taskLink:(key:string)=>string|null, instant:(at:number)=>string, nameOf:(entry:ActivityEntry)=>string|null, removable:(entry:ActivityEntry)=>boolean,
  * }} ActivityView
  */
 /**
  * A visit as the list shows it: `own` when its row is its first entry, the
- * task's creation or its move to Done, and the entries inside it.
+ * task's creation or its move to Done, and the entries inside it. An entry
+ * with a note is also inside, where the note shows in full.
  * @typedef {ActivityVisit & {name:string,own:boolean,inside:ActivityEntry[]}} ShownVisit
  */
 /** A row of the list, and a comment's markup only once it is needed. @typedef {{key:string,html:string|(()=>string)}} Row */
 
-const STAGES = /** @type {Record<Stage,string>} */ ({ plan: 'Plan', build: 'Build', test: 'Test', review: 'Review', ship: 'Ship' });
+export const STAGES = /** @type {Record<Stage,string>} */ ({ plan: 'Plan', build: 'Build', test: 'Test', review: 'Review', ship: 'Ship' });
 /** The kinds of a stage's time: their names and tones. */
 const KINDS = { work: ['Work', 'is-work'], waiting: ['Waiting', 'is-waiting'], noActivity: ['No activity', 'is-silent'] };
 const kinds = /** @type {(keyof typeof KINDS)[]} */ (Object.keys(KINDS));
@@ -96,7 +99,7 @@ function prepare(view) {
   shown = view.visits.map((visit, index) => {
     const created = visit.place === 'queue' && index === 0, own = created || visit.place === 'done';
     const name = created ? 'Created' : { ...STAGES, queue: 'Queue', done: 'Done' }[visit.place];
-    return { ...visit, name, own, inside: own ? visit.entries.slice(1) : visit.entries };
+    return { ...visit, name, own, inside: own && !visit.entries[0].note ? visit.entries.slice(1) : visit.entries };
   });
   shown.forEach((visit, index) => {
     if (index === shown.length - 1 && !visit.entries.some((entry) => folds.seen.has(entry.id))) openVisit(visit);
@@ -132,23 +135,25 @@ function dayName(day, today) {
 const clock = (/** @type {ActivityView} */ view, /** @type {number} */ at) => view.instant(at).slice(11, 16);
 /** @param {ActivityView} view @param {number} at @param {number|null} [loggedAt] when someone logged it, which the tip says once that was later */
 function timeHtml(view, at, loggedAt = null) {
-  const later = loggedAt !== null && minuteOf(loggedAt) > minuteOf(at) ? ` · logged ${clock(view, loggedAt)}` : '';
-  return `<time class="feed-time" datetime="${new Date(at).toISOString()}" data-tip="${esc(view.instant(at) + later)}">${clock(view, at)}</time>`;
+  const exact = view.instant(at), logged = loggedAt !== null && minuteOf(loggedAt) > minuteOf(at) ? view.instant(loggedAt) : '';
+  const later = logged && ` · logged ${logged.slice(0, 10) === exact.slice(0, 10) ? logged.slice(11, 16) : logged}`;
+  return `<time class="feed-time" datetime="${new Date(at).toISOString()}" data-tip="${esc(exact + later)}">${clock(view, at)}</time>`;
 }
 
 const workHtml = (/** @type {number} */ minutes) => `<span class="feed-work">${minutes ? `<span class="sr-only">Work </span>${duration(minutes)}` : ''}</span>`;
 const waitingHtml = (/** @type {number} */ minutes) => `<span class="waiting-time">${minutes ? `${activityIcon('waiting', 12)}<span class="sr-only">Waiting </span>${duration(minutes)}` : ''}</span>`;
 const silentHtml = (/** @type {number} */ minutes) => minutes ? ` <span class="silent-time">${activityIcon('queue', 12)}<span class="sr-only">No activity </span>${duration(minutes)}</span>` : '';
-const noteHtml = (/** @type {ActivityEntry} */ entry) => entry.note ? ` <bdi class="feed-note">${esc(entry.note)}</bdi>` : '';
-const whatHtml = (/** @type {ActivityEntry} */ entry) => `<span class="feed-what${entry.failed ? ' is-failed' : ''}"><bdi>${esc(entry.text)}</bdi>${noteHtml(entry)}</span>`;
+const noteHtml = (/** @type {ActivityEntry} */ entry, note = esc(entry.note)) => note && ` <bdi class="feed-note">${note}</bdi>`;
+/** What happened. `note` is the note's markup, once it isn't its bare text. @param {ActivityEntry} entry @param {string} [note] */
+const whatHtml = (entry, note) => `<span class="feed-what${entry.failed ? ' is-failed' : ''}"><bdi>${esc(entry.text)}</bdi>${noteHtml(entry, note)}</span>`;
 
 /** The Inbox leads to a block, whose row then takes focus. @param {ActivityEntry} entry */
 const targetAttribute = (entry) => entry.blockId ? ' tabindex="-1"' : '';
 
-/** Who did it, and through which app. @param {ActivityView} view @param {ActivityEntry} entry */
+/** Who did it, and through which app. The tip has the whole of it once it is cut off. @param {ActivityView} view @param {ActivityEntry} entry */
 function whoHtml(view, entry) {
-  const name = view.nameOf(entry), app = entry.app ? ` <i>via ${esc(entry.app)}</i>` : '';
-  return name ? ` <span class="feed-who">${esc(name)}${app}</span>` : '';
+  const name = view.nameOf(entry), via = entry.app ? ` via ${entry.app}` : '';
+  return name ? ` <span class="feed-who" data-tip="${esc(name + via)}" data-tip-overflow>${esc(name)}${via && `<i>${esc(via)}</i>`}</span>` : '';
 }
 const sameWho = (/** @type {ActivityEntry|null} */ a, /** @type {ActivityEntry} */ b) => !!a && a.who === b.who && a.name === b.name && a.app === b.app;
 
@@ -159,9 +164,9 @@ const outcomeOf = ({ entries }) => entries.findLast((entry) => entry.kind === 'e
 function visitRow(view, visit, { said, last }) {
   const { place, name, own, entries: [first] } = visit, opens = visit.inside.length > 0, open = opens && isOpen(visit);
   const time = totalAt(visit.entries, view.now), pace = paceAt(visit.entries, view.now);
-  const detail = own ? whoHtml(view, first) + noteHtml(first) : !open ? whatHtml(outcomeOf(visit)) : sameWho(said, first) ? '' : whoHtml(view, first);
-  // The first event under an open visit shows the time that it began.
-  const began = open && !own && !hiddenIn(visit) ? '<span class="feed-time"></span>' : timeHtml(view, first.at, first.loggedAt);
+  const detail = own ? whoHtml(view, first) + (open ? '' : noteHtml(first)) : !open ? whatHtml(outcomeOf(visit)) : sameWho(said, first) ? '' : whoHtml(view, first);
+  // Under an open visit, its first event shows the time that it began.
+  const began = open && visit.inside[0] === first && !hiddenIn(visit) ? '<span class="feed-time"></span>' : timeHtml(view, first.at, first.loggedAt);
   const state = [['queue', 'done'].includes(place) && `is-${place}`, opens && 'can-open', open && 'is-open', last && 'is-last', pace && `is-now is-${pace}`, !detail && !time.noActivity && 'is-bare'].filter(Boolean);
   return `<div class="${['feed-row', 'feed-visit', ...state].join(' ')}" data-feed-key="visit-${esc(first.id)}"${opens ? ` data-visit="${esc(first.id)}"` : ''}${own ? targetAttribute(first) : ''}>${
     opens ? `<button type="button" class="feed-toggle" aria-expanded="${open}" aria-label="${name}, ${clock(view, first.at)}"></button>` : ''
@@ -172,13 +177,20 @@ function visitRow(view, visit, { said, last }) {
 /** @param {ActivityView} view @param {ActivityEntry} entry @param {{timed:boolean,said:ActivityEntry}} visit whether its events show their times, and who its row names */
 function eventRow(view, entry, { timed, said }) {
   const time = minutesAt(entry, view.now), waiting = time.waiting > 0 || entry.running === 'waiting';
-  const remove = view.removable(entry) ? `<button type="button" class="feed-remove" aria-label="Remove ${esc(entry.text)}" title="Remove" ${UIAction('removeEvent', view.taskId, entry.id)}>${activityIcon('remove', 14)}</button>` : '';
+  const remove = view.removable(entry) ? `<button type="button" class="feed-remove" aria-label="Remove ${esc(entry.text)}, ${clock(view, entry.at)}" title="Remove" ${UIAction('removeEvent', view.taskId, entry.id)}>${activityIcon('remove', 14)}</button>` : '';
   return `<div class="feed-row feed-event${waiting ? ' is-waiting' : ''}${entry.failed ? ' is-failed' : ''}" data-feed-key="event-${esc(entry.id)}"${targetAttribute(entry)}>${
-    timeHtml(view, entry.at, entry.loggedAt)}<span class="feed-dot"><i></i></span><span class="feed-main">${whatHtml(entry)}${sameWho(said, entry) ? '' : whoHtml(view, entry)}${remove}</span>${workHtml(timed ? time.work : 0)}${waitingHtml(timed ? time.waiting : 0)}</div>`;
+    timeHtml(view, entry.at, entry.loggedAt)}<span class="feed-dot"><i></i></span><span class="feed-main">${whatHtml(entry, linkText(entry.note, view.taskLink))}${sameWho(said, entry) ? '' : whoHtml(view, entry)}${remove}</span>${workHtml(timed ? time.work : 0)}${waitingHtml(timed ? time.waiting : 0)}</div>`;
 }
 
-/** The time after `entry` without another. @param {ActivityView} view @param {ActivityEntry} entry @param {number} at @param {number} minutes */
+/** The `minutes` since `at` without another event after `entry`. @param {ActivityView} view @param {ActivityEntry} entry @param {number} at @param {number} minutes */
 const silenceRow = (view, entry, at, minutes) => `<div class="feed-row feed-event is-silent" data-feed-key="silence-${esc(entry.id)}">${timeHtml(view, at)}<span class="feed-dot">${activityIcon('queue', 10)}</span><span class="feed-main"><span class="feed-what" data-tip="${esc(SILENCE_TIP)}">No activity</span></span><span class="feed-work">${duration(minutes)}</span><span class="waiting-time"></span></div>`;
+
+/**
+ * Until when a comment stands before `entry`. A time that someone gave to the
+ * minute leaves room for what was written within it, as on the server.
+ * @param {ActivityEntry} entry
+ */
+const commentsUntil = ({ at, loggedAt }) => at % MINUTE || loggedAt === null || loggedAt === at ? at : at + MINUTE - 1;
 
 /** The rows of the list. @param {ActivityView} view @param {ShownVisit[]} visits @returns {Row[]} */
 function feedRows(view, visits) {
@@ -192,9 +204,9 @@ function feedRows(view, visits) {
     if (date !== day) rows.push({ key: `day-${date}`, html: `<div class="feed-day" data-feed-key="day-${esc(date)}"><h3>${dayName(date, today)}</h3>${day ? '' : foldAll}</div>` });
     day = date; rows.push({ key, html });
   };
-  /** Add the comments that were written until `minute`: one stands before an event of the same minute. @param {number} minute */
-  const addComments = (minute) => {
-    for (let comment; (comment = view.comments[next]) && minuteOf(comment.ts) <= minute; next++) {
+  /** Add the comments that were written until `until`. @param {number} until */
+  const addComments = (until) => {
+    for (let comment; (comment = view.comments[next]) && comment.ts <= until; next++) {
       if (from && (comment.ts - from.ts || comment.id.localeCompare(from.id)) >= 0) {
         // The key keeps this button across refreshes, so a click that spans a live update still lands.
         add(comment.ts, 'older-comments', `<div class="feed-older" data-feed-key="older-comments"><button type="button" class="btn quiet" ${UIAction('loadOlderComments', view.taskId)}>Load older comments</button></div>`);
@@ -206,7 +218,7 @@ function feedRows(view, visits) {
   visits.forEach((visit, index) => {
     const [first] = visit.entries, open = isOpen(visit);
     // Nothing was written before the task was created.
-    if (index) addComments(minuteOf(first.at));
+    if (index) addComments(commentsUntil(first));
     add(first.at, `visit-${first.id}`, visitRow(view, visit, { said, last: index === visits.length - 1 }));
     said = open || visit.own ? first : null;
     if (!open) return;
@@ -214,14 +226,22 @@ function feedRows(view, visits) {
     if (hidden) rows.push({ key: `earlier-${first.id}`, html: `<div class="feed-row feed-event feed-earlier" data-feed-key="earlier-${esc(first.id)}"><button type="button" data-earlier="${esc(first.id)}">Show ${hidden} earlier ${hidden === 1 ? 'event' : 'events'}</button></div>` });
     // One time would only repeat the visit's own.
     const timed = visit.inside.flatMap((entry) => { const time = minutesAt(entry, view.now); return [time.work + time.waiting, time.noActivity]; }).filter(Boolean).length > 1;
+    // An event's silence starts hours after it, so changes can stand between the two.
+    let silent = /** @type {{entry:ActivityEntry,at:number,minutes:number}|null} */ (null);
+    /** @param {number} until */
+    const addSilence = (until) => {
+      if (!silent || silent.at > until) return;
+      const { entry, at, minutes } = silent;
+      addComments(at); add(at, `silence-${entry.id}`, silenceRow(view, entry, at, minutes));
+      silent = null;
+    };
     for (const entry of visit.inside.slice(hidden)) {
-      addComments(minuteOf(entry.at));
+      addSilence(entry.at); addComments(commentsUntil(entry));
       add(entry.at, `event-${entry.id}`, eventRow(view, entry, { timed, said: first }));
       const { noActivity } = minutesAt(entry, view.now);
-      if (!noActivity || entry.silentAt === null) continue;
-      addComments(minuteOf(entry.silentAt));
-      add(entry.silentAt, `silence-${entry.id}`, silenceRow(view, entry, entry.silentAt, noActivity));
+      if (noActivity && entry.silentAt !== null) silent = { entry, at: entry.silentAt, minutes: noActivity };
     }
+    addSilence(Infinity);
   });
   addComments(Infinity);
   return rows;
@@ -247,7 +267,8 @@ function summaryHtml(view, visits) {
     const bar = kinds.filter((kind) => time[kind]).map((kind) => `<i class="${KINDS[kind][1]}" style="flex-basis:${(time[kind] * 100 / longest).toFixed(2)}%"></i>`);
     return `<button type="button" class="stage-cell" data-stage="${esc(stage)}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span class="stage-label">${label}${count > 1 ? ` <small>${count}×</small>` : ''}${
       latest?.place === stage && pace ? ` <span class="stage-now is-${pace}"><span class="sr-only">Current stage</span></span>` : ''
-    }</span> <b>${duration(time.work) || '–'}</b> ${total.waiting ? waitingHtml(time.waiting) : ''}<span class="stage-bar" aria-hidden="true">${bar.join('')}</span></button>`;
+    }</span> <b>${time.work ? `<span class="sr-only">Work </span>${duration(time.work)}` : '<span aria-hidden="true">–</span>'}</b> ${total.waiting ? waitingHtml(time.waiting) : ''}${
+      time.noActivity ? `<span class="sr-only"> No activity ${duration(time.noActivity)}</span>` : ''}<span class="stage-bar" aria-hidden="true">${bar.join('')}</span></button>`;
   });
   const retry = `<button type="button" class="btn quiet" ${UIAction('retryTaskActivity', view.taskId)}>Retry</button>`;
   const notice = view.error ? `<div class="access-note" role="alert">Could not ${visits.length ? 'refresh' : 'load'} activity. ${retry}</div>` : view.loaded ? '' : '<div class="access-note" role="status">Loading activity…</div>';
@@ -269,37 +290,30 @@ export function activityHtml(view) {
 
 // ---------- the page ----------
 
-/** @param {string} source @returns {HTMLElement} */
-function elementFrom(source) {
-  const template = document.createElement('template');
-  setTrustedHTML(template, source);
-  return /** @type {HTMLElement} */ (template.content.firstElementChild);
-}
-
 const feedOnPage = () => /** @type {HTMLElement|null} */ (document.querySelector('.task-page .activity-feed'));
 const rowsOf = (/** @type {Element} */ feed) => /** @type {HTMLElement[]} */ ([...feed.children]).filter((row) => row.dataset.feedKey);
 /** The row that `key` names. @param {string|null|undefined} key */
 const activityRow = (key) => { const feed = feedOnPage(); return feed && rowsOf(feed).find((row) => row.dataset.feedKey === key) || null; };
 
 /**
- * Change what stands above the comment box with `change`. A box being
- * written in that shows keeps its place on screen, as in a chat: the rows
- * above it move up instead of pushing it down. Returns whether it was held.
- * @param {()=>void} change
+ * What the person looks at on `page` while the list changes: the comment box
+ * that they write in or, once the list begins above the view, the first row in
+ * view of those that `stay`.
+ * @param {Element} page @param {Element} feed @param {HTMLElement[]} stay
  */
-function holdComposer(change) {
-  const box = document.activeElement?.closest?.('.comment-composer-home'), panel = box?.closest('.task-page');
-  const view = panel?.getBoundingClientRect(), place = box?.getBoundingClientRect();
-  change();
-  if (!panel || !view || !place || !box?.isConnected || place.top >= view.bottom || place.bottom <= view.top) return false;
-  panel.scrollTop += box.getBoundingClientRect().top - place.top;
-  return true;
+function lookedAt(page, feed, stay) {
+  const view = page.getBoundingClientRect(), shows = (/** @type {Element} */ element) => { const { top, bottom } = element.getBoundingClientRect(); return bottom > view.top && top < view.bottom; };
+  const box = /** @type {HTMLElement|null|undefined} */ (document.activeElement?.closest('.comment-composer-home'));
+  if (box && shows(box)) return box;
+  return feed.getBoundingClientRect().top < view.top ? stay.find(shows) : undefined;
 }
 
 /**
  * Show `view` where the page shows its task. Rows that stay keep their
  * elements, so focus and a pressed button survive. Comments stay as they
- * are, unless `comments` says that they may have changed.
+ * are, unless `comments` says that they may have changed. What the person
+ * looks at keeps its place on screen, as in a chat: what changed above it
+ * moves up instead of pushing it down.
  * @param {ActivityView} view @param {{comments?:boolean}} [options]
  */
 export function refreshActivity(view, { comments = false } = {}) {
@@ -316,25 +330,29 @@ export function refreshActivity(view, { comments = false } = {}) {
     if (old && drawn.get(key) === source) return old;
     const next = elementFrom(source);
     if (old && !comment) { changes.push(() => patchInPlace(old, next)); return old; }
+    // An edit that goes on keeps its caret. What else changed in its comment shows after it.
+    if (old?.querySelector('#cmtIn') && next.querySelector('#cmtIn')) { sources.set(key, drawn.get(key)); return old; }
     if (old) replaced.push(next);
     commentsDrawn ||= comment;
     return next;
   });
   drawn = sources;
   const gone = /** @type {[Element,DOMRect|undefined][]} */ (before.filter((row) => !sources.has(row.dataset.feedKey)).map((row) => [row, places.get(row.dataset.feedKey ?? null)]));
-  const held = holdComposer(() => {
-    patchInPlace(summary, elementFrom(summaryHtml(view, visits)));
-    feed.classList.toggle('has-waiting', hasWaiting(view, visits));
-    for (const change of changes) change();
-    placeRows(feed, rows);
-    // Long comments fold before the comment box and the focus get their places back.
-    if (commentsDrawn) view.sizeComments();
-  });
+  const placeOf = (/** @type {Element} */ element) => element.getBoundingClientRect().top + page.scrollTop;
+  const held = lookedAt(page, feed, before.filter((row) => sources.has(row.dataset.feedKey))), heldAt = held && placeOf(held);
+  patchInPlace(summary, elementFrom(summaryHtml(view, visits)));
+  feed.classList.toggle('has-waiting', hasWaiting(view, visits));
+  for (const change of changes) change();
+  placeRows(feed, rows);
+  // Long comments fold before what the person looks at and the focus get their places back.
+  if (commentsDrawn) view.sizeComments();
+  const now = held?.isConnected ? held : activityRow(held?.dataset.feedKey), moved = now && heldAt !== undefined ? placeOf(now) - heldAt : 0;
   if (rows.length <= 100) replaced.forEach((row) => UIMotion.fade(row));
-  if (gone.length <= 20) fadeOutRows(feed, gone, { listRect, viewport: feed.closest('.content')?.getBoundingClientRect(), height: listRect.height });
   if (active && focusedRow) keepFocus(active, focusedRow, before);
   // At the end of the page, a list that got shorter moved the page at once. It moves along with the list instead.
-  if (!held) { UIMotion.height(feed, listRect.height); page.scrollTop = scrollTop; }
+  if (Math.abs(moved) < 1) UIMotion.height(feed, listRect.height);
+  page.scrollTop = scrollTop + moved;
+  if (gone.length <= 20) fadeOutRows(feed, gone, { listRect: feed.getBoundingClientRect(), viewport: feed.closest('.content')?.getBoundingClientRect(), height: listRect.height });
   UIMotion.reflow(feed, '[data-feed-key]', 'data-feed-key', places);
   runClock(view);
 }
@@ -344,7 +362,8 @@ const alike = (row, control) => /** @type {HTMLElement[]} */ ([...row?.querySele
 
 /**
  * Give focus back to `active`, which was in `row`: to it, to its like in the
- * row drawn anew, or once that is gone, to the nearest button above.
+ * row drawn anew, or once that is gone, to the nearest button above, else to
+ * the first thing in the list that takes it.
  * @param {HTMLElement} active @param {HTMLElement} row @param {HTMLElement[]} before the rows as they were
  */
 function keepFocus(active, row, before) {
@@ -352,7 +371,7 @@ function keepFocus(active, row, before) {
   if (!active.isConnected) {
     const above = before.slice(0, before.indexOf(row) + 1).map((item) => activityRow(item.dataset.feedKey)), again = above.at(-1);
     target = active.matches('[data-comment]') ? again?.querySelector('[data-comment]') : alike(again, active)[alike(row, active).indexOf(active)];
-    target ??= above.map((item) => item?.querySelector('button')).findLast(Boolean);
+    target ??= above.map((item) => item?.querySelector('button')).findLast(Boolean) ?? feedOnPage()?.querySelector('button,[data-comment]');
   }
   target?.focus({ preventScroll: true });
 }

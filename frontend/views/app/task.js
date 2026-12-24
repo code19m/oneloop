@@ -16,7 +16,7 @@ import {
 } from './format.js';
 import { epicOptions, mountDescription, sizeDescription, sizeTaskTitle, trackOptions } from './forms.js';
 import {
-  App, canBoard, epicById, instanceNow, me, projectMembers, recovery, report, runtime, state, taskById, trackById, userById, userHandle,
+  App, canBoard, epicById, instanceNow, me, projectMembers, recovery, report, runtime, state, taskById, taskLink, trackById, userById, userHandle,
 } from './model.js';
 import { openMenu } from './overlays.js';
 import { announce } from './toasts.js';
@@ -47,7 +47,7 @@ function activityView(task) {
   const { loaded, error, commentsFrom = null } = taskFeedState(task.id), actor = me(), edits = canBoard();
   return {
     scope: `${actor?.id}:${task.internalId}`, taskId: task.id, loaded, error, visits: task.activity ?? [], now: instanceNow(),
-    comments: commentRows(task), commentsFrom, sizeComments: sizeCommentBodies, instant: formatInstant,
+    comments: commentRows(task), commentsFrom, sizeComments: sizeCommentBodies, taskLink, instant: formatInstant,
     nameOf: (entry) => userById(entry.who)?.name ?? entry.name,
     removable: (entry) => entry.kind === 'event' && edits && (entry.who === actor?.id || !!actor?.admin),
   };
