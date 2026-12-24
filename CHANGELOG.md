@@ -85,6 +85,8 @@ All notable changes to oneloop are recorded here. The format follows
   that section.
 - When someone deletes the epic you have open on the **Roadmap**, its panel
   closes and says so. The whole page turned into **Page not found** before.
+- Saving an epic, a track or a milestone that someone deleted while you edited
+  it says so. It made a new one before.
 - A dialog or panel that you scrolled no longer jumps to its top while it fades
   out, and the calendar of a date field no longer loses its columns.
 

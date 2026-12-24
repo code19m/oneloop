@@ -13,10 +13,12 @@ const documents = (...paths) => ({ files: paths.map(path => ({ path, folder: fal
 /** Boot the app with the test's clock, and read and drive its Search window. */
 function boot(ctx, options = {}) {
   ctx.mock.timers.enable({ apis: ['setTimeout'] });
-  const t = bootApp({ actions: true, ...options, setup(w) { w.Element.prototype.scrollIntoView = () => {}; w.opened = []; w.open = address => { w.opened.push(address); }; options.setup?.(w); } });
+  const scrolled = [];
+  const t = bootApp({ actions: true, ...options, setup(w) { w.Element.prototype.scrollIntoView = function () { scrolled.push(this); }; w.opened = []; w.open = address => { w.opened.push(address); }; options.setup?.(w); } });
   const all = selector => [...t.d.querySelectorAll(selector)];
   const requests = () => t.calls.filter(call => call.method === 'request' && /search\?/.test(call.args[0]));
   return Object.assign(t, {
+    scrolled,
     window: () => t.d.querySelector('.search-dialog'),
     input: () => t.d.querySelector('.search-dialog input'),
     key(key, init = {}, target = t.d.activeElement) {
@@ -55,6 +57,7 @@ test('the shortcut and the icon beside the brand open Search, and it closes back
   assert.equal(t.window(), null); assert(!app.inert); assert.equal(t.d.activeElement, filter);
   // The key in the K place of a keyboard without Latin letters.
   t.key('л', { ctrlKey: true, code: 'KeyK' }); assert(t.window());
+  t.key('k', { ctrlKey: true, repeat: true }); assert(t.window(), 'a held shortcut changes nothing');
   t.openSearch(); assert.equal(t.window(), null, 'the shortcut closes it too');
   const button = t.d.querySelector('.sidebar-brand [aria-label="Search"]');
   assert.equal(button.title, 'Search · Ctrl+K');
@@ -155,7 +158,7 @@ test('Search says that it waits, that nothing was found and that it failed', asy
   await t.reply('work', unavailable()); assert.equal(t.text(), 'Search is unavailableRetry'); assert(!t.d.querySelector('.search-results').hasAttribute('aria-busy'));
   await t.reply('knowledge', documents('cards.md')); assert.equal(t.said(), 'Search is unavailable');
   assert.equal(t.input().value, 'cards');
-  t.click(t.d.querySelector('[data-search-retry]')); assert.equal(t.d.activeElement, t.input());
+  const retry = t.d.querySelector('[data-search-retry]'); retry.focus(); t.click(retry); assert.equal(t.d.activeElement, t.input());
   await t.reply('work', { tasks: tasks(1) }); await t.reply('knowledge', unavailable());
   assert.deepEqual(t.rows(), ['BIR-1']); assert.match(t.text(), /Knowledge Birch Grove ?Couldn’t search KnowledgeRetry$/); assert.equal(t.said(), '1 result. Couldn’t search Knowledge');
   t.click(t.d.querySelector('[data-search-retry]')); await t.reply('work', { tasks: tasks(1) }); await t.reply('knowledge', documents('cards.md'));
@@ -168,6 +171,7 @@ test('the arrows choose a row, and Enter opens it here or in a new tab', async c
   assert(t.key('ArrowDown').defaultPrevented); assert.equal(t.selected(), 'BIR-2');
   await t.reply('knowledge', documents('cards.md')); assert.equal(t.selected(), 'BIR-2', 'more results leave the choice alone');
   t.key('ArrowUp'); t.key('ArrowUp'); assert.equal(t.selected(), 'cards.md', 'from the first row to the last');
+  assert.match(t.scrolled.at(-1).textContent, /cards\.md/, 'the choice comes into view');
   t.key('ArrowDown'); assert.equal(t.selected(), 'BIR-1');
   assert(!t.key('ArrowDown', { shiftKey: true }).defaultPrevented, 'with Shift it selects text');
   t.key('Enter', { isComposing: true }); assert(t.window());
@@ -215,9 +219,10 @@ test('a group shows the rest of its results in place', async ctx => {
   await t.reply('work', unavailable()); assert.equal(t.selected(), 'Couldn’t load more · Retry'); assert.equal(t.said(), 'Couldn’t load more');
   t.key('Enter'); assert.equal(t.said(), ''); t.click(t.d.querySelector('[aria-selected="true"]'), { ctrlKey: true });
   // A task that moved meanwhile comes again, and so does the answer to a second press.
-  const rest = { tasks: { ...tasks(3, { from: 5, total: 7 }), words: ['cards'] } };
+  const rest = { tasks: { ...tasks(3, { from: 5, total: 7 }), words: ['limits'] } };
   await t.reply('work', rest); assert.equal(t.selected(), 'BIR-6', 'the first new row takes its place'); t.key('ArrowDown');
   await t.reply('work', rest); assert.deepEqual(t.rows().slice(0, 7), ['BIR-1', 'BIR-2', 'BIR-3', 'BIR-4', 'BIR-5', 'BIR-6', 'BIR-7']); assert.equal(t.selected(), 'BIR-7');
+  assert.deepEqual([...t.d.querySelectorAll('[aria-selected="true"] mark')].map(mark => mark.textContent), ['Card', 'limits'], 'with the words of every answer marked');
   t.click(t.d.querySelector('[data-search-more="knowledge"]')); assert.deepEqual(t.rows().slice(7), ['1.md', '2.md', '3.md', '4.md', '5.md', '6.md']);
   // The rest of an older query is not asked for once something else is typed.
   await t.type('cards'); await t.reply('work', { tasks: tasks(5, { total: 7, nextCursor: 'after 5' }) }); await t.reply('knowledge', documents());
@@ -246,6 +251,14 @@ test('a result asks before it leaves typed text', async ctx => {
   assert.equal(t.window(), null); assert.equal(t.d.getElementById('confirmation-title').textContent, 'Discard changes?');
   t.click(t.d.querySelector('[data-confirm-cancel]')); await settle();
   assert.equal(t.w.location.hash, page); assert.equal(comment.value, 'Not sent yet'); assert.equal(t.d.activeElement, comment);
+});
+
+test('a dialog that came under the window shows before a result opens', async ctx => {
+  const t = boot(ctx, { route: 'users' }), page = t.w.location.hash; t.openSearch();
+  await t.type('card'); await t.reply('work', { tasks: tasks(1) });
+  t.A.showTemporaryPassword(t.D.users.find(user => user.id !== t.D.session.userId).id, 'shown-once', { wait: true });
+  t.key('Enter'); await settle();
+  assert.equal(t.window(), null); assert(t.d.getElementById('tmpPw'), 'a one-time password is never lost'); assert.equal(t.w.location.hash, page);
 });
 
 test('on a touch screen no row is selected before a tap, and Enter puts the keyboard away', async ctx => {

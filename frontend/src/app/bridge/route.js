@@ -32,9 +32,12 @@ export function installRoute(ctx, account, roadmap) {
   };
   document.addEventListener('click',(event)=>{
     const link=/** @type {HTMLAnchorElement|null} */(/** @type {Element} */(event.target).closest('a[href^="#/"]'));
-    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||app.keepsPage(link.hash)||!losesInput())return;
+    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const keeps=app.keepsPage(link.hash);
+    // The browser goes nowhere on a link to the address that shows, so nothing is lost.
+    if(!keeps&&(link.href===location.href||!losesInput()))return;
     event.preventDefault();
-    askToDiscard(()=>app.followAddress(link.hash));
+    if(keeps)app.followAddress(link.hash);else askToDiscard(()=>app.followAddress(link.hash));
   },true);
 
   // A read that takes more than a moment marks the page busy, after the same
@@ -120,8 +123,8 @@ export function installRoute(ctx, account, roadmap) {
     /** Go to `address`, as a click on a link to it does: a page that typed text would be lost from asks first. @param {string} address */
     async followLink(address){
       if(!app.keepsPage(address)&&!await mayLeavePage())return;
-      // The page that comes takes focus from nothing, not from a control that stays.
-      /** @type {HTMLElement|null} */(document.activeElement)?.blur();
+      // A page that comes takes focus from the heading, not from a control that stays.
+      /** @type {HTMLElement|null} */(document.querySelector('.topbar h1'))?.focus({preventScroll:true});
       app.followAddress(address);
     },
     /** @param {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} filters */

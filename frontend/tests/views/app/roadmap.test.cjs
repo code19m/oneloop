@@ -1,7 +1,7 @@
 // views/app.js: the Roadmap's lanes of tasks, its epics and milestones, zoom, scales and track moves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, withRuntime, settle, tick, waitFor } = require('../../support/dom.cjs');
+const { bootApp, withRuntime, deferred, settle, tick, waitFor } = require('../../support/dom.cjs');
 const { ApiError } = require('../../../src/data/api-client.js');
 
 /** Sep 28, 2026, 14:00 in the fixture's time zone, Asia/Tashkent: the fixture's today. */
@@ -1401,6 +1401,40 @@ test('the panel of an epic that someone deletes closes and says so, and a dialog
     if (dialog) { assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title', name); t.A.closeOverlays(); }
     assert.equal(t.d.querySelector('.peek,.modal'), null, name);
     assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months', name);
+  }
+});
+
+test('an epic, track or milestone that someone deletes while it is edited is not saved as a new one', async () => {
+  for (const [type, list, field] of [['epic', 'epics', 'title'], ['track', 'tracks', 'name'], ['milestone', 'milestones', 'name']]) {
+    const t = boot(undefined, { actions: true }), { id } = t.D[list][0];
+    t.A.openModal(type, id);
+    const input = t.d.querySelector(`.modal [name="${field}"]`); input.value = 'Changed';
+    t.D[list].splice(0, 1);
+    t.d.querySelector('.modal form').requestSubmit(); await settle();
+    assert.deepEqual(t.commands, [], type);
+    assert.equal(t.d.querySelector('.modal .ferr')?.textContent, `This ${type} is no longer available.`);
+    assert.equal(input.value, 'Changed', type);
+  }
+});
+
+test('an epic that the Roadmap still reads opens only once a dialog closes, and never on another project', async () => {
+  for (const next of ['dialog', 'project']) {
+    const roadmap = deferred(); let reads = 0;
+    const t = boot('board/BIR', { actions: true, reads: { roadmap: () => { reads++; return roadmap.promise; } } });
+    t.w.addEventListener('hashchange', () => void t.bridge.loadCurrentRoute());
+    await t.bridge.followLink('#/roadmap/BIR?epic=new');
+    await waitFor(() => reads, 'the Roadmap reads');
+    if (next === 'dialog') { t.A.openModal('epic'); t.d.querySelector('.modal [name="title"]').value = 'Half a title'; }
+    else t.A.selectProject('p2');
+    t.D.epics.push({ id: 'new', trackId: t.D.tracks[0].id, title: 'Added elsewhere', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+    roadmap.resolve({ stale: false }); await settle();
+    if (next === 'dialog') {
+      assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title');
+      t.A.closeOverlays(); assert.equal(t.d.querySelector('.peek-title').textContent, 'Added elsewhere');
+    } else {
+      assert.equal(t.w.location.hash, '#/roadmap/ONE'); assert.equal(t.d.querySelector('.peek'), null);
+      assert.doesNotMatch(t.d.getElementById('toast-region').textContent, /no longer available/);
+    }
   }
 });
 

@@ -413,7 +413,7 @@ async function capture(browser, url, password, taskKey) {
 /** Compress with pngquant and oxipng when they are installed; otherwise keep the originals. */
 function optimize(file) {
   const installed = tool => spawnSync(tool, ['--version'], { stdio: 'ignore' }).status === 0;
-  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-98', '--output', file, file]);
+  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-100', '--output', file, file]);
   if (installed('oxipng')) spawnSync('oxipng', ['--opt', '4', '--strip', 'safe', file]);
 }
 

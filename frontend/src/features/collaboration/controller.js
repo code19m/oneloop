@@ -565,8 +565,9 @@ export function installCollaborationController({ transport, recovery, eventSourc
         // A visit reads the page once, and again for a target older than what
         // it read. A refresh that replaces the task keeps its comments, unless
         // it comes back without them; reading them again then is passive. A
-        // queued live read for the task reads the page itself, once.
-        if(task&&(taskEntry||older||!page?.loaded||page.commentsRef?.deref()!==task.comments)&&!page?.loading&&!page?.error&&!liveReads.has(`task:${currentSession()}:${task.internalId}`)){taskEntry=false;readTask(task,{background:!!page?.loaded&&!older,target});}
+        // queued live read for the task reads the page itself, once, but not
+        // an older target.
+        if(task&&(taskEntry||older||!page?.loaded||page.commentsRef?.deref()!==task.comments)&&!page?.loading&&!page?.error&&(older||!liveReads.has(`task:${currentSession()}:${task.internalId}`))){taskEntry=false;readTask(task,{background:!!page?.loaded&&!older,target});}
       }else if(context.view==='inbox'){
         const key=`${currentSession()}:${filterKey(facade.filter())}`;if((inboxEntry||!inboxPage.loaded||inboxPage.key!==key)&&!inboxPage.loading&&!(inboxPage.error&&inboxPage.key===key)){inboxEntry=false;readInbox(facade.filter(),{background:inboxPage.loaded});}
       }

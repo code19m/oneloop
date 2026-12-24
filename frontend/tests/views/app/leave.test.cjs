@@ -279,18 +279,27 @@ test('a link to another page with typed text asks once, and Discard follows it',
   assert.equal(t.A.context().view, 'board');
 });
 
+/** Give `task` a comment, `c1`. */
+const withComment = task => D => { D.tasks.find(item => item.id === task).comments = [{ id: 'c1', who: 'robin', ts: Date.now(), text: 'Agreed', revision: 1, mentions: [] }]; };
+
 test('a comment on the page that shows, and the address that shows, keep typed text and never ask', async () => {
-  const t = bootApp({ route: 'task/BIR-079', prepare: D => { D.tasks.find(task => task.id === 'BIR-079').comments = [{ id: 'c1', who: 'robin', ts: Date.now(), text: 'Agreed', revision: 1, mentions: [] }]; } });
-  const box = t.d.getElementById('cmtIn'), loads = [];
+  const t = bootApp({ route: 'task/BIR-079', prepare: withComment('BIR-079') });
+  const box = t.d.getElementById('cmtIn'), loads = [], atComment = () => t.d.activeElement.dataset.comment === 'c1';
   // boot.js loads a page's data from here.
   t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
   type(box, 'Half a thought');
   const link = t.d.createElement('a'); link.href = '#/task/BIR-079?comment=c1'; t.d.querySelector('.task-page').append(link);
-  link.click();
-  await waitFor(() => t.d.activeElement.dataset.comment === 'c1', 'the link leads to the comment');
+  for (const press of ['first', 'second']) {
+    link.focus(); link.click();
+    await waitFor(atComment, `the ${press} press leads to the comment`);
+    assert.equal(t.w.location.hash, '#/task/BIR-079?comment=c1');
+  }
+  assert.equal(t.w.history.length, 1, 'a comment is a part of the page, not a page to go back from');
+  await t.bridge.followLink('#/task/BIR-079');
+  // An address typed by hand is a step of its own.
+  t.w.location.hash = '#/task/BIR-079?comment=c1'; await waitFor(atComment, 'it leads to the comment too');
   t.w.history.back();
   await waitFor(() => t.w.location.hash === '#/task/BIR-079', 'Back leaves the comment\'s address'); await settle();
-  await t.bridge.followLink('#/task/BIR-079');
   assert.equal(ask(t), null); assert.deepEqual(loads, [], 'nothing loads again');
   assert.equal(t.d.getElementById('cmtIn'), box); assert.equal(box.value, 'Half a thought');
   // Another page still asks.
@@ -299,14 +308,15 @@ test('a comment on the page that shows, and the address that shows, keep typed t
 });
 
 test('Back between two entries with the same address counts, so Back from the next page still asks and leads there', async () => {
-  // Each link adds an entry, whose address then becomes that of the entry before it.
+  // Each address typed by hand adds an entry, whose address then becomes that of the entry before it.
   for (const [route, link, undo] of [
     ['roadmap/BIR?scale=months', '#/roadmap/BIR?scale=months&epic=e9', t => t.A.closePeek()],
     ['board/BIR', '#/board/BIR?blocked=1', t => t.A.clearBoardFilters()],
+    ['task/BIR-080', '#/task/BIR-080?comment=c1', t => t.bridge.followLink('#/task/BIR-080')],
   ]) {
-    const t = bootApp({ route }), address = `#/${route}`;
+    const t = bootApp({ route, prepare: withComment('BIR-080') }), address = `#/${route}`;
     t.w.location.hash = link; await waitFor(() => t.w.location.hash === link, link); await settle();
-    undo(t); assert.equal(t.w.location.hash, address);
+    await undo(t); assert.equal(t.w.location.hash, address);
     const stepped = new Promise(resolve => t.w.addEventListener('popstate', resolve, { once: true }));
     t.w.history.back(); await stepped; assert.equal(t.w.location.hash, address);
     t.A.openTask('BIR-079'); await settle();
@@ -314,9 +324,17 @@ test('Back between two entries with the same address counts, so Back from the ne
     await back(t);
     await waitFor(() => ask(t) && t.w.location.hash === '#/task/BIR-079', `${route}: oneloop asks`);
     t.d.querySelector('[data-confirm-accept]').click();
-    await waitFor(() => t.A.context().view !== 'task', `${route}: Discard goes on`);
-    assert.equal(t.w.location.hash, address);
+    await waitFor(() => t.w.location.hash === address, `${route}: Discard goes on`);
   }
+});
+
+test('an epic of the same Roadmap, opened by its address, asks before a dialog with typed text closes', async () => {
+  const t = bootApp({ route: 'roadmap/BIR?scale=months' }), address = t.w.location.hash;
+  t.A.openModal('epic'); type(t.d.querySelector('.modal [name="title"]'), 'Half a title');
+  t.w.location.hash = '#/roadmap/BIR?epic=e9';
+  await waitFor(() => ask(t), 'oneloop asks');
+  t.d.querySelector('[data-confirm-cancel]').click();
+  assert.equal(t.w.location.hash, address); assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title');
 });
 
 test('the address that shows, chosen again, loads a page that failed to load', async () => {

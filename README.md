@@ -35,8 +35,8 @@ server or in one container.
   tasks.
 - **Knowledge**: read your team's guides, rules and decisions from a folder of
   any Git repository, with previews and one search over names and text.
-- **Search**: press Ctrl+K on any page to find tasks, epics, comments and
-  Knowledge by the words you remember.
+- **Search**: press Ctrl+K (Cmd+K on macOS) on any page to find tasks, epics,
+  comments and Knowledge by the words you remember.
 - **Live updates**: everyone sees changes without reloading the page.
 - **AI assistants**: connect Claude Code, Codex or another MCP client, with the
   access you choose. With the Claude Code plugin, a team of agents plans, builds

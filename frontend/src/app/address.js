@@ -58,12 +58,14 @@ function filtersIn(query) {
  */
 export function readAddress(hash) {
   const route = String(hash ?? '').replace(/^#\/?/, ''), path = route.split('?')[0], query = route.slice(path.length + 1);
-  const named = (/** @type {string} */ key) => new URLSearchParams(query).get(key) || null;
+  // No ID has a slash.
+  const id = (/** @type {string|null} */ value) => value && !/[\\/]/.test(value) ? value : null;
+  const named = (/** @type {string} */ key) => id(new URLSearchParams(query).get(key));
   /** @type {Address} */
   const notFound = { page: 'notfound', project: null, taskId: null, commentId: null, filters: null, scale: null, epicId: null };
   if (path.startsWith('task/')) {
-    const taskId = decode(path.slice(5));
-    return !taskId || taskId.includes('/') ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId, commentId: named('comment') };
+    const taskId = id(decode(path.slice(5)));
+    return !taskId ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId, commentId: named('comment') };
   }
   const [page, name, ...rest] = path.split('/');
   if (!path) return { ...notFound, page: 'roadmap' };

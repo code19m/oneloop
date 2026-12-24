@@ -134,26 +134,26 @@ test('the Board keeps its filters and search in its address through a refresh, a
   expect(requests.filter(url => url.pathname.endsWith('/board-view'))).toEqual([]);
 });
 
-test('Board search coalesces typing', async ({ page, instance }) => {
+test('typing in the Board filter asks the server once', async ({ page, instance }) => {
   await openApp(page, instance, 'board');
   await expect(page.locator('.board .card').first()).toBeVisible();
   const requests = [];
   page.on('request', request => { if (new URL(request.url()).searchParams.has('search')) requests.push(request.url()); });
-  const search = page.getByPlaceholder('Filter tasks');
+  const filter = page.getByPlaceholder('Filter tasks');
   const now = Date.now();
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1_000);
-  await search.pressSequentially('seeded');
+  await filter.pressSequentially('seeded');
   await page.clock.runFor(200);
   await expect.poll(() => requests.length).toBe(1);
   await expect(page.locator('.board .card')).toHaveCount(1);
   await page.clock.runFor(250);
   expect(requests).toHaveLength(1);
   expect(new URL(requests[0]).searchParams.get('search')).toBe('seeded');
-  await search.fill('absent');
-  await search.press('Enter');
+  await filter.fill('absent');
+  await filter.press('Enter');
   await expect(page.getByRole('heading', { name: 'No matching tasks' })).toBeVisible();
-  await search.fill('');
+  await filter.fill('');
   await page.clock.runFor(200);
   await expect(page.locator('.board .card')).toHaveCount(1);
 });

@@ -57,14 +57,14 @@ test('Knowledge lists names first, then the documents with the words in their te
     files: [{ path: 'product/card-limits.md', folder: false }, { path: 'card/limit', folder: true }],
     documents: [
       { path: 'product/card-limits.md', hits: [{ heading: 'Daily limits', section: 'daily', snippet: 'Each card has a limit' }], total: 1 },
-      { path: 'notes.md', hits: [{ heading: 'Cash', section: 'cash', snippet: 'A limit for each discard' }, { heading: 'More', section: null, snippet: 'card limit' }], total: 2 },
+      { path: 'notes.md', hits: [{ heading: 'Card & cash', section: 'cash', snippet: 'A limit for each discard' }, { heading: 'More', section: null, snippet: 'card limit' }], total: 2 },
     ],
   };
   const [found] = knowledgeGroups(knowledge, page);
   assert.deepEqual(found.rows.map(read), [
     { href: '#/knowledge/HBR/blob/product/card-limits.md', text: 'card-limits.md product File', marks: ['card', 'limit'] },
     { href: '#/knowledge/HBR/tree/card/limit', text: 'limit card Folder', marks: ['limit'] },
-    { href: '#/knowledge/HBR/blob/notes.md?section=cash', text: 'notes.md Cash A limit for each discard File', marks: ['limit', 'card'] },
+    { href: '#/knowledge/HBR/blob/notes.md?section=cash', text: 'notes.md Card & cash A limit for each discard File', marks: ['Card', 'limit', 'card'] },
   ]);
   assert.deepEqual([found.heading, found.more, found.old, countOf([found])], ['Knowledge <span>3</span> <em>Harbor</em>', '', false, '3 results']);
   assert.deepEqual(knowledgeGroups({ ...knowledge, shown: 1 }, page)[0].rows.length, 1);

@@ -3,7 +3,7 @@
 // here, except where the shell and the real page must work together.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, settle } = require('../../support/dom.cjs');
+const { bootApp, settle, waitFor } = require('../../support/dom.cjs');
 const { installKnowledgeController } = require('../../../src/features/knowledge/controller.js');
 
 /** Boot with a stand-in Knowledge controller that records the shell's calls. */
@@ -50,6 +50,14 @@ test('a Knowledge link names its project; an unknown project is not found', () =
   t.w.location.hash = '#/knowledge/missing/tree';
   t.w.dispatchEvent(new t.w.HashChangeEvent('hashchange', { oldURL: 'http://localhost/#/knowledge/p2/tree/guides', newURL: t.w.location.href }));
   assert.match(t.d.querySelector('.page-error h2').textContent, /Page not found/);
+});
+
+test('a file that Search opens on the Knowledge page takes focus to its heading', async () => {
+  const t = boot('knowledge/BIR/tree');
+  t.d.querySelector('.sidebar-brand [aria-label="Search"]').focus();
+  await t.bridge.followLink('#/knowledge/BIR/blob/guide.md');
+  await waitFor(() => t.calls.some(([name, value]) => name === 'route' && value.endsWith('guide.md')), 'the file opens');
+  assert.equal(t.d.activeElement, t.d.querySelector('.topbar h1'));
 });
 
 test('switching projects keeps the Knowledge page and starts at its top folder, also from a Knowledge page not found', () => {

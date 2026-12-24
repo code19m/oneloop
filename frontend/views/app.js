@@ -18,7 +18,7 @@ import {
   boardFilters, boardMovePending, boardSnapshot, boardSnapshots, boardTopbarHtml, cancelBoardSearch, clearFilterMotion,
   rememberBoardRows, renderBoard, resetBoardFilters, showBoardFilters,
 } from './app/board.js';
-import { beforeCollaborationRender, inboxHtml, inboxNav, mountCollaboration } from './app/collaboration.js';
+import { beforeCollaborationRender, inboxHtml, inboxNav, mountCollaboration, showTarget } from './app/collaboration.js';
 import { field, resetFieldIds } from './app/controls.js';
 import { renderModal } from './app/dialogs.js';
 import {
@@ -373,10 +373,7 @@ Object.assign(App, {
   },
   followAddress,
   /** Whether going to `address` keeps the page that shows, with what is typed in it. */
-  keepsPage(address) {
-    const { href, hash } = new URL(address, location.href);
-    return href === location.href || staysOnPage(readAddress(hash));
-  },
+  keepsPage: address => staysOnPage(readAddress(address)),
   /**
    * Switch to a project whose data the caller loaded. The page stays, but a
    * task page goes to the Board, Knowledge to its top folder, and Page not
@@ -553,6 +550,7 @@ function rewriteAddress(address){
   if(location.hash===address)return;
   // A browser may refuse many changes in a short time; the page still shows them.
   try{history.replaceState(history.state,'',address);}catch{}
+  shownHash=location.hash;
 }
 /** Show the page's address in place, as after a filter change. */
 function replaceAddress(){rewriteAddress(addressOf(state.view));}
@@ -561,28 +559,29 @@ function replaceAddress(){rewriteAddress(addressOf(state.view));}
 const placeOf = () => history.state?.oneloopPlace;
 const markPlace = place => history.replaceState({ ...history.state, oneloopPlace: place }, '');
 if (typeof placeOf() !== 'number') markPlace(0);
-/** The place of the entry whose page shows. */
-let shownPlace = placeOf();
+/** The place and the address of the entry whose page shows. */
+let shownPlace = placeOf(), shownHash = location.hash;
+const noteShown = () => { shownPlace = placeOf(); shownHash = location.hash; };
 /** Addresses the views drew themselves, which the address listener then skips once. */
 const locallyRenderedHashes = [];
 function setLocalHash(hash) {
   if (location.hash === hash) return;
   location.hash = hash;
-  markPlace(++shownPlace);
+  markPlace(shownPlace + 1); noteShown();
   locallyRenderedHashes.push(location.href);
 }
 /** Add a history entry for a page whose data its caller loaded: unlike a hash change, it starts no route load. */
 function pushAddress(hash) {
   if (location.hash === hash) return;
-  history.pushState({ ...history.state, oneloopPlace: ++shownPlace }, '', hash);
+  history.pushState({ ...history.state, oneloopPlace: shownPlace + 1 }, '', hash); noteShown();
 }
 /**
  * Whether an address stays on the page that shows: the same task, at any
  * comment, or the same Roadmap, at any epic the page knows. An epic's address
- * without a scale keeps the one on screen.
+ * without a scale keeps the one on screen. A dialog closes on any address.
  */
 function staysOnPage(place) {
-  if (recovery.pageError || place.page !== state.view) return false;
+  if (state.modal || recovery.pageError || place.page !== state.view) return false;
   if (state.view === 'task') return taskById(place.taskId)?.id === state.taskId;
   return state.view === 'roadmap' && place.project !== null && projectIdOf(place.project, D.projects) === state.projectId
     && (place.scale === roadmapAddressScale() || !place.scale && !!place.epicId)
@@ -594,8 +593,8 @@ function showPart({ commentId, epicId }) {
   if (state.view === 'task') {
     rewriteAddress(taskAddress(state.taskId, commentId));
     // As on a page that comes, the heading has focus until the comment takes it.
-    if (commentId || document.activeElement === document.body) document.querySelector('.topbar h1')?.focus({ preventScroll:true });
-    if (commentId) App.showComment(commentId);
+    if (commentId) document.querySelector('.topbar h1')?.focus({ preventScroll:true });
+    showTarget(commentId ? { commentId } : null);
     return;
   }
   if (epicId) App.openPeek(epicId); else if (state.peek) App.closePeek();
@@ -645,9 +644,7 @@ function mayFollowAddress(event, typed) {
 }
 // Two entries can have the same address, as once a panel or a filter that made
 // the second one is closed. Going between them reports no hash change.
-window.addEventListener('popstate',()=>{
-  if(['board','roadmap'].includes(state.view)&&location.hash===addressOf(state.view)&&typeof placeOf()==='number')shownPlace=placeOf();
-});
+window.addEventListener('popstate',()=>{if(location.hash===shownHash&&typeof placeOf()==='number')noteShown();});
 window.addEventListener('hashchange',(event)=>{
   if(event.newURL===returning?.url){const {ask}=returning;returning=null;event.stopImmediatePropagation();ask();return;}
   // Local navigation already painted its destination. Consume only that
@@ -659,15 +656,14 @@ window.addEventListener('hashchange',(event)=>{
   const typed=typeof placeOf()!=='number';
   if(typed)markPlace(shownPlace+1);
   // Another comment of the task or another epic shows in place: the page
-  // keeps what is typed in it, and needs no load. A dialog closes as on any
-  // other address, once its text may be left.
+  // keeps what is typed in it, and needs no load.
   const place=readAddress(location.hash);
-  if(!state.modal&&staysOnPage(place)){
-    discardedFor=null;shownPlace=placeOf();event.stopImmediatePropagation();showPart(place);
+  if(staysOnPage(place)){
+    discardedFor=null;noteShown();event.stopImmediatePropagation();showPart(place);
   }else{
     // Staying keeps the page, so the route loader must not load the new one either.
     if(!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
-    shownPlace=placeOf();
+    noteShown();
     recovery.clearPageError();
     state.peek=null;state.modal=null;state.menu=null;resolveRoute();render();
   }

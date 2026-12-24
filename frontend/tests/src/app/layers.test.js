@@ -43,7 +43,8 @@ test('a dialog leaves out controls that do not show, and Escape first ends the t
   const dialog = openDialog({ form, inert: [], onEscape: () => escapes++ });
   d.getElementById('field').focus();
   assert(key(w, 'Tab').defaultPrevented); assert.equal(d.activeElement.id, 'field', 'the field is the only control');
-  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+  // Safari says so only by the key code, for the key that ends it.
+  for (const composing of [{ isComposing: true }, { keyCode: 229 }]) d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...composing }));
   assert.equal(escapes, 0);
   dialog.close();
 });

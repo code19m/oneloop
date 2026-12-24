@@ -39,8 +39,9 @@ function excerptHtml(/** @type {string} */ text, /** @type {string[]} */ found, 
 }
 
 /**
- * A result's row. `kind` is what a screen reader hears in place of the icon.
- * @param {{href:string,icon:string,key?:string,title:string,marked?:string,done?:boolean,where?:string,label?:string|null,excerpt?:string,kind:string}} result `icon`, `key`, `excerpt` and `marked`, the title with its matches, are HTML
+ * A result's row. `kind` is what a screen reader hears in place of the icon,
+ * and `label` says what the excerpt is from.
+ * @param {{href:string,icon:string,key?:string,title:string,marked?:string,done?:boolean,where?:string,label?:string,excerpt?:string,kind:string}} result `icon`, `key`, `label`, `excerpt` and `marked`, the title with its matches, are HTML
  * @returns {Row}
  */
 const row = ({ href, icon, key = '', title, marked = esc(title), done = false, where = '', label = '', excerpt = '', kind }) => ({
@@ -49,7 +50,7 @@ const row = ({ href, icon, key = '', title, marked = esc(title), done = false, w
     `<span class="search-hit-icon" aria-hidden="true">${icon}</span>`,
     `<span class="search-hit-title${done ? ' done' : ''}">${key && `${key} `}<b data-tip="${esc(title)}" data-tip-overflow>${marked}</b></span>`,
     where && `<span class="search-hit-where" data-tip="${esc(where)}" data-tip-overflow>${esc(where)}</span>`,
-    excerpt && `<span class="search-hit-text">${label ? `<i>${esc(label)}</i> ` : ''}<bdi>${excerpt}</bdi></span>`,
+    excerpt && `<span class="search-hit-text">${label && `<i>${label}</i> `}<bdi>${excerpt}</bdi></span>`,
     `<span class="sr-only">${esc(kind)}</span>`,
   ].filter(Boolean).join(' '),
 });
@@ -62,7 +63,7 @@ function workRow(/** @type {Hit} */ hit, /** @type {string[]} */ found, /** @typ
     key: task ? `<span class="mono">${hit.foundIn === 'key' ? `<mark>${esc(hit.key)}</mark>` : esc(hit.key)}</span>` : '',
     title: hit.title, marked: highlight(hit.title, found, starts), done,
     where: hit.projectId === projectId ? '' : projects.find((project) => project.id === hit.projectId)?.name,
-    label: hit.foundIn === 'checklist' ? 'Checklist' : hit.author,
+    label: hit.foundIn === 'checklist' ? 'Checklist' : esc(hit.author),
     excerpt: hit.excerpt ? excerptHtml(hit.excerpt, found, lead, starts) : '',
     kind: task ? statusLabel(hit.status) : done ? 'Epic, done' : 'Epic',
   });
@@ -100,24 +101,24 @@ export function knowledgeGroups(knowledge, page) {
   if (knowledge === 'waiting') return [{ id: 'knowledge', heading: knowledgeHeading(page), total: 0, rows: [], more: '', waiting: true }];
   const project = projectNameOf(String(page.projectId), page.projects), found = terms(knowledge.query);
   const named = new Set(knowledge.files.map((file) => file.path));
-  const results = [
-    ...knowledge.files.map(({ path, folder }) => () => row({
+  const rows = [
+    ...knowledge.files.map(({ path, folder }) => row({
       href: routeHash(project, folder ? 'tree' : 'blob', path), icon: fileMark(path, folder),
       title: baseName(path), marked: highlight(baseName(path), found), where: parentPath(path), kind: folder ? 'Folder' : 'File',
     })),
-    ...knowledge.documents.filter((document) => !named.has(document.path)).map(({ path, hits: [hit] }) => () => row({
+    ...knowledge.documents.filter((document) => !named.has(document.path)).map(({ path, hits: [hit] }) => row({
       href: routeHash(project, 'blob', path, hit.section ?? ''), icon: fileMark(path),
-      title: baseName(path), where: parentPath(path), label: hit.heading,
+      title: baseName(path), where: parentPath(path), label: highlight(hit.heading, found),
       excerpt: excerptHtml(hit.snippet, found, page.lead), kind: 'File',
     })),
   ];
-  if (!results.length) return [];
+  if (!rows.length) return [];
   // The server lists the best part of a long result and counts all of it.
   const cut = knowledge.fileCount > knowledge.files.length || knowledge.hitCount > knowledge.documents.reduce((sum, document) => sum + document.total, 0);
-  const total = results.length, more = moreLabel(knowledge.shown, total);
+  const total = rows.length, more = moreLabel(knowledge.shown, total);
   return [{
     id: 'knowledge', heading: knowledgeHeading(page, `${total}${cut ? '+' : ''}`), total, cut, old: knowledge.query !== page.query,
-    rows: results.slice(0, knowledge.shown).map((build) => build()), more: more && cut ? 'Show more' : more,
+    rows: rows.slice(0, knowledge.shown), more: more && cut ? 'Show more' : more,
   }];
 }
 
@@ -140,7 +141,7 @@ export function groupsHtml(/** @type {Group[]} */ groups) {
   const body = groups.map(({ id, heading, rows, more, waiting, old }) => waiting ? groupHtml(id, heading, waitingRows, ' aria-hidden="true"')
     : groupHtml(id, heading, rows.map(({ href, html }) => `<a class="search-hit" ${option()} tabindex="-1" href="${esc(href)}">${html}</a>`).join('')
       + (more && `<div class="search-more" ${option()} data-search-more="${esc(id)}">${more}</div>`), ` role="group" aria-labelledby="search-${id}"${old ? ' inert' : ''}`)).join('');
-  return `<div id="search-options" role="listbox" aria-label="Results">${body}</div>`;
+  return `<div class="search-options" id="search-options" role="listbox" aria-label="Results">${body}</div>`;
 }
 
 const RETRY = '<button type="button" class="btn" data-search-retry>Retry</button>';

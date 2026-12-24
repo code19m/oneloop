@@ -12,6 +12,7 @@ export function installRoadmap(ctx) {
   app.saveEpic = (event,id) => {
     event.preventDefault();if(app.validateFormDates(event.target)===false)return false;
     const form=event.target,values=formValues(event), item=id?epic(id):null;
+    if(id&&!item)return fieldError(form,'title','This epic is no longer available.');
     const base={trackId:String(values.get('trackId')||''),title:text(values.get('title'),120),description:text(values.get('desc'),2000),startDate:String(values.get('start')||''),endDate:values.get('end')||null};
     if(!base.title)return fieldError(form,'title','Give the epic a title.');
     if(!data.tracks.some((entry)=>entry.id===base.trackId&&entry.projectId===context().projectId))return fieldError(form,'trackId','Choose a track.');
@@ -45,7 +46,7 @@ export function installRoadmap(ctx) {
   app.loadMoreEpicTasks=(id)=>fire(reads.moreEpicTasks(id).catch(report));
   app.loadMoreEpicActivity=(id)=>fire(reads.moreEpicActivity(id).catch(report));
 
-  app.saveTrack=(event,id)=>{const form=event.target,values=formValues(event),item=id?track(id):null,name=text(values.get('name'),60);if(!name)return fieldError(form,'name','Give the track a name.');return fire(execute(item?'track.update':'track.create',item?{trackId:item.id,name}:{projectId:context().projectId,name},item,item?'Track renamed':'Track created',{create:!item,form,closeForm:true}));};
+  app.saveTrack=(event,id)=>{const form=event.target,values=formValues(event),item=id?track(id):null,name=text(values.get('name'),60);if(id&&!item)return fieldError(form,'name','This track is no longer available.');if(!name)return fieldError(form,'name','Give the track a name.');return fire(execute(item?'track.update':'track.create',item?{trackId:item.id,name}:{projectId:context().projectId,name},item,item?'Track renamed':'Track created',{create:!item,form,closeForm:true}));};
   // Only an empty track can go. Its tasks are counted by the Roadmap's read; the server says the same when they changed meanwhile.
   app.deleteTrack=(id)=>{
     const item=track(id);if(!item)return;
@@ -55,7 +56,7 @@ export function installRoadmap(ctx) {
     if(contents)return app.showBlocked(`“${item.name}” isn’t empty`,`Move or delete its ${contents} first.`);
     app.confirm({title:'Delete track?',text:`“${item.name}” will be deleted.`,action:'Delete track',confirm:()=>fire(execute('track.delete',{id:item.id},item,'Track deleted',{form:document.querySelector('.modal,.peek'),closeForm:true}))});
   };
-  app.saveMilestone=(event,id)=>{event.preventDefault();if(app.validateFormDates(event.target)===false)return false;const form=event.target,values=formValues(event),item=id?milestone(id):null,base={title:text(values.get('name'),60),description:text(values.get('desc'),500),milestoneDate:String(values.get('date')||'')};if(!base.title)return fieldError(form,'name','Give the milestone a name.');if(!validDate(base.milestoneDate))return fieldError(form,'date','Enter a valid date in YYYY-MM-DD format.');return fire(execute(item?'milestone.update':'milestone.create',item?{milestoneId:item.id,...changedFields('milestone',item.id,base)}:{projectId:context().projectId,...base},item,item?'Milestone updated':'Milestone created',{create:!item,form,closeForm:true}));};
+  app.saveMilestone=(event,id)=>{event.preventDefault();if(app.validateFormDates(event.target)===false)return false;const form=event.target,values=formValues(event),item=id?milestone(id):null,base={title:text(values.get('name'),60),description:text(values.get('desc'),500),milestoneDate:String(values.get('date')||'')};if(id&&!item)return fieldError(form,'name','This milestone is no longer available.');if(!base.title)return fieldError(form,'name','Give the milestone a name.');if(!validDate(base.milestoneDate))return fieldError(form,'date','Enter a valid date in YYYY-MM-DD format.');return fire(execute(item?'milestone.update':'milestone.create',item?{milestoneId:item.id,...changedFields('milestone',item.id,base)}:{projectId:context().projectId,...base},item,item?'Milestone updated':'Milestone created',{create:!item,form,closeForm:true}));};
   app.deleteMilestone=(id)=>{const item=milestone(id);if(!item)return;app.confirm({title:'Delete milestone?',text:`“${item.name}” will be removed.`,action:'Delete',confirm:()=>fire(execute('milestone.delete',{id:item.id},item,'Milestone deleted',{form:document.querySelector('.modal,.peek'),closeForm:true}))});};
 
   // Whether the last read of the Roadmap's days failed, so the next one that comes clears the notice.

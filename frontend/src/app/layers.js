@@ -34,7 +34,7 @@ export function openDialog({ form, className = 'confirmation-layer', inert, onEs
   for (const [element] of inerted) element.inert = true;
   /** @param {KeyboardEvent} event */
   const keydown = (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); onEscape(); }
     else trapFocus(event, /** @type {HTMLElement[]} */ ([...form.querySelectorAll('input,button')]).filter((control) => !/** @type {HTMLButtonElement} */ (control).disabled && (control.checkVisibility?.() ?? true)));
   };

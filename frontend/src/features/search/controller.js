@@ -58,7 +58,7 @@ export function installSearch(context) {
  */
 function openWindow({ app, bridge, runtime }, onClose) {
   const { projectId } = app.context();
-  const narrow = innerWidth <= 600, lead = narrow ? 20 : 40;
+  const narrow = innerWidth <= 600, lead = narrow ? 12 : 30;
   // With a finger no row is selected before a tap, so Enter only puts the on-screen keyboard away.
   const touch = onTouch();
   const form = document.createElement('div');
@@ -197,7 +197,8 @@ function openWindow({ app, bridge, runtime }, onClose) {
     const address = option.getAttribute('href');
     if (!address) void showMore(String(option.dataset.searchMore));
     else if (newTab) window.open(address, '_blank', 'noopener');
-    else { closeWindow(); void bridge.followLink(address); }
+    // A dialog that came under the window, such as one with a one-time password, shows first.
+    else { closeWindow(); if (!app.context().modal) void bridge.followLink(address); }
   }
 
   // ---------- events ----------
@@ -261,7 +262,6 @@ function openWindow({ app, bridge, runtime }, onClose) {
     open(option);
   }, { capture: true, signal });
   window.addEventListener('popstate', closeWindow, { signal });
-  window.addEventListener('hashchange', closeWindow, { signal });
   const unsubscribe = runtime.subscribe((/** @type {{type:string}} */ change) => { if (change.type === 'auth') closeWindow(); });
 
   function closeWindow() {

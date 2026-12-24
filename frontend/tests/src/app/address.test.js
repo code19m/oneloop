@@ -26,12 +26,12 @@ test('each page reads its project, task or nothing from the address, and an addr
     '#/roadmap/WEB', '#/settings/p%2F1', '#/knowledge/WEB/blob/guides/a.md?section=x', '#/inbox',
     '#/task/WEB-001', '#/task/web-001', '#/task/WEB-001?utm_source=mail', `#/task/${UUID}`,
     '', '#/', '#/board', '#/knowledge',
-    '#/board/WEB/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x', '#//task/WEB-001', '#/task/WEB-001/', '#/task/',
+    '#/board/WEB/extra', '#/board/%E0%A4%A', '#/task/%E0%A4%A', '#/missing', '#/inbox/x', '#//task/WEB-001', '#/task/WEB-001/', '#/task/a%5Cb', '#/task/',
   ].map(page), [
     ['roadmap', 'WEB', null], ['settings', 'p/1', null], ['knowledge', 'WEB', null], ['inbox', null, null],
     ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, 'WEB-001'], ['task', null, UUID],
     ['roadmap', null, null], ['roadmap', null, null], ['board', null, null], ['knowledge', null, null],
-    ...Array(8).fill(['notfound', null, null]),
+    ...Array(9).fill(['notfound', null, null]),
   ]);
   assert.equal(projectAddress('settings', 'p/1'), '#/settings/p%2F1');
 });
@@ -39,14 +39,19 @@ test('each page reads its project, task or nothing from the address, and an addr
 test('a comment and an epic have addresses on their page, which a part it doesn\'t know never changes', () => {
   const names = (address) => { const { page, project, taskId, commentId, scale, epicId } = readAddress(address); return [page, taskId ?? project, commentId ?? scale, epicId]; };
   assert.equal(taskAddress('WEB-001'), '#/task/WEB-001');
-  assert.equal(taskAddress('WEB-001', 'c/1'), '#/task/WEB-001?comment=c%2F1');
+  assert.equal(taskAddress('WEB-001', 'c 1'), '#/task/WEB-001?comment=c%201');
   assert.equal(projectAddress('roadmap', 'WEB', { epicId: 'e1' }), '#/roadmap/WEB?epic=e1');
   assert.equal(projectAddress('roadmap', 'WEB', { scale: 'weeks', epicId: 'e1' }), '#/roadmap/WEB?scale=weeks&epic=e1');
-  assert.deepEqual(names('#/task/web-001?comment=c%2F1'), ['task', 'WEB-001', 'c/1', null]);
+  assert.deepEqual(names('#/task/web-001?comment=c%201'), ['task', 'WEB-001', 'c 1', null]);
   assert.deepEqual(names('#/roadmap/WEB?scale=weeks&epic=e1'), ['roadmap', 'WEB', 'weeks', 'e1']);
   // The Board's epic is a filter, and an empty or unknown part names nothing.
   assert.deepEqual(names('#/board/WEB?epic=e1'), ['board', 'WEB', null, null]);
   assert.deepEqual(names('#/task/WEB-001?comment=&file=plan.html'), ['task', 'WEB-001', null, null]);
+  // No ID has a slash, and the server's own addresses can't carry one.
+  for (const slash of ['%2F', '%5C']) {
+    assert.deepEqual(names(`#/task/WEB-001?comment=c${slash}1`), ['task', 'WEB-001', null, null]);
+    assert.deepEqual(names(`#/roadmap/WEB?epic=e${slash}1`), ['roadmap', 'WEB', null, null]);
+  }
   for (const address of ['#/task/WEB-001?comment=c1', `#/roadmap/${UUID}?epic=e1`]) assert.equal(pageOf(address, projects), address.split('?')[0], 'the page stays');
 });
 
