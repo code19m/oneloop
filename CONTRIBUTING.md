@@ -75,9 +75,10 @@ don't run `cargo build` as well. Tests turn on extra Tokio and SQLite
 features, so `cargo build` compiles many dependencies and oneloop a second
 time.
 
-CI runs all of these, plus a dependency audit, a Docker build, the full
-end-to-end suite on `main` and the tests on macOS. If you change something on a
-hot path, compare `cargo bench --bench workload` before and after.
+CI runs all of these, plus a dependency audit and a Docker build. On `main` it
+also runs the full end-to-end suite and the tests on macOS. If you change
+something on a hot path, compare `cargo bench --bench workload` before and
+after.
 
 ## Tests
 
