@@ -36,6 +36,12 @@ const distinct = (/** @type {string} */ query, /** @type {RegExp} */ separator) 
 /** The folded parts of a query between spaces, each once. A filter that finds text anywhere looks for all of them. */
 export const terms = (/** @type {string} */ query) => distinct(query, /\s+/u);
 
+/** Whether each part of a query is somewhere in one of `texts`, as the Board's filter and the lists to choose from find them. */
+export function matchesText(/** @type {string} */ query, /** @type {string[]} */ ...texts) {
+  const parts = terms(query), folded = parts.length ? texts.map(fold) : [];
+  return parts.every((part) => folded.some((text) => text.includes(part)));
+}
+
 /** The folded words of a query, letters and digits only, each once. Search across projects looks for words that start with them. */
 export const words = (/** @type {string} */ query) => distinct(query, /[^\p{Alphabetic}\p{N}]+/u);
 

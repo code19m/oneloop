@@ -327,16 +327,17 @@ schema describes the payload of each operation.
 - **Pages.** List tools return a `nextCursor`. Pass it back as `cursor`, with
   the same filters, to get the next page. [Limits](reference.md#limits) gives
   the page sizes. If the tasks change between pages, the call fails with
-  `cursor_stale`; start again from the first page.
+  `cursor_stale`; start again from the first page. Only `search_work` goes on:
+  a task or epic that changes between its pages can be missing or come twice.
 - **Searching.** `search_work` finds the tasks and epics that have every word
   of `query`, each at the start of a word, in any order and in any of their
   texts. The best matches come first, and those in `projectId` before equal
   ones elsewhere. `foundIn` says where the words are, `excerpt` shows them, and
-  a match in a comment has its `commentId`. `tasks` and `epics` each have their
-  own `total` and `nextCursor`; a cursor continues its own group only. When no
-  key or title matches, `close` can hold tasks and epics with [similar
-  words](reference.md#limits). To list a project's tasks by status, assignee or
-  epic, use `search_tasks`.
+  a match in a comment has its `commentId`. The results come in the groups
+  `tasks`, `epics` and, when no key or title matches, `close`, for tasks and
+  epics with [similar words](reference.md#limits). Each group has its own
+  `total` and `nextCursor`, and a cursor continues its own group only. To list
+  a project's tasks by status, assignee or epic, use `search_tasks`.
 - **Statuses and dates.** Task statuses are `planning`, `in_progress`,
   `in_review` and `done`. `search_tasks` without a status returns the first page
   of each. Dates are `YYYY-MM-DD` in the instance time zone that `list_projects`

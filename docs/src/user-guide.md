@@ -48,10 +48,11 @@ oneloop logo. Search finds:
 Type the beginnings of words, in any order: `inv exp` finds "Export an
 invoice". A task's number alone finds the task in the project on screen.
 
-- Matches in titles come before those in descriptions, checklists and
-  comments, and the project on screen before your others.
-- When no title fits, **Close matches** lists tasks and epics whose words
-  differ from yours by [a letter or two](reference.md#limits).
+- Titles come first, then descriptions and checklists, then comments. Among
+  equal matches, the project on screen comes first, then work that isn't done,
+  then the newest change.
+- When no key or title fits, **Close matches** lists tasks and epics whose
+  words differ from yours by [a letter or two](reference.md#limits).
 - The arrow keys and Enter open a result, and so does a click. With Ctrl (Cmd
   on macOS), it opens in a new tab.
 - A match in a comment opens the task at that comment. An epic opens on its
@@ -113,8 +114,9 @@ first page you see after you sign in.
   pinch or use the keys instead. **Today** takes you back to today.
 - A scale you choose and the epic you have open are part of the page's
   address, so a refresh keeps them and a link shows them to others. After a
-  free zoom, the address keeps the nearest scale. Neither adds a step to the
-  browser's history. Another project opens at the scale that fits its work.
+  free zoom, the address keeps the nearest scale. A new scale or an opened epic
+  adds no step to the browser's history. Another project opens at the scale
+  that fits its work.
 - The days around what you see load first, and more days load as you
   scroll to them. Every day shows all of its done work and plans, at any
   scale, however busy the project. Changes made elsewhere show as they

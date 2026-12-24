@@ -58,8 +58,9 @@ All notable changes to oneloop are recorded here. The format follows
 - The Board's text filter, now called **Filter tasks**, finds words in any
   order: `invoice export` finds "Export an invoice". The MCP tool
   `search_tasks` does the same.
-- The Board's filter, `search_tasks` and Knowledge search ignore accents and
-  apostrophes, so `dokon` finds "Doʻkon".
+- The Board's filter, `search_tasks`, Knowledge search and the lists you search
+  in, such as assignees, epics and mentions, ignore accents and apostrophes, so
+  `dokon` finds "Doʻkon".
 - A new Knowledge search waits for your previous one to end instead of failing
   at once.
 - The page's address names the epic you have open on the **Roadmap**, and the
@@ -82,8 +83,10 @@ All notable changes to oneloop are recorded here. The format follows
   takes focus off its card's **⋮** button on the **Board**.
 - A link to a section of the **Knowledge** file that is already open scrolls to
   that section.
+- When someone deletes the epic you have open on the **Roadmap**, its panel
+  closes and says so. The whole page turned into **Page not found** before.
 - A dialog or panel that you scrolled no longer jumps to its top while it fades
-  out.
+  out, and the calendar of a date field no longer loses its columns.
 
 ### Security
 

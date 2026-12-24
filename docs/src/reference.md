@@ -285,7 +285,7 @@ Some emoji count as two characters.
 | App registrations | 10 per hour from one address; 300 per hour in total |
 | Connection requests | 10 waiting for approval per person; another one ends the oldest. An app's `state` value may be up to 4,096 bytes |
 | File tickets | Work once and expire after 5 minutes |
-| Items per page | 50 (100 for comments, activity and the Inbox) |
+| Items per page | 50 (100 for comments, activity and the Inbox). `search_work` returns 10 of each group, or up to 50 with its `limit` |
 | Retry keys | Remembered for 24 hours |
 | Knowledge overview | 200 files, and 20,000 characters of the README |
 | Knowledge file | 100,000 characters. Headings and sections come from the first 1 MiB of a Markdown file, up to 5,000 sections, and from the first 1 KiB of each heading. One file is read at a time; a read that waits 5 seconds gets "try again" |

@@ -3,6 +3,7 @@
    labels, and the cleaning of typed and pasted text. */
 
 import { UIMotion } from '../../src/app/motion.js';
+import { matchesText } from '../../src/data/matching.js';
 import { I, UIAction, d, esc, humanFull, iso, setHTML, today } from './format.js';
 import { App, recovery } from './model.js';
 import { POP, closePop, openPop, placePop, rememberOpener, restoreOpener } from './overlays.js';
@@ -399,7 +400,7 @@ Object.assign(App, {
         <span class="chk">${def.values().includes(o.v) ? I.tick : ''}</span>
         <span class="pop-opt-text"><span class="l">${esc(o.l)}</span>${o.sub ? `<span class="s">${esc(o.sub)}</span>` : ''}</span></button>`;
     const paint = () => {
-      const opts = q ? def.options.filter((o) => o.l.toLowerCase().includes(q) || (o.sub || '').toLowerCase().includes(q)) : def.options;
+      const opts = def.options.filter((o) => matchesText(q, o.l, o.sub || ''));
       const pinned = opts.filter((o) => o.pinned), rest = opts.filter((o) => !o.pinned);
       const list = el.querySelector('.pop-list');
       setHTML(list,(pinned.length ? pinned.map(row).join('') + '<div class="pop-sep"></div>' : '') + rest.map(row).join('') || '<div class="pop-empty">No matches</div>');
@@ -417,7 +418,7 @@ Object.assign(App, {
     paint();
     requestAnimationFrame(() => { if (POP.el === el) placePop(btn); });
     const input = el.querySelector('.pop-search');
-    if (input) { input.focus(); input.addEventListener('input', () => { q = input.value.trim().toLowerCase(); paint(); }); }
+    if (input) { input.focus(); input.addEventListener('input', () => { q = input.value; paint(); }); }
     const foot = el.querySelector('.pop-foot button');
     if (foot) foot.addEventListener('click', () => { def.clear(); btn.querySelector('.sel-label').textContent = def.summary(); btn.dataset.tip = def.summary(); btn.classList.add('empty'); paint(); });
     POP.onKey = (e) => {
@@ -464,7 +465,7 @@ Object.assign(App, {
       const f = listEl.children[i];if(f)focusOwner.setAttribute('aria-activedescendant',f.id);else focusOwner.removeAttribute('aria-activedescendant'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
     };
     const paintList = () => {
-      filtered = q ? def.options.filter((o) => o.l.toLowerCase().includes(q)) : def.options;
+      filtered = def.options.filter((o) => matchesText(q, o.l));
       setHTML(listEl,filtered.length
         ? filtered.map((o,i) => `<button type="button" role="option" tabindex="-1" id="select-${esc(key)}-option-${esc(i)}" aria-selected="${o.v === cur}" class="pop-opt${o.v === cur ? ' on' : ''}"><span class="option-label">${o.icon || ''}<span>${esc(o.l)}</span></span>${o.v === cur ? I.tick : ''}</button>`).join('')
         : '<div class="pop-empty">No matches</div>');
@@ -481,7 +482,7 @@ Object.assign(App, {
     requestAnimationFrame(() => { if (POP.el === el) placePop(btn); });
     if (input) {
       input.focus();
-      input.addEventListener('input', () => { q = input.value.trim().toLowerCase(); paintList(); });
+      input.addEventListener('input', () => { q = input.value; paintList(); });
     }
     POP.onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); restoreOpener(rememberOpener(btn)); }

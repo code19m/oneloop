@@ -236,12 +236,18 @@ test('done work shows as dots at the day it finished; the work of one cell of da
   assert.equal(list.querySelector('.rt-pop-list').getAttribute('aria-busy'), 'true');
   assert.equal(list.querySelector('.rt-pop-note').textContent, 'Loading…');
   assert.deepEqual(asked, [['p1', { track: 't2', epic: 'e5', kind: 'done', from: '2026-09-22', to: '2026-09-22' }]]);
-  answer({ items: ['BIR-057', 'BIR-056'].map(id => D.tasks.find(task => task.id === id)), total: 2 });
+  const work = { items: ['BIR-057', 'BIR-056'].map(id => D.tasks.find(task => task.id === id)), total: 2 };
+  answer(work);
   await tick();
   assert.deepEqual([...list.querySelectorAll('.tid')].map(el => el.textContent), ['BIR-057', 'BIR-056'], 'as read');
   assert.equal(list.querySelector('.rt-pop-list').getAttribute('aria-busy'), 'false');
   list.querySelector('.rt-pop-row').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(d.getElementById('roadmap-list'), null);
+  assert.equal(d.activeElement, count);
+  // Search takes the list's place, and gives focus back to the count.
+  count.click(); answer(work); await tick(); d.querySelector('#roadmap-list .rt-pop-row').focus();
+  w.App.openSearch(); assert.equal(d.getElementById('roadmap-list'), null);
+  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(d.activeElement, count);
   // At Weeks they are far enough apart to show apart, except the two of Sep 22.
   w.App.setRoadmapScale('weeks'); await nextFrame(w);
