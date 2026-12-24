@@ -6,7 +6,7 @@ use oneloop::{
     db,
     files::{
         AttachmentPatch, AttachmentReorder, AttachmentRestore, AttachmentUpload, FileService,
-        FileStore, HtmlPreview, NewAttachment, PreviewKind, ReadMode,
+        FileStore, MAX_ATTACHMENT_BYTES, NewAttachment, PreviewKind, ReadMode,
     },
 };
 use tempfile::TempDir;
@@ -1272,7 +1272,7 @@ async fn text_detection_checks_the_whole_file() {
 }
 
 #[tokio::test]
-async fn html_previews_files_up_to_10_mib_that_arrive_in_chunks() {
+async fn an_html_file_of_any_size_that_attaches_previews() {
     let fixture = Fixture::new().await;
     let service = fixture.service(100 * 1024 * 1024);
     // A character split across the first mebibyte, which the upload keeps in
@@ -1280,7 +1280,7 @@ async fn html_previews_files_up_to_10_mib_that_arrive_in_chunks() {
     let mut page = b"<!doctype html><p>safe</p>".to_vec();
     page.resize(1024 * 1024 - 1, b' ');
     page.extend_from_slice("é".as_bytes());
-    page.resize(10 * 1024 * 1024, b' ');
+    page.resize(MAX_ATTACHMENT_BYTES as usize, b' ');
     let html = upload(
         &service,
         &fixture.manager,
@@ -1292,34 +1292,13 @@ async fn html_previews_files_up_to_10_mib_that_arrive_in_chunks() {
     .await;
     assert_eq!(html.preview_kind, Some(PreviewKind::Html));
     assert!(html.html_preview_url.is_some());
-    let Ok(HtmlPreview::Page {
-        page: mut cleaned, ..
-    }) = service.html_preview(&fixture.viewer, &html.id, None).await
-    else {
-        panic!("the page previews");
-    };
+    let mut preview = service
+        .open_for_read(&fixture.viewer, &html.id, ReadMode::HtmlPreview)
+        .await
+        .unwrap();
     let mut text = Vec::new();
-    cleaned.read_to_end(&mut text).await.unwrap();
-    assert_eq!(text, page);
-
-    page.push(b' ');
-    let large = upload(
-        &service,
-        &fixture.manager,
-        "html-over-limit",
-        "large.html",
-        &page,
-        false,
-    )
-    .await;
-    assert_eq!(large.media_type, "text/html");
-    assert_eq!(large.preview_kind, None);
-    assert_eq!(large.html_preview_url, None);
-    assert!(large.download_url.is_some());
-    assert!(matches!(
-        service.html_preview(&fixture.viewer, &large.id, None).await,
-        Err(AppError::NotFound { .. })
-    ));
+    preview.file.read_to_end(&mut text).await.unwrap();
+    assert!(text == page);
 }
 
 #[tokio::test]

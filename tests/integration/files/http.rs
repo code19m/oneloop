@@ -77,6 +77,33 @@ impl Fixture {
         self.upload_body(key, bytes.len(), body).await
     }
 
+    /// Asks for `uri` as the app's preview frame does.
+    async fn get_in_frame(
+        &self,
+        uri: &str,
+        cookie: &str,
+        etag: Option<&header::HeaderValue>,
+    ) -> axum::response::Response {
+        let mut request = Request::builder()
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header("sec-fetch-dest", "iframe");
+        if let Some(etag) = etag {
+            request = request.header(header::IF_NONE_MATCH, etag);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        self.app.clone().oneshot(request).await.unwrap()
+    }
+
+    /// Uploads an HTML file and returns it with its preview address.
+    async fn upload_page(&self, html: &str) -> (AttachmentView, String) {
+        let (status, body) = self.upload("page", "report.html", html.as_bytes()).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let page: AttachmentView = serde_json::from_slice(&body).unwrap();
+        let url = page.html_preview_url.clone().unwrap();
+        (page, url)
+    }
+
     async fn put_avatar(&self, cookie: &str, body: Body) -> axum::response::Response {
         self.app
             .clone()
@@ -258,95 +285,81 @@ async fn multipart_upload_over_global_json_limit_and_range_download_are_real() {
 }
 
 #[tokio::test]
-async fn html_preview_keeps_server_sandbox_and_rechecks_current_access() {
-    let fixture = Fixture::new().await;
-    let html = br#"<!doctype html><base href="https://evil.test"><meta http-equiv="refresh" content="0;url=https://evil.test"><link rel="preconnect" href="https://evil.test"><iframe src="https://evil.test"></iframe><script>document.body.dataset.ok='yes'</script><p>Kept</p>"#;
-    let (status, body) = fixture.upload("html-upload", "preview.html", html).await;
-    assert_eq!(status, StatusCode::CREATED);
-    let attachment: AttachmentView = serde_json::from_slice(&body).unwrap();
-    let preview_url = attachment.html_preview_url.unwrap();
-    for destination in ["iframe", "document"] {
-        let response = fixture
-            .app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(&preview_url)
-                    .header(header::COOKIE, &fixture.manager_cookie)
-                    .header("sec-fetch-dest", destination)
-                    .header("sec-fetch-site", "same-origin")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.headers()["content-security-policy"],
-            PREVIEW_POLICY
-        );
-    }
-
-    let unauthenticated = fixture
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(&preview_url)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(unauthenticated.status(), StatusCode::UNAUTHORIZED);
-    let hidden = fixture
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(&preview_url)
-                .header(header::COOKIE, &fixture.outsider_cookie)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
-
-    let response = fixture
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(&preview_url)
-                .header(header::COOKIE, &fixture.manager_cookie)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+async fn an_html_preview_is_the_stored_page_under_the_server_sandbox() {
+    let f = Fixture::new().await;
+    let page = "<base href=\"https://evil.test\"><iframe src=\"https://evil.test\"></iframe>\
+                <script>document.body.dataset.ok = 'yes'</script><p>Kept</p>";
+    let (_, url) = f.upload_page(&format!("<!doctype html>{page}")).await;
+    let response = f.get_in_frame(&url, &f.manager_cookie, None).await;
     assert_eq!(response.status(), StatusCode::OK);
-    // No scripts, and nothing from other sites: only inline styles and
-    // images and fonts embedded as data.
+    let headers = response.headers().clone();
+    assert_eq!(headers["content-security-policy"], PREVIEW_POLICY);
+    assert_eq!(headers["connection-allowlist"], "()");
+    assert_eq!(headers["x-dns-prefetch-control"], "off");
+    assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+    assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    let sent = String::from_utf8(body_bytes(response).await.to_vec()).unwrap();
+    assert_eq!(headers[header::CONTENT_LENGTH], sent.len().to_string());
+    let (script, rest) = sent.split_once("</script>").unwrap();
+    assert!(script.starts_with("<!doctype html><script>"), "{script}");
+    assert_eq!(rest, page);
+
+    let hidden = f.get_in_frame(&url, &f.outsider_cookie, None).await;
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn only_the_app_shows_a_preview_and_its_address_leads_there() {
+    let f = Fixture::new().await;
+    let (page, url) = f.upload_page("<p>Report</p>").await;
+    for (uri, address) in [
+        (url.clone(), format!("/#/file/{}", page.id)),
+        (format!("{url}?reload=1"), format!("/#/file/{}", page.id)),
+        (
+            "/api/projects/p1/knowledge/preview/html?path=set+up%2F%C3%A9%3F.html".into(),
+            "/#/knowledge/p1/blob/set%20up/%C3%A9%3F.html".into(),
+        ),
+    ] {
+        // Someone signed out gets there too, and signs in first.
+        for cookie in [f.manager_cookie.as_str(), "oneloop_session=ended"] {
+            for destination in [None, Some("document"), Some("empty"), Some("script")] {
+                let mut request = Request::builder().uri(&uri).header(header::COOKIE, cookie);
+                if let Some(destination) = destination {
+                    request = request.header("sec-fetch-dest", destination);
+                }
+                let request = request.body(Body::empty()).unwrap();
+                let response = f.app.clone().oneshot(request).await.unwrap();
+                assert_eq!(response.status(), StatusCode::SEE_OTHER, "{destination:?}");
+                assert_eq!(response.headers()[header::LOCATION], address);
+                assert!(body_bytes(response).await.is_empty());
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_app_learns_which_addresses_an_html_page_holds() {
+    let f = Fixture::new().await;
+    let (page, _) = f
+        .upload_page("<a href=\"https://example.com/pull/214\">PR</a>")
+        .await;
+    let links = |id: &str, cookie: &str| {
+        let request = Request::builder()
+            .uri(format!("/api/attachments/{id}/preview/links"))
+            .header(header::COOKIE, cookie);
+        f.app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let listed = links(&page.id, &f.manager_cookie).await.unwrap();
     assert_eq!(
-        response.headers()["content-security-policy"],
-        PREVIEW_POLICY
+        body_json(listed).await,
+        serde_json::json!({ "links": ["https://example.com/pull/214"] })
     );
-    assert_eq!(response.headers()["x-dns-prefetch-control"], "off");
-    assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "SAMEORIGIN");
-    assert_eq!(
-        response.headers()[header::CONTENT_TYPE],
-        "text/html; charset=utf-8"
-    );
-    let rendered = body_bytes(response).await;
-    let rendered = String::from_utf8(rendered.to_vec())
-        .unwrap()
-        .to_ascii_lowercase();
-    assert!(!rendered.contains("<base"));
-    assert!(!rendered.contains("http-equiv"));
-    assert!(!rendered.contains("<iframe"));
-    assert!(!rendered.contains("<link"));
-    assert!(rendered.contains("<p>kept</p>"));
+    let hidden = links(&page.id, &f.outsider_cookie).await.unwrap();
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+    let (_, bytes) = f.upload("text", "notes.txt", b"https://example.com").await;
+    let text: AttachmentView = serde_json::from_slice(&bytes).unwrap();
+    let other = links(&text.id, &f.manager_cookie).await.unwrap();
+    assert_eq!(other.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -391,43 +404,26 @@ async fn a_deleted_attachment_comes_back_through_its_restore_endpoint() {
 }
 
 #[tokio::test]
-async fn html_previews_revalidate_without_cleaning_again_and_reload_sends_a_new_copy() {
+async fn html_previews_revalidate_without_reading_the_file_and_reload_sends_a_new_copy() {
     let f = Fixture::new().await;
-    let (_, bytes) = f
-        .upload("cached-preview", "report.html", b"<p>Report</p>")
-        .await;
-    let attachment: AttachmentView = serde_json::from_slice(&bytes).unwrap();
-    let url = attachment.html_preview_url.unwrap();
-    let get = |uri: String, cookie: &str, etag: Option<&header::HeaderValue>| {
-        let mut request = Request::builder()
-            .uri(uri)
-            .header(header::COOKIE, cookie)
-            .header("sec-fetch-dest", "iframe");
-        if let Some(etag) = etag {
-            request = request.header(header::IF_NONE_MATCH, etag);
-        }
-        f.app.clone().oneshot(request.body(Body::empty()).unwrap())
-    };
-    let first = get(url.clone(), &f.manager_cookie, None).await.unwrap();
+    let (_, url) = f.upload_page("<p>Report</p>").await;
+    let first = f.get_in_frame(&url, &f.manager_cookie, None).await;
     assert_eq!(first.status(), StatusCode::OK);
     assert_eq!(first.headers()[header::CACHE_CONTROL], "private, no-cache");
     let etag = first.headers()[header::ETAG].clone();
-    assert_eq!(body_bytes(first).await, &b"<p>Report</p>"[..]);
+    let page = body_bytes(first).await;
 
     // A current copy is answered from the snapshot: the file is not opened.
     f.db.transaction(|tx| {
         tx.execute_batch("CREATE TRIGGER forbid_new_read_lease BEFORE INSERT ON file_leases BEGIN SELECT RAISE(ABORT,'unexpected read lease'); END;")?; Ok(())
     }).await.unwrap();
-    let current = get(url.clone(), &f.manager_cookie, Some(&etag))
-        .await
-        .unwrap();
+    let current = f.get_in_frame(&url, &f.manager_cookie, Some(&etag)).await;
     assert_eq!(current.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(current.headers()[header::ETAG], etag);
     assert_eq!(current.headers()["content-security-policy"], PREVIEW_POLICY);
+    assert_eq!(current.headers()["connection-allowlist"], "()");
     assert!(body_bytes(current).await.is_empty());
-    let hidden = get(url.clone(), &f.outsider_cookie, Some(&etag))
-        .await
-        .unwrap();
+    let hidden = f.get_in_frame(&url, &f.outsider_cookie, Some(&etag)).await;
     assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
     f.db.transaction(|tx| {
         tx.execute_batch("DROP TRIGGER forbid_new_read_lease")?;
@@ -436,52 +432,44 @@ async fn html_previews_revalidate_without_cleaning_again_and_reload_sends_a_new_
     .await
     .unwrap();
 
-    let reload = get(format!("{url}?reload=1"), &f.manager_cookie, Some(&etag))
-        .await
-        .unwrap();
+    let url = format!("{url}?reload=1");
+    let reload = f.get_in_frame(&url, &f.manager_cookie, Some(&etag)).await;
     assert_eq!(reload.status(), StatusCode::OK);
     assert_eq!(reload.headers()[header::CACHE_CONTROL], "private, no-store");
     assert!(!reload.headers().contains_key(header::ETAG));
     assert_eq!(reload.headers()["content-security-policy"], PREVIEW_POLICY);
-    assert_eq!(body_bytes(reload).await, &b"<p>Report</p>"[..]);
+    assert_eq!(body_bytes(reload).await, page);
 }
 
 #[tokio::test]
 async fn html_preview_errors_are_pages_the_frame_shows_that_say_why() {
     let f = Fixture::new().await;
-    let (_, bytes) = f
-        .upload("busy-preview", "report.html", b"<p>Report</p>")
-        .await;
-    let attachment: AttachmentView = serde_json::from_slice(&bytes).unwrap();
-    let url = format!("{}?reload=1", attachment.html_preview_url.unwrap());
-    let get = |uri: String| {
-        f.app.clone().oneshot(
-            Request::builder()
-                .uri(uri)
-                .header(header::COOKIE, &f.manager_cookie)
-                .header("sec-fetch-dest", "iframe")
-                .body(Body::empty())
-                .unwrap(),
-        )
-    };
-    // Three pages of one person are being sent, as their bodies aren't read.
-    let mut sending = Vec::new();
-    for _ in 0..3 {
-        let response = get(url.clone()).await.unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        sending.push(response);
-    }
-    let busy = get(url.clone()).await.unwrap();
-    assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(busy.headers()[header::RETRY_AFTER], "1");
-    let missing = get("/api/attachments/missing/preview/html".into())
-        .await
-        .unwrap();
-    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    for (response, problem) in [
-        (busy, "Your other previews are still loading"),
-        (missing, "This file is no longer available"),
+    let (_, attachment) = f.upload_page("<p>Report</p>").await;
+    let knowledge = "/api/projects/p1/knowledge/preview/html?path=page.html".to_owned();
+    let missing = "/api/attachments/missing/preview/html".to_owned();
+    let ended = "oneloop_session=ended";
+    for (url, cookie, status, problem) in [
+        (
+            &missing,
+            f.manager_cookie.as_str(),
+            StatusCode::NOT_FOUND,
+            "This file is no longer available.",
+        ),
+        (
+            &attachment,
+            ended,
+            StatusCode::UNAUTHORIZED,
+            "Sign in to oneloop again.",
+        ),
+        (
+            &knowledge,
+            ended,
+            StatusCode::UNAUTHORIZED,
+            "Sign in to oneloop again.",
+        ),
     ] {
+        let response = f.get_in_frame(url, cookie, None).await;
+        assert_eq!(response.status(), status);
         let headers = response.headers();
         assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
         assert_eq!(headers["content-security-policy"], PREVIEW_POLICY);
@@ -490,53 +478,21 @@ async fn html_preview_errors_are_pages_the_frame_shows_that_say_why() {
         let page = String::from_utf8(body_bytes(response).await.to_vec()).unwrap();
         assert!(page.contains(problem), "{page}");
         assert!(page.contains("<strong>Reload preview</strong>"), "{page}");
-    }
-    // A page that has been sent frees its place.
-    body_bytes(sending.pop().unwrap()).await;
-    assert_eq!(get(url).await.unwrap().status(), StatusCode::OK);
-}
-
-#[tokio::test]
-async fn a_signed_out_preview_says_to_sign_in_again_inside_the_frame() {
-    let f = Fixture::new().await;
-    let (_, bytes) = f
-        .upload("signed-out-preview", "report.html", b"<p>Report</p>")
-        .await;
-    let attachment: AttachmentView = serde_json::from_slice(&bytes).unwrap();
-    let get = |uri: String| {
-        f.app.clone().oneshot(
-            Request::builder()
-                .uri(uri)
-                .header(header::COOKIE, "oneloop_session=ended")
-                .header("sec-fetch-dest", "iframe")
-                .body(Body::empty())
-                .unwrap(),
-        )
-    };
-    for uri in [
-        attachment.html_preview_url.unwrap(),
-        "/api/projects/p1/knowledge/preview/html?path=page.html".into(),
-    ] {
-        let response = get(uri).await.unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        let headers = response.headers();
-        assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
-        assert_eq!(headers["content-security-policy"], PREVIEW_POLICY);
-        assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
-        let page = String::from_utf8(body_bytes(response).await.to_vec()).unwrap();
-        assert!(page.contains("Sign in to oneloop again."), "{page}");
         assert!(!page.contains("<form"), "{page}");
     }
     // Every other route answers as before.
-    let download = get(attachment.download_url.unwrap()).await.unwrap();
+    let missing = missing.replace("preview/html", "download");
+    let download = f.get_in_frame(&missing, ended, None).await;
     assert_eq!(download.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(download.headers()[header::X_FRAME_OPTIONS], "DENY");
     assert_eq!(body_json(download).await["error"]["code"], "unauthorized");
 }
 
 /// The policy of every attachment and Knowledge HTML preview.
-pub(crate) const PREVIEW_POLICY: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'; \
-     img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+pub(crate) const PREVIEW_POLICY: &str = "sandbox allow-scripts allow-forms; default-src 'none'; \
+     script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; \
+     img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src data: blob:; \
+     worker-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 #[tokio::test]
 async fn originals_never_supply_executable_mime_types() {
@@ -609,25 +565,20 @@ async fn originals_never_supply_executable_mime_types() {
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
         }
     }
-    for route in [
-        "/api/users/manager/avatar",
-        "/api/attachments/missing/preview/html",
-    ] {
-        let response = fixture
-            .app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(route)
-                    .header(header::COOKIE, &fixture.manager_cookie)
-                    .header("sec-fetch-dest", "script")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    }
+    let response = fixture
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/users/manager/avatar")
+                .header(header::COOKIE, &fixture.manager_cookie)
+                .header("sec-fetch-dest", "script")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

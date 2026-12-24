@@ -3,7 +3,6 @@
 //! takes a read lease, in a write that checks the file again.
 
 use rusqlite::{Connection, Transaction, params};
-use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 
 use super::{
@@ -15,8 +14,8 @@ use crate::{
     auth::Actor,
     clock::unix_now,
     files::{
-        AttachmentView, BlobState, HtmlPreview, MAX_HTML_PREVIEW_BYTES, MAX_TEXT_PREVIEW_BYTES,
-        PreviewKind, StoredFile, cleaned_html_preview, html_preview_etag, html_preview_turn,
+        AttachmentView, BlobState, MAX_TEXT_PREVIEW_BYTES, PreviewKind, StoredFile,
+        html_preview_etag,
     },
 };
 
@@ -79,11 +78,7 @@ impl FileService {
             .await?;
         let key = stored.storage_key.as_deref().expect("checked storage key");
         let file = self.open_leased(key, lease_id, "attachment").await?;
-        let byte_limit = match mode {
-            ReadMode::Source => Some(MAX_TEXT_PREVIEW_BYTES),
-            ReadMode::HtmlPreview => Some(MAX_HTML_PREVIEW_BYTES),
-            _ => None,
-        };
+        let byte_limit = (mode == ReadMode::Source).then_some(MAX_TEXT_PREVIEW_BYTES);
         let media_type = match mode {
             ReadMode::Download => "application/octet-stream".into(),
             ReadMode::Source => "text/plain; charset=utf-8".into(),
@@ -111,40 +106,6 @@ impl FileService {
         self.db
             .transaction(move |tx| touch_temporary(tx, &id, now))
             .await
-    }
-
-    /// The cleaned page of an HTML attachment. A `validator` that matches
-    /// answers without reading or cleaning the file again.
-    pub async fn html_preview(
-        &self,
-        actor: &Actor,
-        attachment_id: &str,
-        validator: Option<String>,
-    ) -> AppResult<HtmlPreview> {
-        let read = match self
-            .open_for_read_conditional(actor, attachment_id, ReadMode::HtmlPreview, validator)
-            .await?
-        {
-            ConditionalRead::Modified(read) => *read,
-            ConditionalRead::NotModified(etag) => return Ok(HtmlPreview::NotModified(etag)),
-        };
-        let turn = html_preview_turn(&self.html_previewers, &actor.user_id).await?;
-        let mut bytes = Vec::with_capacity(read.size as usize);
-        read.file
-            .take(MAX_HTML_PREVIEW_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .await?;
-        if bytes.len() as u64 > MAX_HTML_PREVIEW_BYTES {
-            return Err(AppError::NotFound {
-                resource: "preview",
-            });
-        }
-        let page =
-            cleaned_html_preview(turn, bytes, self.store.previews(), self.disk.clone()).await?;
-        Ok(HtmlPreview::Page {
-            page,
-            etag: read.etag,
-        })
     }
 }
 

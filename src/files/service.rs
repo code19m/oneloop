@@ -53,7 +53,6 @@ pub struct FileService {
     thumbnails: std::sync::Arc<thumbnail::ThumbnailQueue>,
     /// People with an avatar upload under way, one upload each.
     avatar_uploaders: PerPerson,
-    html_previewers: super::Previewers,
     scans: Lane,
     /// One image decode at a time, for avatar uploads and thumbnails together,
     /// so their memory never adds up.
@@ -185,7 +184,6 @@ impl FileService {
             disk,
             thumbnails: Default::default(),
             avatar_uploaders: PerPerson::new(avatar::AVATAR_UPLOADS),
-            html_previewers: Default::default(),
             scans: Lane::new("file scanner", 2),
             decodes: Lane::new("image decoder", 1),
             inspections: Lane::new("text inspection", 2),
@@ -330,11 +328,9 @@ fn attachment_by_id(connection: &rusqlite::Connection, id: &str) -> AppResult<St
 fn stored_file_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredFile> {
     let id: String = row.get(0)?;
     let name: String = row.get(3)?;
-    let size = row.get::<_, i64>(4)?.max(0) as u64;
     let media: String = row.get(5)?;
     let state: BlobState = row.get(12)?;
-    // Decided at each read, so a new limit applies to files uploaded before.
-    let preview = preview_kind_from_metadata(&name, &media).filter(|kind| kind.fits(size));
+    let preview = preview_kind_from_metadata(&name, &media);
     let available = state == BlobState::Available;
     let thumbnail = available && thumbnail::makes_thumbnail(&media);
     Ok(StoredFile {
@@ -343,7 +339,7 @@ fn stored_file_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredFile> {
             project_id: row.get(1)?,
             task_id: row.get(2)?,
             name,
-            size,
+            size: row.get::<_, i64>(4)?.max(0) as u64,
             media_type: media,
             checksum: row.get(6)?,
             is_ephemeral: row.get(7)?,

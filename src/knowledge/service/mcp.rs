@@ -141,7 +141,6 @@ impl KnowledgeService {
                                     &path,
                                     kind.as_deref(),
                                     &row.get::<_, String>(2)?,
-                                    size,
                                 ),
                                 size,
                                 updated_at: row.get(3)?,

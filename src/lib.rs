@@ -81,7 +81,8 @@ pub fn application(state: AppState) -> Application {
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             http::security::enforce_browser_origin,
-        ));
+        ))
+        .route_layer(middleware::from_fn(http::file_response::only_in_frame));
     let account = Router::new()
         .nest("/api/auth", http::auth::router())
         .merge(http::auth::users_router())
