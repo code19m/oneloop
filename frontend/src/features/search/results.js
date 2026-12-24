@@ -5,7 +5,7 @@
  * controller.js fetches the results and runs the window around them.
  */
 
-import { epicAddress, taskAddress } from '../../app/address.js';
+import { projectAddress, taskAddress } from '../../app/address.js';
 import { ICONS } from '../../app/icons.js';
 import { escapeHtml as esc, highlight } from '../../app/markup.js';
 import { matchRanges, terms, words } from '../../data/matching.js';
@@ -57,7 +57,7 @@ const row = ({ href, icon, key = '', title, done = false, where = '', label = ''
 function workRow(/** @type {Hit} */ hit, /** @type {string[]} */ found, /** @type {Page} */ { projectId, projects, lead }) {
   const task = hit.type === 'task', starts = { starts: true };
   return row({
-    href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : epicAddress(hit.projectId, hit.id),
+    href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : projectAddress('roadmap', hit.projectId, { epicId: hit.id }),
     icon: ICONS[/** @type {keyof typeof ICONS} */ (task ? `st_${toLegacyStatus(hit.status)}` : 'roadmap')],
     key: task ? `<span class="mono">${hit.foundIn === 'key' ? `<mark>${esc(hit.key)}</mark>` : esc(hit.key)}</span>` : '',
     title: highlight(hit.title, found, starts),

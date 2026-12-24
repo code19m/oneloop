@@ -244,7 +244,9 @@ export function syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, old
       (preferred || overlayControls(panel)[0] || panel)?.focus({preventScroll:true});
     }
   } else if (oldModal || oldPeek) {
-    restoreOpener(overlayReturn.modal || overlayReturn.peek);
+    const opener = overlayReturn.modal || overlayReturn.peek;
+    // Nothing on the page opened the panel of an epic that an address names, so its epic takes focus.
+    if (opener?.epic || !oldPeekKey || !App.focusEpic(oldPeekKey)) restoreOpener(opener);
     overlayReturn.modal = overlayReturn.peek = null;
   }
   if (oldModal && !modal) overlayReturn.modal = null;

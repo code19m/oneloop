@@ -1330,6 +1330,53 @@ test('the epic drawer names its status, gives its dates, and offers New task to 
   assert.equal(viewer.d.querySelector('.peek-actions .access-note').textContent, 'Read only');
 });
 
+test('an address opens the epic it names, the address names the epic that is open, and closing it leaves focus on the epic', async () => {
+  const t = boot('roadmap/p1?scale=months&epic=e9', { actions: true });
+  await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
+  assert.equal(t.d.querySelector('.peek-title').textContent, 'Reading reminder service');
+  assert.deepEqual(t.reads.calls.filter(([name]) => name === 'epic').map(([, id]) => id), ['e9'], 'its tasks and activity come with the page');
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e9');
+  t.A.dismissOverlays();
+  assert.equal(t.d.querySelector('.peek'), null);
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
+  assert.equal(t.d.activeElement.dataset.epic, 'e9');
+  t.d.querySelector('[data-epic="e5"]').click();
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e5');
+  assert.equal(t.w.history.length, 1, 'in place, as with the scale');
+});
+
+test('an epic followed on its own Roadmap opens in place, Back closes it, and one that is gone says so', async () => {
+  const t = boot(undefined, { actions: true }), loads = [], canvas = t.d.querySelector('.rm-canvas'), toast = () => t.d.getElementById('toast-region').textContent;
+  // boot.js loads a page's data from here.
+  t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
+  await t.bridge.followLink('#/roadmap/p1?scale=months&epic=e9');
+  await waitFor(() => t.d.querySelector('.peek'), 'the panel opens');
+  t.w.history.back();
+  await waitFor(() => !t.d.querySelector('.peek'), 'Back closes the panel');
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
+  t.d.querySelector('.lane .kebab').click(); assert(t.d.querySelector('.menu'));
+  await t.bridge.followLink('#/roadmap/p1?scale=months&epic=gone');
+  await waitFor(() => toast().includes('This epic is no longer available'), 'oneloop says that it is gone');
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months'); assert.equal(t.d.querySelector('.menu'), null);
+  assert.deepEqual(loads, []); assert.equal(t.d.querySelector('.rm-canvas'), canvas, 'the Roadmap stays as it is');
+});
+
+test('an epic of a project that isn\'t loaded opens once it is, or says that it is gone', async () => {
+  for (const [id, title, toast] of [['x1', 'Release 1.0', ''], ['gone', null, 'This epic is no longer available']]) {
+    const t = boot(`roadmap/p2?epic=${id}`, { reloadBootstrap: async () => {
+      t.D.bootstrapProjectId = 'p2';
+      t.D.tracks.push({ id: 'x', projectId: 'p2', name: 'Releases', order: 0 });
+      t.D.epics.push({ id: 'x1', trackId: 'x', title: 'Release 1.0', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+      return { stale: false };
+    } });
+    assert.equal(t.d.querySelector('.peek'), null); assert.equal(t.w.location.hash, `#/roadmap/p2?epic=${id}`);
+    await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
+    assert.equal(t.d.querySelector('.peek-title')?.textContent ?? null, title);
+    assert(t.d.getElementById('toast-region').textContent.includes(toast));
+    assert.equal(t.w.location.hash, title ? '#/roadmap/p2?epic=x1' : '#/roadmap/p2');
+  }
+});
+
 test('Edit epic says that its tasks move with it to another track', () => {
   const t = boot();
   t.A.openModal('epic', 'e6');

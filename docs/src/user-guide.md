@@ -21,8 +21,8 @@ names the project, so a refresh, a bookmark or a link opens the same project.
 An address without a project, such as an older bookmark, opens the project you
 last switched to in this browser, or else your first project. A link to a
 project you can't open shows **Page not found**. When you sign out, the
-address drops the project, the Board's filters and the Roadmap's scale, so the
-next person who signs in there starts from their own project.
+address keeps only the page, so the next person who signs in there starts from
+their own project.
 
 What you can change depends on your access to the project. Without the
 **Roadmap** or **Board** permission, that page is **read only**, but you can
@@ -104,9 +104,9 @@ first page you see after you sign in.
   hold Ctrl (Cmd on macOS) while you scroll, or pinch on a touchpad or touch
   screen. On a narrow screen, the scale buttons make room for the others;
   pinch or use the keys instead. **Today** takes you back to today.
-- A scale you choose is part of the page's address, so a refresh keeps it
-  and you can share the Roadmap at that scale as a link. After a free zoom,
-  the address keeps the nearest scale. Changing the scale adds no step to the
+- A scale you choose and the epic you have open are part of the page's
+  address, so a refresh keeps them and a link shows them to others. After a
+  free zoom, the address keeps the nearest scale. Neither adds a step to the
   browser's history. Another project opens at the scale that fits its work.
 - The days around what you see load first, and more days load as you
   scroll to them. Every day shows all of its done work and plans, at any

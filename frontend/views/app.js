@@ -5,7 +5,7 @@
    server-backed actions to `App`. See frontend/README.md before changing an
    action. */
 
-import { pageOf, projectAddress, readAddress, rememberSwitch } from '../src/app/address.js';
+import { pageOf, projectAddress, readAddress, rememberSwitch, taskAddress } from '../src/app/address.js';
 import { shortcut } from '../src/app/keys.js';
 import { UIMotion } from '../src/app/motion.js';
 import { checkPreviewAccess } from '../src/features/files/preview.js';
@@ -35,7 +35,7 @@ import {
 } from './app/overlays.js';
 import {
   mountRoadmap, renderPeek, renderRoadmap, resetRoadmapScale, roadmapAddressScale, roadmapMovePending,
-  roadmapTopbarHtml, showRoadmapScale,
+  roadmapTopbarHtml, setPeek, showRoadmapScale, syncRoadmapAddress,
 } from './app/roadmap.js';
 import { storageHtml } from './app/storage.js';
 import { clearStaleTaskSave, mountTaskPage, renderTask, taskTopbarHtml } from './app/task.js';
@@ -222,7 +222,7 @@ function renderOverlays(){
   document.querySelector('.me-chip')?.setAttribute('aria-expanded',String(!!state.menu?.version));
   mountDescription();mountCollaboration();
   finishRenderMotion(motion,true);stampOverlays();if(state.menu)placeMenu();syncOverlayFocus(focus);
-  paintedScope=renderScope();
+  syncRoadmapAddress();paintedScope=renderScope();
 }
 function renderContent() {
   if(state.view!=='board'||!D.session)cancelBoardSearch();
@@ -248,7 +248,12 @@ function renderContent() {
   if (!D.session) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('login')); return; }
   if (me().mustChange) { updateDocumentTitle();setHTML(document.getElementById('app'),renderAuth('change')); return; }
   if(state.view==='task'&&!canReadTask(taskById(state.taskId))){state.view='forbidden';state.peek=null;state.modal=null;}
-  if(state.peek&&!canReadProject(trackById(epicById(state.peek)?.trackId)?.projectId))state.peek=null;
+  // The epic that an address names shows once its project has loaded.
+  if(state.peek&&projectLoaded()){
+    const epic=epicById(state.peek);
+    if(!epic)App.toast('This epic is no longer available','info');
+    if(!canReadProject(trackById(epic?.trackId)?.projectId))state.peek=null;
+  }
   if(state.modal&&!canReadProject(state.projectId)&&!['user','project','temppw'].includes(state.modal.type))state.modal=null;
   if (!visibleProjects().some((p) => p.id === state.projectId)) state.projectId = defaultProject();
   // The empty page keeps its address, so a first project returns to that page.
@@ -360,6 +365,11 @@ Object.assign(App, {
     document.querySelectorAll('[data-pool-count]').forEach(el=>{if(el.textContent!==pool)el.textContent=pool;});
   },
   followAddress,
+  /** Whether going to `address` keeps the page that shows, with what is typed in it. */
+  keepsPage(address) {
+    const { href, hash } = new URL(address, location.href);
+    return href === location.href || staysOnPage(readAddress(hash));
+  },
   /**
    * Switch to a project whose data the caller loaded. The page stays, but a
    * task page goes to the Board, Knowledge to its top folder, and Page not
@@ -423,10 +433,19 @@ Object.assign(App, {
   leaveField(event, field) { event.preventDefault(); field.blur(); },
 
   /**
-   * Open a task. One the page doesn't hold, such as a done dot or a list row
-   * on the Roadmap, opens through its address, which loads it as a link does.
+   * Open a task, at one of its comments when given. One the page doesn't
+   * hold, such as a done dot or a list row on the Roadmap, opens through its
+   * address, which loads it as a link does.
    */
-  openTask(id) { const target=taskById(id),track=taskTrack(target);if(!target||!track){if(id)location.hash='#/task/'+id;return;}if(!canReadTask(target)){state.view='forbidden';state.peek=null;state.modal=null;render();return;}state.projectId=track.projectId;state.sideOpen = false; state.view = 'task'; state.taskId = id; state.menu = null; setLocalHash('#/task/' + id); render(); },
+  openTask(id, commentId) {
+    const target=taskById(id),track=taskTrack(target);
+    if(!target||!track){if(id)location.hash=taskAddress(id,commentId);return;}
+    if(!canReadTask(target)){state.view='forbidden';state.peek=null;state.modal=null;render();return;}
+    state.projectId=track.projectId;state.sideOpen=false;state.view='task';state.taskId=id;state.menu=null;
+    // The address that led here stays, with the comment it names.
+    if(commentId||taskById(readAddress(location.hash).taskId)!==target)setLocalHash(taskAddress(id,commentId));
+    render();
+  },
   closeOverlays() { if (state.menu&&!state.modal&&!state.peek){dismissMenu();return;}if (state.modal?.poolId) { App.returnToPool(); return; } state.peek = state.peek && state.modal ? state.peek : null; state.modal = null; state.menu = null; if (dialogPaintOwed) render(); else renderOverlays(); },
 
   // menus
@@ -494,19 +513,19 @@ function resolveRoute() {
     if(!showProject(place.projectId??defaultProject()))return;
     state.view=place.page;
     if(place.page==='board')showBoardFilters(place.filters);
-    if(place.page==='roadmap')showRoadmapScale(place.scale);
+    if(place.page==='roadmap'){showRoadmapScale(place.scale);setPeek(place.epicId);}
   }else{state.view=place.page;return;}
   // An older address, such as `#/board`, gets the project in place, and a
-  // Roadmap's names the scale that was picked, or none while it fits the work.
+  // Roadmap's names what it shows: a scale it doesn't have is left out.
   if(!place.projectId||place.page==='roadmap')replaceAddress();
 }
-/** The address of a page of the project on screen; the Board's carries its filters, the Roadmap's its scale. Other pages keep theirs. */
+/** The address of a page of the project on screen; the Board's carries its filters, the Roadmap's its scale and open epic. Other pages keep theirs. */
 function addressOf(view){
   if(!['board','roadmap','settings','knowledge'].includes(view))return ['inbox','profile','users','storage'].includes(view)?`#/${view}`:location.hash;
   if(!state.projectId)return `#/${view}`;
   // Knowledge builds its own addresses, which go on to a folder or a file.
   if(view==='knowledge')return routeHash(state.projectId);
-  return projectAddress(view,state.projectId,view==='board'?{filters:boardFilters()}:view==='roadmap'?{scale:roadmapAddressScale()}:{});
+  return projectAddress(view,state.projectId,view==='board'?{filters:boardFilters()}:view==='roadmap'?{scale:roadmapAddressScale(),epicId:state.peek}:{});
 }
 /** Show the page's address in place, as after a filter change, with no new history entry. */
 function replaceAddress(){
@@ -534,12 +553,33 @@ function pushAddress(hash) {
   if (location.hash === hash) return;
   history.pushState({ ...history.state, oneloopPlace: ++shownPlace }, '', hash);
 }
+/**
+ * Whether an address stays on the page that shows: the same task, or the
+ * same Roadmap at the same scale. It can still name another comment or epic.
+ */
+function staysOnPage(place) {
+  if (recovery.pageError || place.page !== state.view) return false;
+  if (state.view === 'task') return taskById(place.taskId)?.id === state.taskId;
+  return state.view === 'roadmap' && place.projectId === state.projectId && place.scale === roadmapAddressScale();
+}
+/** Show what an address names on the page that shows: the task's comment, or the epic in its panel. */
+function showPart({ commentId, epicId }) {
+  if (state.view === 'task') { if (commentId) App.showComment(commentId); return; }
+  if (epicId) App.openPeek(epicId); else if (state.peek) App.closeOverlays();
+  // An epic that is gone leaves the address too.
+  replaceAddress();
+}
 /** The address Discard let through, which routes without asking again. */
 let discardedFor = null;
 /** The step back to the page that shows: its address, and the question it then asks. */
 let returning = null;
 /** Go to an address that the person already chose to leave typed text for. */
-function followAddress(hash) { discardedFor = new URL(hash, location.href).href; location.hash = hash; }
+function followAddress(hash) {
+  const { href } = new URL(hash, location.href);
+  // The browser reports no change to the address that shows already.
+  if (href === location.href) { showPart(readAddress(hash)); return; }
+  discardedFor = href; location.hash = hash;
+}
 /**
  * Back, Forward or an address typed by hand (`typed`): a field that saves
  * itself saves first, as no browser blurs it here. If typed text would still
@@ -578,6 +618,14 @@ window.addEventListener('hashchange',(event)=>{
   // An entry without a place is new: a link, or an address typed by hand.
   const typed=typeof placeOf()!=='number';
   if(typed)markPlace(shownPlace+1);
+  // Another comment of the task or another epic shows in place: the page
+  // keeps what is typed in it, and needs no load. A dialog closes as on any
+  // other address, once its text may be left.
+  const place=readAddress(location.hash);
+  if(!state.modal&&staysOnPage(place)){
+    if(state.menu)dismissMenu(false);
+    discardedFor=null;shownPlace=placeOf();event.stopImmediatePropagation();showPart(place);return;
+  }
   // Staying keeps the page, so the route loader must not load the new one either.
   if(!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
   shownPlace=placeOf();

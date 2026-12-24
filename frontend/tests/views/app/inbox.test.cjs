@@ -68,8 +68,21 @@ test('opening a notification scrolls only the task page and targets its comment'
   t.w.App.openNotification('n1');
   assert.deepEqual([t.commands[0].operation, t.commands[0].payload], ['inbox.markRead', { notificationId: 'n1' }]);
   t.commands[0].resolve({ entities: [], events: [] }); await settle();
-  assert.equal(t.w.location.hash, '#/task/BIR-064'); assert(t.d.querySelector('[data-comment="bir-064-comment-1"]'));
+  assert.equal(t.w.location.hash, '#/task/BIR-064?comment=bir-064-comment-1'); assert(t.d.querySelector('[data-comment="bir-064-comment-1"]'));
   assert(jumpScrollers.length > 0); assert(jumpScrollers.every(el => el.classList.contains('task-page')));
+});
+
+test('opening a notification about a block reason leads to it, also when it is older than what the page reads', async () => {
+  const event = (id, more) => ({ id, eventType: 'task.moved', actorUserId: 'robin', actorName: 'Robin Vale', createdAt: 1700000000, ...more }), asked = [];
+  const t = bootApp({ route: 'inbox', api: {
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), activity: async () => ({ items: [event('a9')], nextCursor: 'more' }),
+    block: async (_taskId, id) => { asked.push(id); return { items: [event('a1', { eventType: 'task.blocked', after: { reason: 'No printer' }, metadata: { blockId: id } })] }; },
+  } });
+  t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
+  t.w.App.openNotification('n1');
+  await waitFor(() => t.d.activeElement.dataset.blockId === 'b1', 'the reason takes focus');
+  assert(t.d.activeElement.textContent.includes('No printer')); assert.deepEqual(asked, ['b1']);
+  assert.equal(t.w.location.hash, '#/task/BIR-064');
 });
 
 test('Storage shows the capacity meter, instance totals and a row per project', async () => {

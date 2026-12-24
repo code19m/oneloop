@@ -566,6 +566,51 @@ test('a task page shows its comments and activity when the task read lands befor
  assert.doesNotMatch(timeline(),/Loading activity/);
 });
 
+/**
+ * Boot at `route` with a task whose page has one comment, `newest`; any other
+ * id is an older comment, but `gone` is none. `reads` names what was asked.
+ */
+function olderComments(route,api={}) {
+ const reads=[],comment=(id,createdAt=20)=>({id,projectId:'p1',taskId:'bir-079',authorId:'taylorwu',authorName:'Taylor Wu',rootId:id,replyToId:null,content:id,mentions:[],createdAt,editedAt:null,deletedAt:null,revision:1});
+ const t=bootApp({route,api:{
+  comments:async()=>{reads.push('page');return {items:[comment('newest',30)],nextCursor:'more'};},
+  comment:async(_task,id)=>{reads.push(id);if(id==='gone')throw new ApiError('Not found',{status:404,code:'not_found'});return {items:[comment(id)],context:[]};},
+  activity:async()=>({items:[],nextCursor:null}),attachments:async()=>({items:[]}),...api,
+ }});
+ return {...t,comment,read:()=>reads.splice(0).sort(),focused:()=>t.d.activeElement.dataset.comment??t.d.activeElement.id,toasts:()=>t.d.getElementById('toast-region').textContent};
+}
+
+test('an address that names a comment leads to it once, however old it is, and says when it is gone', async () => {
+ const t=olderComments('task/BIR-079?comment=older');
+ await waitFor(()=>t.focused()==='older','the visit leads to the comment');
+ assert(t.d.activeElement.classList.contains('comment-highlight'));
+ assert.deepEqual(t.read(),['older','page'],'both come at once');
+ t.d.activeElement.blur();t.A.refresh();await settle();
+ assert.notEqual(t.focused(),'older','a redraw leaves the person where they are');
+ for(const [id,reads] of [['newest',[]],['oldest',['oldest','page']]]){
+  await t.bridge.followLink(`#/task/BIR-079?comment=${id}`);await waitFor(()=>t.focused()===id,id);
+  assert.deepEqual(t.read(),reads,id);
+ }
+ await t.bridge.followLink('#/task/BIR-079?comment=gone');
+ await waitFor(()=>t.toasts().includes('This comment is no longer available'),'oneloop says that it is gone');await settle();
+ assert.deepEqual(t.read(),['gone','page'],'asked for once');assert.equal(t.A.context().view,'task');
+});
+
+test('going to a comment never takes over what the person writes', async () => {
+ const older=deferred(),t=olderComments('task/BIR-079?comment=older',{comment:()=>older.promise});
+ await settle();
+ // They start to write before the comment comes.
+ const box=t.d.getElementById('cmtIn');box.focus();box.value='Half a thought';
+ older.resolve({items:[t.comment('older')],context:[]});
+ await waitFor(()=>t.d.querySelector('[data-comment="older"]'),'the comment comes');
+ assert.equal(t.focused(),'cmtIn');assert.equal(t.d.getElementById('cmtIn').value,'Half a thought');
+ // An open edit stays open, with its text, while the page reads the comment they go to.
+ const edited=olderComments('task/BIR-079');await waitFor(()=>edited.d.querySelector('[data-comment="newest"]'),'the page shows its comment');
+ edited.A.editComment('BIR-079','newest');edited.d.getElementById('cmtIn').value='Changed';
+ await edited.bridge.followLink('#/task/BIR-079?comment=older');await waitFor(()=>edited.focused()==='older','they go to the comment');
+ assert.equal(edited.d.querySelector('[data-comment="newest"] #cmtIn').value,'Changed');
+});
+
 test('a block reason with extra spaces keeps its mention where the reason shows it', () => {
  const t=boot(),task=t.D.tasks.find(x=>x.id==='BIR-079');t.A.openModal('block',task.id);
  const input=pickBlock(t,'  Waiting    for @rob','robin');typeBlock(t,input.value+'to approve.  ');saveBlockForm(t);

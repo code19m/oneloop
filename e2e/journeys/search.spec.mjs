@@ -35,4 +35,17 @@ test('Search finds work of every project and Knowledge of this one, and opens it
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(page.locator('.knowledge-reader').getByRole('heading', { name: 'Loading dock' })).toBeInViewport({ ratio: 1 });
+
+  // Words found in a comment open its task there.
+  await page.keyboard.press(shortcut);
+  await field.fill('courier');
+  await results.click();
+  await expect(page.getByRole('article').filter({ hasText: 'The courier waits' })).toBeFocused();
+
+  // Ctrl/⌘ and a click open a result in a new tab: an epic, on its Roadmap.
+  await page.keyboard.press(shortcut);
+  await field.fill('second dock');
+  const [tab] = await Promise.all([context.waitForEvent('page'), results.click({ modifiers: ['ControlOrMeta'] })]);
+  await expect(tab.getByRole('dialog', { name: 'A second loading dock' })).toBeVisible();
+  await expect(search).toBeVisible();
 });

@@ -41,7 +41,7 @@ function fixture(overrides={}){
   const transport={api,data,commands:{execute:async(...args)=>{commandCalls.push(args);return {entities:[],events:[],replayed:false};}},reload:async()=>({stale:false}),publish(change){published.push(change);},subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},...overrides.transport};
   const app={context:()=>({view:'task',taskId:'ONE-101',projectId:'p1'}),toast(){},openTask(){},...overrides.app};
   const pages=[],saved=[],inboxes=[];
-  const facade={filter:()=>({projects:[],unread:false,archived:false}),taskPage:(...args)=>pages.push(args),commentSaved:(...args)=>saved.push(args),commentDeleted(){},inboxPage:(value)=>inboxes.push(value),feedback(){},target(){},unreadCount(){},...overrides.facade};
+  const facade={filter:()=>({projects:[],unread:false,archived:false}),taskPage:(...args)=>pages.push(args),commentSaved:(...args)=>saved.push(args),commentDeleted(){},inboxPage:(value)=>inboxes.push(value),feedback(){},showTarget(){},unreadCount(){},...overrides.facade};
   const events={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},close(){this.closed=true;}};
   // Recovery that hears of nothing, unless the test gives its own, or a function of the page that makes it.
   const quiet={handleRouteError(){},isRevisionConflict:()=>false,liveConnected(){},ownsAnswer:()=>true,livePaused(){},liveDisconnected(){},sessionExpired:()=>false};

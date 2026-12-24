@@ -34,7 +34,7 @@ export function installRoadmap(ctx) {
     const kept=count===0?'':` Its ${count===1?'task stays':count?`${count} tasks stay`:'tasks stay'} on ${where} without an epic.`;
     app.confirm({title:'Delete epic?',text:`“${item.title}” will be deleted.${kept} You can undo this right after.`,action:'Delete epic',confirm:()=>fire(execute('epic.delete',{id:item.id},item,null,{form:document.querySelector('.modal,.peek'),closeForm:true,reload:true}).then((result)=>ifCurrent(result,()=>offerRestore(result,{id:item.id,item,deleted:'Epic deleted',restored:'Epic restored',operation:'epic.restore'}))))});
   };
-  app.openPeek=(id)=>{if(!epic(id))return;openPeek(id);return fire(reads.epic(id).catch(report));};
+  app.openPeek=(id)=>{if(!epic(id))return app.toast('This epic is no longer available','info');openPeek(id);return fire(reads.epic(id).catch(report));};
   app.loadMoreEpicTasks=(id)=>fire(reads.moreEpicTasks(id).catch(report));
   app.loadMoreEpicActivity=(id)=>fire(reads.moreEpicActivity(id).catch(report));
 

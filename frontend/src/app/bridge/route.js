@@ -9,7 +9,7 @@ import { pageOf } from '../address.js';
  * @param {ReturnType<typeof import('./account.js').installAccount>} account
  */
 export function installRoute(ctx, account) {
-  const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav } = ctx;
+  const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav, report } = ctx;
   const { loadUsers, loadProfileAccess } = account;
   let projectGeneration=0,routeGeneration=0;
 
@@ -31,10 +31,9 @@ export function installRoute(ctx, account) {
   };
   document.addEventListener('click',(event)=>{
     const link=/** @type {HTMLAnchorElement|null} */(/** @type {Element} */(event.target).closest('a[href^="#/"]'));
-    // A link to the page that shows changes nothing, so it loses nothing.
-    if(!link||link.href===location.href||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||!losesInput())return;
+    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||app.keepsPage(link.hash)||!losesInput())return;
     event.preventDefault();
-    askToDiscard(()=>app.followAddress(link.getAttribute('href')));
+    askToDiscard(()=>app.followAddress(link.hash));
   },true);
 
   // A read that takes more than a moment marks the page busy, after the same
@@ -68,8 +67,12 @@ export function installRoute(ctx, account) {
         app.refreshAfterDialog();reuse=true;Object.assign(current,context());
       }
       if(current.view==='board'){if(!reuse||!reads.adoptBoard(current.projectId,current.board))await reads.board(current.projectId,current.board,{skipUnchanged:true,background});}
-      // A bootstrap for another page, such as after Page not found, has no epic counts.
-      else if(current.view==='roadmap'&&current.projectId){if(!reuse||data.bootstrapView!=='roadmap')await reads.roadmap(current.projectId,{background});}
+      else if(current.view==='roadmap'&&current.projectId){
+        // The address can name an epic, whose panel then shows its tasks and activity.
+        if(current.peek)void reads.epic(current.peek,{background}).catch(report);
+        // A bootstrap for another page, such as after Page not found, has no epic counts.
+        if(!reuse||data.bootstrapView!=='roadmap')await reads.roadmap(current.projectId,{background});
+      }
       else if(current.taskId&&routeHash?.startsWith('#/task/')){
         if(reuseBootstrap&&task(current.taskId)?.detailsLoaded){
           if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id);}
@@ -97,9 +100,9 @@ export function installRoute(ctx, account) {
   }
 
   return {
-    /** Go to `address`, as a click on a link to it does: a page with typed text asks first. @param {string} address */
+    /** Go to `address`, as a click on a link to it does: a page that typed text would be lost from asks first. @param {string} address */
     async followLink(address){
-      if(!await mayLeavePage())return;
+      if(!app.keepsPage(address)&&!await mayLeavePage())return;
       // The page that comes takes focus from nothing, not from a control that stays.
       /** @type {HTMLElement|null} */(document.activeElement)?.blur();
       app.followAddress(address);

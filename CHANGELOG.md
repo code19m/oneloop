@@ -18,10 +18,10 @@ All notable changes to oneloop are recorded here. The format follows
 
 - **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or the magnifier next
   to the oneloop logo, to find tasks and epics in all your projects, and
-  Knowledge of the project on screen. It looks in titles, descriptions, checklists and
-  comments, finds words by their beginnings in any order, and lists close
-  matches when a word has a typo. A result opens at the comment, the epic or
-  the section with the words. See
+  Knowledge of the project on screen. It looks in titles, descriptions,
+  checklists and comments, finds words by their beginnings in any order, and
+  lists close matches when a word has a typo. A result opens at the comment,
+  the epic or the section with the words. See
   [Search](https://code19m.github.io/oneloop/user-guide.html#search).
 - The MCP tool `search_work` finds tasks and epics the same way, in every
   project selected for the connection.
@@ -48,6 +48,9 @@ All notable changes to oneloop are recorded here. The format follows
   apostrophes, so `dokon` finds "Doʻkon".
 - A new Knowledge search waits for your previous one to end instead of failing
   at once.
+- The page's address names the epic you have open on the **Roadmap**, and the
+  comment you opened from **Search** or the **Inbox**, so a refresh or a link
+  shows it again.
 
 ### Fixed
 

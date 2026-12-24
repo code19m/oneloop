@@ -278,6 +278,25 @@ test('a link to another page with typed text asks once, and Discard follows it',
   assert.equal(t.A.context().view, 'board');
 });
 
+test('a comment on the page that shows, and the address that shows, keep typed text and never ask', async () => {
+  const t = bootApp({ route: 'task/BIR-079', prepare: D => { D.tasks.find(task => task.id === 'BIR-079').comments = [{ id: 'c1', who: 'robin', ts: Date.now(), text: 'Agreed', revision: 1, mentions: [] }]; } });
+  const box = t.d.getElementById('cmtIn'), loads = [];
+  // boot.js loads a page's data from here.
+  t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
+  type(box, 'Half a thought');
+  const link = t.d.createElement('a'); link.href = '#/task/BIR-079?comment=c1'; t.d.querySelector('.task-page').append(link);
+  link.click();
+  await waitFor(() => t.d.activeElement.dataset.comment === 'c1', 'the link leads to the comment');
+  t.w.history.back();
+  await waitFor(() => t.w.location.hash === '#/task/BIR-079', 'Back leaves the comment\'s address'); await settle();
+  await t.bridge.followLink('#/task/BIR-079');
+  assert.equal(ask(t), null); assert.deepEqual(loads, [], 'nothing loads again');
+  assert.equal(t.d.getElementById('cmtIn'), box); assert.equal(box.value, 'Half a thought');
+  // Another page still asks.
+  void t.bridge.followLink('#/board/p1');
+  assert(ask(t));
+});
+
 test('a page change that follows the person\'s own change, or a clean page, never asks', () => {
   const t = bootApp({ route: 'task/BIR-079' });
   t.A.nav('roadmap');

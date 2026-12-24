@@ -3,6 +3,7 @@
    reasons, and the Inbox. Their reads and saves go through the
    collaboration controller in src/features/collaboration/. */
 
+import { readAddress } from '../../src/app/address.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { fadeOutRows, placeRows } from '../../src/app/rows.js';
 import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/wire.js';
@@ -16,7 +17,9 @@ import {
 import { askConfirmation, openMenu } from './overlays.js';
 
 const id=prefix=>prefix+'-'+(crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));
-let controller,mention=null,pendingTarget=null;
+let controller,mention=null;
+/** The comment or the block reason that the page still has to go to, as the collaboration controller names it. */
+let pendingTarget=null;
 let commentEditor=null,blockEditor=null,editorScope=null,commentMode={mode:'comment',target:null},expandedCommentBodies=new Set(),commentResizeObserver=null,commentResizeFrame=0,filter={projects:[],archived:false,unread:false};
 let inboxMeta={unreadCount:null,filteredCount:null,nextCursor:null,loaded:false,loading:false,error:false},taskPages=new Map(),renderedUserId=null;
 let feedSnapshot=null;
@@ -38,7 +41,11 @@ function beforeRender(next){
  // A kept comment that is still waiting goes when its writer signs out or someone else signs in.
  if(resumedComment&&resumedComment.userId!==next.userId)resumedComment=null;
  const scope=next.userId&&next.view==='task'?JSON.stringify([next.userId,next.projectId,next.taskId]):null;
- if(scope!==editorScope){feedSnapshot=null;commentResizeObserver?.disconnect();commentResizeObserver=null;cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;expandedCommentBodies.clear();}
+ if(scope!==editorScope){
+  feedSnapshot=null;commentResizeObserver?.disconnect();commentResizeObserver=null;cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;expandedCommentBodies.clear();
+  // A visit goes to the comment that its address names.
+  const commentId=scope&&readAddress(location.hash).commentId;pendingTarget=commentId?{commentId}:null;
+ }
  if(scope!==editorScope||!scope){commentEditor=null;commentMode={mode:'comment',target:null};}
  editorScope=scope;mountedTaskId=scope?next.taskId:null;
  const block=document.getElementById('block-reason');
@@ -356,11 +363,24 @@ function resumeComment(){
  refreshComments(task,true);
  const input=document.getElementById('cmtIn');if(input){input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);scrollWithinTask(input.closest('.collaboration-composer')||input);}
 }
-function mount(updateSnapshot=true){badge();mountCommentBodies();if(mention&&!mention.input.isConnected)closeMentions();const blockInput=document.getElementById('block-reason'),blockTask=taskById(blockInput?.dataset.blockTask);if(blockTask)blockHint(blockTask);const host=document.querySelector('[data-comment-task]'),task=taskById(host?.dataset.commentTask);if(task)notifyHint(task);if(updateSnapshot)feedSnapshot=task?feedSnapshotFor(task):null;controller.mount({view:state.view,taskId:task?.id});
- if(pendingTarget&&state.view==='task'){const p=pendingTarget;setTimeout(()=>{if(pendingTarget===p)pendingTarget=null;},5000);const el=p.blockId?[...document.querySelectorAll('[data-block-id]')].find(el=>el.dataset.blockId===p.blockId):[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===p.commentId);if(el){pendingTarget=null;el.classList.add('comment-highlight');scrollWithinTask(el,true);el.focus({preventScroll:true});}}
+function mount(updateSnapshot=true){badge();mountCommentBodies();if(mention&&!mention.input.isConnected)closeMentions();const blockInput=document.getElementById('block-reason'),blockTask=taskById(blockInput?.dataset.blockTask);if(blockTask)blockHint(blockTask);const host=document.querySelector('[data-comment-task]'),task=taskById(host?.dataset.commentTask);if(task)notifyHint(task);if(updateSnapshot)feedSnapshot=task?feedSnapshotFor(task):null;controller.mount({view:state.view,taskId:task?.id,target:pendingTarget});
+ if(pendingTarget)reachTarget();
  if(resumedComment)resumeComment();
  returnComments();
 }
+const findRow=({commentId,blockId})=>[...document.querySelectorAll(blockId?'[data-block-id]':'[data-comment]')].find(el=>blockId?el.dataset.blockId===blockId:el.dataset.comment===commentId);
+/** Scroll to a row of the feed, flash it and give it focus. */
+function goToRow(el){
+ // Taken off and put back, so the flash plays again when the same row is chosen twice.
+ el.classList.remove('comment-highlight');void el.offsetWidth;el.classList.add('comment-highlight');el.focus({preventScroll:true});scrollWithinTask(el,true);
+}
+/** Go to the target once the page has it, unless the person writes something by then. */
+function reachTarget(){
+ const el=findRow(pendingTarget);if(!el)return;
+ pendingTarget=null;if(!document.activeElement?.matches('input,textarea'))goToRow(el);
+}
+/** Go to a comment or a block reason on the open task's page, which reads one it doesn't have yet. */
+function showTarget(target){pendingTarget=target;mount(false);}
 /** Retry the open task's comments and activity. */
 export function retryTaskPage(id){return controller.loadTaskPage(id);}
 export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,composerHtml,feedHtml,holdComposer,inboxHtml,inboxNav,mount as mountCollaboration,sizeCommentBodies,taskFeedState};
@@ -379,9 +399,9 @@ Object.assign(App,{
   // An edit ends in place, on its comment's menu; a reply ends in the box at the foot, where it was written.
   const row=previous.mode==='edit'?[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===previous.target):null,focus=row?.querySelector('.comment-menu-button')||document.getElementById('cmtIn');focus?.focus({preventScroll:true});scrollWithinTask(focus?.closest('.collaboration-composer')||focus);},
  commentMenu(ev,taskId,commentId){const task=taskById(taskId),comment=task?.comments.find(c=>c.id===commentId);if(!comment||comment.deleted||!canComment(task)||comment.who!==me()?.id&&!me()?.admin)return;const r=ev.currentTarget.getBoundingClientRect();openMenu([{label:'Edit',icon:commentIcons.edit,fn:()=>{App.closeOverlays();setMode(taskId,'edit',commentId);}},{label:'Delete',icon:commentIcons.remove,danger:true,fn:()=>{App.closeOverlays();App.deleteComment(taskId,commentId);}}],r.right,r.bottom+4,{commentId,trigger:ev.currentTarget});},
- jumpToComment(taskId,commentId){if(!taskById(taskId)?.comments.some(c=>c.id===commentId))return;const el=[...document.querySelectorAll('[data-comment]')].find(el=>el.dataset.comment===commentId);if(!el)return;
-  // Taken off and put back, so the flash plays again when the same comment is chosen twice.
-  el.classList.remove('comment-highlight');void el.offsetWidth;el.classList.add('comment-highlight');el.focus({preventScroll:true});scrollWithinTask(el,true);},
+ jumpToComment(taskId,commentId){const el=taskById(taskId)?.comments.some(c=>c.id===commentId)&&findRow({commentId});if(el)goToRow(el);},
+ /** Go to the comment that an address names on the open task's page. */
+ showComment(commentId){document.activeElement?.blur();showTarget({commentId});},
  deleteComment(taskId,commentId){const task=taskById(taskId),c=task?.comments?.find(c=>c.id===commentId);if(!task||!c||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}askConfirmation({title:'Delete comment?',text:'Replies will remain. You can undo this right after.',action:'Delete comment',confirm:()=>{if(taskById(taskId)!==task||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}controller.deleteComment({task,comment:c});}});},
  delComment(taskId,index){const c=taskById(taskId)?.comments?.[index];if(c)App.deleteComment(taskId,c.id);},
  blockReasonInput(ev,taskId){const task=taskById(taskId);if(!task||!canBoardTask(task))return;updateText(task,ev.currentTarget.value,'block');blockFeedback('');suggest(ev.currentTarget,task,'block');blockHint(task);},
@@ -423,7 +443,15 @@ controller=collaborationController.bind(App,{
  unreadCount(value){inboxMeta.unreadCount=Number(value)||0;badge();},
  inboxBusy,
  inboxPage(meta){const {items,...page}=meta;inboxMeta={...inboxMeta,...page};inboxBusy(false);if(state.view==='inbox')refreshInbox({...meta,items});else badge();},
- taskPage(taskId,meta){taskPages.set(taskId,meta);const task=taskById(taskId);if(!task||mountedTaskId!==task.id)return;const next=feedSnapshotFor(task,meta),sameData=feedSnapshot?.taskId===task.id&&feedSnapshot.data===next.data;if(sameData&&feedSnapshot.meta===next.meta)return;feedSnapshot=next;if(commentMode.mode!=='edit'){App.refreshTaskActivity(task.id,sameData);mount(false);}},
+ taskPage(taskId,meta){
+  taskPages.set(taskId,meta);const task=taskById(taskId);if(!task||mountedTaskId!==task.id)return;
+  const next=feedSnapshotFor(task,meta),sameData=feedSnapshot?.taskId===task.id&&feedSnapshot.data===next.data;
+  if(sameData&&feedSnapshot.meta===next.meta&&!pendingTarget)return;
+  feedSnapshot=next;
+  // An open edit keeps the list as it is, unless the person goes to something in it.
+  if(commentMode.mode==='edit'){if(!pendingTarget)return;capture();}
+  App.refreshTaskActivity(task.id,sameData);mount(false);
+ },
  commentSaved(taskId,comment,result){const task=taskById(taskId);if(task)savedComment(task,comment,result.mode,result.changed,result);},
  commentAcknowledged(submitted,comment){if(commentEditor?.editorId===submitted.editorId&&commentEditor.revision===submitted.revision)commentEditor.revision=comment.revision;},
  commentEditor:currentCommentInput,
@@ -436,5 +464,6 @@ controller=collaborationController.bind(App,{
  commentRestored(taskId){const task=taskById(taskId);if(task){refreshComments(task);App.toast('Comment restored');}},
  canonicalTask(taskId){App.refreshTask(taskId);},
  taskFiles:reloadAttachments,
- target(value){pendingTarget=value;},
+ showTarget,
+ targetGone(){App.toast(`This ${pendingTarget?.blockId?'item':'comment'} is no longer available`,'info');pendingTarget=null;},
 });

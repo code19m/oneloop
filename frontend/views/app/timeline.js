@@ -945,18 +945,37 @@ function moveFocus(sc, next, rail) {
   else if (box.bottom > view.bottom - 40) sc.scrollTop += box.bottom - view.bottom + 48;
 }
 
+/** Move focus to `next` and bring it into view without its card. */
+function moveQuietly(sc, next, rail) {
+  quietFocus = true;
+  try { moveFocus(sc, next, rail); } finally { quietFocus = false; }
+}
+
 /**
- * Focus what shows `task` (its own mark, or the count or "+N" that holds
- * it), bring it into view and show its card. `lanes` gives each lane's
- * layout and draws an item that isn't drawn yet. Returns whether it shows.
+ * What shows the item `key` of lane `track`: its own mark, or the count or
+ * "+N" that holds it. `lanes` gives each lane's layout and draws an item
+ * that isn't drawn yet. Null when nothing shows it.
  */
+function itemOf(lanes, track, key) {
+  const layout = lanes.layout(track), holder = layout && resolveKey(layout, key);
+  return holder ? lanes.reveal(track, holder) : null;
+}
+
+/** Focus what shows `task`, bring it into view and show its card. Returns whether it shows. */
 export function focusTask(sc, task, rail, lanes) {
-  const key = lanes.layout(task.trackId) && resolveKey(lanes.layout(task.trackId), navKey(task)), el = key && lanes.reveal(task.trackId, key);
+  const el = itemOf(lanes, task.trackId, navKey(task));
   if (!el) return false;
   hideEpicTip(); closeTimelineList();
   moveFocus(sc, el, rail);
   if (el.dataset.task) showCard(el);
   return true;
+}
+
+/** Focus the label of `epic` and bring it into view. Returns whether it shows. */
+export function focusEpic(sc, epic, rail, lanes) {
+  const el = itemOf(lanes, epic.trackId, `e:${epic.id}`);
+  if (el) moveQuietly(sc, el, rail);
+  return !!el;
 }
 
 /**
@@ -982,13 +1001,8 @@ export function focusOpener(sc, rail, lanes, loading) {
   const forget = () => { const rest = { ...history.state }; delete rest.roadmapOpener; try { history.replaceState(rest, ''); } catch {} };
   const active = document.activeElement;
   if (active && active !== document.body && !active.matches('.topbar h1')) { forget(); return; }
-  const layout = lanes.layout(opener.track), key = layout && resolveKey(layout, opener.key), el = key && lanes.reveal(opener.track, key);
-  if (el) {
-    forget();
-    quietFocus = true;
-    try { moveFocus(sc, el, rail); } finally { quietFocus = false; }
-    return;
-  }
+  const el = itemOf(lanes, opener.track, opener.key);
+  if (el) { forget(); moveQuietly(sc, el, rail); return; }
   if (loading) return;
   forget();
   const body = [...sc.querySelectorAll('.lane[data-track]')].find((lane) => lane.dataset.track === opener.track)?.querySelector('.rt-body');
