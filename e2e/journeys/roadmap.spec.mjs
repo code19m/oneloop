@@ -228,15 +228,17 @@ test('a done dot, a plan\'s ring and Overdue\'s late plan open their task with a
   const lane = laneOf(page, track.name);
   // Each is drawn on its own, and its task comes once its day is read.
   const dot = lane.locator(`.rt-done[data-task="${shipped.taskKey}"]`), ring = lane.locator(`.rt-planned[data-task="${plan.taskKey}"]`);
+  // Back reads the lanes and then their days again. Until the days land, a mark stands without its task and lists it instead of opening it.
+  const back = async () => { const days = page.waitForResponse(response => response.url().includes('/roadmap/days')); await page.goBack(); await days; };
   await dot.click();
   await expect(page.locator('.tp-title')).toHaveValue('Shipped alone');
   // Back focuses the mark the task opened from.
-  await page.goBack();
+  await back();
   await expect(dot).toBeFocused();
   await ring.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.tp-title')).toHaveValue('Missed plan');
-  await page.goBack();
+  await back();
   await expect(ring).toBeFocused();
   // "Overdue 1" focuses the late plan, and Enter opens it.
   await page.getByRole('button', { name: /^Overdue: 1 task/ }).click();

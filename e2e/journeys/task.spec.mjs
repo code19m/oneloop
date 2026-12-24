@@ -46,7 +46,7 @@ test('a description shows as Markdown, opens for editing where it is clicked, sa
   expect((await (await instance.api.get(`/api/tasks/${task.id}`)).json()).description).toBe('## Steps\n\nSee [the Board](#/board) and **all of this**.');
   await reader.getByRole('link', { name: 'the Board' }).click();
   // An address without a project opens the Board of the project on screen.
-  await expect(page).toHaveURL(new RegExp(`#/board/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${project.taskPrefix}$`));
   await expect(page.locator('.board')).toBeVisible();
 });
 
@@ -182,7 +182,7 @@ test('Cancel after Back keeps the unsent comment and every page behind it', asyn
   const { task, project } = instance.projects[0];
   await openApp(page, instance, 'board');
   await page.getByRole('button', { name: 'Roadmap', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.taskPrefix}$`));
   await page.evaluate(key => { location.hash = `#/task/${key}`; }, task.taskKey);
   const composer = page.locator('#cmtIn');
   await composer.fill('Half a thought');
@@ -194,10 +194,10 @@ test('Cancel after Back keeps the unsent comment and every page behind it', asyn
   // History is as it was: Back still leads to the Roadmap, then to the Board.
   await page.goBack({ waitUntil: 'commit' });
   await ask.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.taskPrefix}$`));
   await expect(page.locator('.rm-canvas')).toBeVisible();
   await page.goBack({ waitUntil: 'commit' });
-  await expect(page).toHaveURL(new RegExp(`#/board/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${project.taskPrefix}$`));
   await expect(page.locator('.board')).toBeVisible();
 });
 
@@ -399,6 +399,49 @@ test('a logged event starts its stage, others\' events arrive by themselves, and
   await expect(stages.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
+test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { project, epic, task } = instance.projects[0], line = 'A line that a narrow window breaks into two or three, moving the link after it\n', text = `${line.repeat(18)}https://example.com/guide\n${line.repeat(4)}`;
+  await command(instance.api, 'task.update', { taskId: task.id, description: text }, task.revision);
+  await command(instance.api, 'epic.update', { epicId: epic.id, description: text }, epic.revision);
+  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: text, mentions: [] });
+  const reach = async (reader, ...changes) => {
+    const body = reader.locator('.description-preview > *'), link = body.getByRole('link'), toggle = reader.locator('.description-toggle');
+    // Its whole focus ring is in the fold and in the window, and the fold's end doesn't fade.
+    const clear = () => link.evaluate((el, ring) => {
+      const fold = el.closest('.description-preview').firstElementChild, { top, bottom } = el.getBoundingClientRect(), edge = fold.getBoundingClientRect();
+      return top - ring >= Math.max(0, edge.top) && bottom + ring <= Math.min(innerHeight, edge.bottom)
+        && getComputedStyle(fold.parentElement, '::after').display === 'none' && getComputedStyle(fold).maskImage === 'none';
+    }, 2);
+    await body.focus();
+    await page.keyboard.press('Tab');
+    for (const change of [() => {}, ...changes]) {
+      await change(body);
+      await expect(link).toBeFocused();
+      await expect.poll(clear).toBe(true);
+    }
+    await page.keyboard.press('Tab');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveText('Show more');
+    expect(await body.evaluate(el => el.scrollTop)).toBe(0);
+  };
+  const resize = width => async body => {
+    const textHeight = () => body.evaluate(el => el.scrollHeight), before = await textHeight();
+    await page.setViewportSize({ width, height: 960 });
+    await expect.poll(textHeight).not.toBe(before);
+  };
+  await openApp(page, instance, `task/${task.taskKey}`);
+  await waitForLiveChannel(page);
+  await reach(page.locator('.task-description'), resize(390), resize(1440));
+  await reach(page.locator('.comment-reading').first(), resize(390), resize(1440), async () => {
+    await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: 'From a teammate', mentions: [] });
+    await expect(page.locator('.activity-feed')).toContainText('From a teammate');
+  });
+  await openApp(page, instance, `roadmap/${project.taskPrefix}`);
+  await page.evaluate(id => App.openPeek(id), epic.id);
+  await reach(page.locator('.peek-description'));
+});
+
 test('activity updates reuse unchanged comments and animate only connected document nodes', async ({ page, context, browserName, instance }) => {
   await page.addInitScript(() => {
     window.invalidAnimations = 0;
@@ -428,9 +471,10 @@ test('activity updates reuse unchanged comments and animate only connected docum
   // The first live comment arrives after the event stream's opening
   // reconciliation, which may legitimately read the comments again.
   await liveComment(0);
+  // Only a row that changed is drawn again.
   const row = await page.locator('.comment-row').last().elementHandle();
   for (let i = 1; i < 20; i++) await liveComment(i);
-  expect(await row.evaluate(element => element.isConnected), 'a comment that did not change keeps its row').toBe(true);
+  expect(await row.evaluate(element => element.isConnected)).toBe(true);
   expect(await page.evaluate(() => window.invalidAnimations)).toBe(0);
   if (browserName !== 'chromium') return;
   // New live comments legitimately extend the retained window. Measure leaks

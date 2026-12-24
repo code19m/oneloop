@@ -63,7 +63,7 @@ for(const [route,page] of [['board','.board .card[data-task="BIR-079"]'],['roadm
  t.D.projects[0].members.push({userId:'blairq',permissions:['manage_board']});t.A.refresh();
  assert.doesNotMatch(t.d.querySelector('#main').textContent,/No projects available/);
  assert(t.d.querySelector(`#main ${page}`));assert.equal(t.d.querySelector('.switcher-btn').getAttribute('aria-label'),'Project: Birch Grove');
- assert.equal(t.w.location.hash,`#/${route}/p1`,'the address then names the project');
+ assert.equal(t.w.location.hash,`#/${route}/BIR`,'the address then names the project');
 });
 
 test('ending the session closes open previews and the task page', () => {
@@ -278,7 +278,10 @@ test('a dialog open when the session ends comes back with its text for the same 
  const title = t.d.querySelector('.modal [name="title"]'); title.focus(); title.value = 'A task typed before the session ended';
  const session = endSession(t);
  assert.equal(t.d.querySelector('.modal'), null);
+ // Meanwhile the project gets another prefix, and so its Board another address.
+ Object.assign(t.D.projects.find(project => project.id === 'p1'), { key: 'NEW', earlierPrefixes: ['BIR'] });
  signInAgain(t, { ...session, id: 'next-session' });
+ assert.equal(t.w.location.hash, '#/board/NEW');
  assert.equal(t.d.querySelector('.modal [name="title"]').value, 'A task typed before the session ended');
  assert.equal(t.d.activeElement, t.d.querySelector('.modal [name="title"]'));
  assert.equal(t.w.Recovery.keepsInput, false);

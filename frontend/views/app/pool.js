@@ -30,7 +30,7 @@ function poolLoadMoreHtml() {
 }
 
 function updatePool({ completeItemId } = {}) {
-  App.updateDocumentTitle();
+  App.namePage();
   const view = document.querySelector('.pool-view');
   if (!view) return;
   const list = view.querySelector('.pool-list');

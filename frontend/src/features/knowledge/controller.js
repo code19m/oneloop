@@ -9,6 +9,7 @@
  */
 
 import { actionErrorFeedback, errorMessage } from '../../app/action-feedback.js';
+import { projectIdOf, projectNameOf } from '../../app/address.js';
 import { completeForm } from '../../app/form-feedback.js';
 import { UIAction, escapeHtml as esc } from '../../app/markup.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
@@ -110,6 +111,9 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const dateOf = (/** @type {number|null|undefined} */ seconds) => seconds ? instant(seconds).slice(0, 10) : '—';
   const timeOf = (/** @type {number|null|undefined} */ seconds) => seconds ? instant(seconds).slice(0, 16) : '';
   const viewOf = (/** @type {string|null} */ projectId) => projectId ? cache.get(projectId)?.data ?? null : null;
+  const projects = () => runtime.data.projects;
+  /** The address of a folder (`tree`) or a file (`blob`) of a project's knowledge base. */
+  const addressOf = (/** @type {string} */ projectId, mode = 'tree', path = '', section = '') => routeHash(projectNameOf(projectId, projects()), mode, path, section);
 
   // ---------- data ----------
 
@@ -186,11 +190,11 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
 
   // ---------- page ----------
 
-  /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=]`; returns the project it names. */
+  /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=]`; returns the ID of the project it names. */
   function route(/** @type {string} */ hashRoute, /** @type {string|null} */ currentProjectId) {
     const parsed = parseRoute(hashRoute);
     Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, valid: parsed.valid, finding: false, query: '', results: null });
-    S.projectId = parsed.projectId ?? currentProjectId;
+    S.projectId = parsed.project ? projectIdOf(parsed.project, projects()) : currentProjectId;
     closeFullView();
     if (S.projectId && S.mode === 'blob' && parsed.valid) {
       recents.set(S.projectId, [S.path, ...(recents.get(S.projectId) ?? []).filter((path) => path !== S.path)].slice(0, RECENT_FILES));
@@ -263,13 +267,13 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
 
   function breadcrumbHtml(/** @type {string} */ projectId, /** @type {KnowledgeView} */ data) {
     const parts = S.path.split('/').filter(Boolean), root = data.folder ? baseName(data.folder) : 'Knowledge base';
-    const crumbs = parts.map((part, index) => `<span aria-hidden="true">/</span>${index === parts.length - 1 ? `<strong aria-current="page">${esc(part)}</strong>` : `<a href="${esc(routeHash(projectId, 'tree', parts.slice(0, index + 1).join('/')))}">${esc(part)}</a>`}`).join('');
-    return `<nav class="knowledge-breadcrumb" aria-label="File path">${parts.length ? `<a href="${esc(routeHash(projectId))}">${esc(root)}</a>` : `<strong aria-current="page">${esc(root)}</strong>`}${crumbs}</nav>`;
+    const crumbs = parts.map((part, index) => `<span aria-hidden="true">/</span>${index === parts.length - 1 ? `<strong aria-current="page">${esc(part)}</strong>` : `<a href="${esc(addressOf(projectId, 'tree', parts.slice(0, index + 1).join('/')))}">${esc(part)}</a>`}`).join('');
+    return `<nav class="knowledge-breadcrumb" aria-label="File path">${parts.length ? `<a href="${esc(addressOf(projectId))}">${esc(root)}</a>` : `<strong aria-current="page">${esc(root)}</strong>`}${crumbs}</nav>`;
   }
 
   function listingHtml(/** @type {string} */ projectId, /** @type {KnowledgeView} */ data) {
-    const rows = folderEntries(data.files, S.path).map((entry) => `<tr><td><a href="${esc(routeHash(projectId, entry.folder ? 'tree' : 'blob', entry.path))}">${fileMark(entry.path, entry.folder)}<span>${esc(entry.name)}</span></a></td><td><time>${esc(dateOf(entry.updatedAt))}</time></td></tr>`).join('');
-    const parent = S.path ? `<tr><td colspan="2"><a href="${esc(routeHash(projectId, 'tree', parentPath(S.path)))}" aria-label="Parent folder">${fileMark('', true)}<span>..</span></a></td></tr>` : '';
+    const rows = folderEntries(data.files, S.path).map((entry) => `<tr><td><a href="${esc(addressOf(projectId, entry.folder ? 'tree' : 'blob', entry.path))}">${fileMark(entry.path, entry.folder)}<span>${esc(entry.name)}</span></a></td><td><time>${esc(dateOf(entry.updatedAt))}</time></td></tr>`).join('');
+    const parent = S.path ? `<tr><td colspan="2"><a href="${esc(addressOf(projectId, 'tree', parentPath(S.path)))}" aria-label="Parent folder">${fileMark('', true)}<span>..</span></a></td></tr>` : '';
     return `<div class="knowledge-file-list"><table aria-label="Files"><thead><tr><th scope="col">Name</th><th scope="col">Updated</th></tr></thead><tbody>${parent}${rows}</tbody></table></div>`;
   }
 
@@ -288,18 +292,18 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   // ---------- search ----------
 
   const where = (/** @type {string} */ path, /** @type {KnowledgeView} */ data) => [data.folder, parentPath(path)].filter(Boolean).join('/');
-  const nameHit = (/** @type {string} */ projectId, /** @type {{path:string,folder:boolean}} */ item, /** @type {string[]} */ words, /** @type {KnowledgeView} */ data) => `<a class="knowledge-hit knowledge-hit--file" href="${esc(routeHash(projectId, item.folder ? 'tree' : 'blob', item.path))}" data-knowledge-hit>${fileMark(item.path, item.folder)}<span class="knowledge-hit-name">${highlight(baseName(item.path), words)}</span><span class="knowledge-hit-where">${esc(where(item.path, data))}</span></a>`;
+  const nameHit = (/** @type {string} */ projectId, /** @type {{path:string,folder:boolean}} */ item, /** @type {string[]} */ words, /** @type {KnowledgeView} */ data) => `<a class="knowledge-hit knowledge-hit--file" href="${esc(addressOf(projectId, item.folder ? 'tree' : 'blob', item.path))}" data-knowledge-hit>${fileMark(item.path, item.folder)}<span class="knowledge-hit-name">${highlight(baseName(item.path), words)}</span><span class="knowledge-hit-where">${esc(where(item.path, data))}</span></a>`;
 
   function documentHits(/** @type {string} */ projectId, /** @type {any} */ doc, /** @type {number} */ limit, /** @type {string[]} */ words, /** @type {KnowledgeView} */ data) {
     const shown = doc.hits.slice(0, limit), rest = doc.total - shown.length;
     const sections = shown.map((/** @type {any} */ hit) => {
       const section = hit.section ?? '';
-      return `<a class="knowledge-hit knowledge-hit--text" href="${esc(routeHash(projectId, 'blob', doc.path, section))}" data-knowledge-hit><span class="knowledge-hit-heading">${highlight(hit.heading, words)}</span><span class="knowledge-hit-snippet">${highlight(hit.snippet, words)}</span></a>`;
+      return `<a class="knowledge-hit knowledge-hit--text" href="${esc(addressOf(projectId, 'blob', doc.path, section))}" data-knowledge-hit><span class="knowledge-hit-heading">${highlight(hit.heading, words)}</span><span class="knowledge-hit-snippet">${highlight(hit.snippet, words)}</span></a>`;
     }).join('');
     const more = rest > 0 ? (S.scope === 'all' && doc.hits.length > shown.length
       ? `<button type="button" class="knowledge-finder-more" data-knowledge-action="scope" data-scope="content">${rest} more in this file</button>`
-      : `<a class="knowledge-finder-more" href="${esc(routeHash(projectId, 'blob', doc.path))}" data-knowledge-hit>${rest} more in this file</a>`) : '';
-    return `<div class="knowledge-hit-doc"><a class="knowledge-hit knowledge-hit--doc" href="${esc(routeHash(projectId, 'blob', doc.path))}" data-knowledge-hit>${fileMark(doc.path)}<span class="knowledge-hit-name">${esc(baseName(doc.path))}</span><span class="knowledge-hit-where">${esc(where(doc.path, data))}</span></a><div class="knowledge-hit-sections">${sections}${more}</div></div>`;
+      : `<a class="knowledge-finder-more" href="${esc(addressOf(projectId, 'blob', doc.path))}" data-knowledge-hit>${rest} more in this file</a>`) : '';
+    return `<div class="knowledge-hit-doc"><a class="knowledge-hit knowledge-hit--doc" href="${esc(addressOf(projectId, 'blob', doc.path))}" data-knowledge-hit>${fileMark(doc.path)}<span class="knowledge-hit-name">${esc(baseName(doc.path))}</span><span class="knowledge-hit-where">${esc(where(doc.path, data))}</span></a><div class="knowledge-hit-sections">${sections}${more}</div></div>`;
   }
 
   const finderFoot = '<div class="knowledge-finder-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>esc</kbd> to close</span></div>';
@@ -396,7 +400,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   function markdownContext(/** @type {string} */ projectId, /** @type {string} */ fromPath) {
     const files = () => viewOf(projectId)?.files ?? [];
     return {
-      resolveLink: (/** @type {string} */ href) => resolveLink(href, fromPath, files(), projectId),
+      resolveLink: (/** @type {string} */ href) => resolveLink(href, fromPath, files(), projectNameOf(projectId, projects())),
       resolveImage: (/** @type {string} */ src) => resolveImage(src, fromPath, files(), projectId),
     };
   }
@@ -638,7 +642,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     cache.delete(projectId);
     if (!completeForm(form, () => app()?.closeOverlays())) { void load(projectId, { background: true }); return; }
     S.mode = 'tree'; S.path = ''; S.section = '';
-    const target = routeHash(projectId);
+    const target = addressOf(projectId);
     if (windowObject.location.hash === target) { app()?.refresh(); void load(projectId); }
     else windowObject.location.hash = target;
   }
@@ -680,11 +684,11 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     const control = /** @type {HTMLElement|null} */ (target?.closest('[data-knowledge-action]') ?? null);
     if (control && !control.matches(':disabled')) {
       const action = control.getAttribute('data-knowledge-action'), form = /** @type {HTMLFormElement|null} */ (control.closest('form[data-knowledge-form]'));
-      if (action === 'home') { windowObject.location.hash = routeHash(String(S.projectId)); return; }
+      if (action === 'home') { windowObject.location.hash = addressOf(String(S.projectId)); return; }
       if (action === 'reload') { const projectId = context().projectId; if (projectId) { cache.delete(projectId); app()?.refresh(); void load(projectId); } return; }
       if (action === 'retry') return retry();
       if (action === 'full-view') return fullView(control.getAttribute('data-path') ?? '');
-      if (action === 'copy-section') return void copy(windowObject.location.origin + windowObject.location.pathname + routeHash(String(S.projectId), S.mode, S.path, control.getAttribute('data-section') ?? ''), 'Link copied');
+      if (action === 'copy-section') return void copy(windowObject.location.origin + windowObject.location.pathname + addressOf(String(S.projectId), S.mode, S.path, control.getAttribute('data-section') ?? ''), 'Link copied');
       if (action === 'scope') { S.scope = /** @type {any} */ (control.getAttribute('data-scope') ?? 'all'); paintFinder(); /** @type {HTMLElement|null} */ (documentObject.querySelector('.knowledge-scope [aria-selected="true"]'))?.focus(); return; }
       if (action === 'clear-query') { const input = /** @type {HTMLInputElement|null} */ (documentObject.querySelector('[data-knowledge-search]')); if (input) input.value = ''; search(''); input?.focus(); return; }
       if (action === 'cancel-search') return closeFinder(false);

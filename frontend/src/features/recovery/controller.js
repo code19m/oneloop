@@ -2,7 +2,7 @@
 
 import { ApiError } from '../../data/api-client.js';
 import { UIAction, escapeHtml } from '../../app/markup.js';
-import { pageOf } from '../../app/address.js';
+import { pageOf, readAddress } from '../../app/address.js';
 
 const EDITOR_ROOT = '.modal,.task-page,.peek,.settings,.workspace-page';
 const EDITOR_REVISIONS = new WeakMap();
@@ -396,7 +396,8 @@ export function createRecoveryController({
     beginRouteLoad();
     Promise.resolve(loadRoute()).then((result)=>{
       cancelRouteLoading();
-      if(result?.stale)return;
+      // A live refresh overtook the read: the page still waits for one of its own, unless the person left it.
+      if(result?.stale){if(failedReads.has('route'))readFailed('route',retryRoute);return;}
       readWorked('route');pageError=null;pageReference=null;renderPreservingEditor();
     },(error)=>{cancelRouteLoading();if(!handleRouteError(error))readWorked('route');});
   }
@@ -656,7 +657,7 @@ export function createRecoveryController({
   function resumeEditing() {
     const next=resume;if(!next||!data?.session||data.session.temporary)return false;
     if(data.session.userId!==next.userId){resume=null;return false;}
-    if(pageOf(windowObject.location.hash)!==pageOf(next.hash)){if(!next.away)resume=null;return false;}
+    if(pageOf(windowObject.location.hash,data.projects)!==pageOf(next.hash,data.projects)){if(!next.away)resume=null;return false;}
     if(next.editor&&![...documentObject.querySelectorAll(EDITOR_ROOT)].some((candidate)=>next.editor.rootClass.every((name)=>candidate.classList.contains(name))))return false;
     resume=null;
     if(next.composer)getApp()?.restoreComposerDraft(next.composer);
@@ -691,14 +692,15 @@ export function createRecoveryController({
     clearTimer(routeLoadingTimer);routeLoadingTimer=null;
   }
 
-  function beginRouteLoad() {
+  /** Show the page's skeleton once its load takes more than a moment, or `now`. */
+  function beginRouteLoad({now=false}={}) {
     cancelRouteLoading();
-    const generation=routeLoadingGeneration;
-    pageReference=null;
-    routeLoadingTimer=setTimer(()=>{
+    const generation=routeLoadingGeneration,show=()=>{
       if(disposed||generation!==routeLoadingGeneration)return;
       pageError='loading';renderPreservingEditor();
-    },120);
+    };
+    pageReference=null;
+    if(now)show();else routeLoadingTimer=setTimer(show,120);
   }
 
   function handleRouteError(error,{background=false}={}) {
@@ -755,8 +757,8 @@ export function createRecoveryController({
 
   function errorHtml(code) {
     if(code==='loading'){
-      const context=getApp()?.context();
-      const view=context?.view==='notfound'&&context.taskId?'task':context?.view;
+      // A page that the server has yet to find is the one its address names.
+      const shown=getApp()?.context().view,view=shown==='notfound'?readAddress(windowObject.location.hash).page:shown;
       if(view==='board')return `<div class="loading-board" role="status" aria-label="Loading Board">${Array.from({length:4},()=>'<div class="loading-column"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div>').join('')}</div>`;
       if(view==='roadmap')return `<div class="loading-roadmap" role="status" aria-label="Loading Roadmap"><div class="skeleton skeleton-heading"></div>${Array.from({length:3},()=>'<div class="loading-roadmap-row"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-card"></div></div>').join('')}</div>`;
       if(view==='task')return '<div class="loading-task" role="status" aria-label="Loading task"><div class="skeleton skeleton-heading"></div><div class="loading-task-columns"><div class="loading-task-main"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div><div class="loading-task-properties"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-heading"></div></div></div></div>';

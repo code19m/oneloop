@@ -199,7 +199,23 @@ test('a page read a busy server shed loads again by itself after 5, 15 and 60 s 
   assert.equal(wait(),60_000);await settled();await settled();
   assert.deepEqual([loads,state.controller.pageError,reloads],[3,null,0]);
   assert.equal(timers.filter(timer=>[5000,15_000,60_000].includes(timer.delay)).length,0,'a load that worked waits no more');
+  // A live refresh overtakes the next load, so the page still waits for one.
+  state.controller.handleRouteError(new ApiError('Busy',{status:503}));answers=[{stale:true},{stale:false}];
+  assert.equal(wait(),5000);await settled();await settled();
+  assert.equal(wait(),15_000);await settled();await settled();
+  assert.deepEqual([loads,state.controller.pageError],[5,null]);
   state.controller.dispose();
+});
+
+test('Retry shows what its load found: the page, or that there is none',async()=>{
+  const missing=new ApiError('task not found',{status:404});
+  for(const [found,shown] of [[true,null],[false,'404']]){
+    const state=fixture({reload:async()=>{if(found)return {stale:false};state.controller.handleRouteError(missing);return {stale:false,error:missing};}});
+    state.controller.handleRouteError(new ApiError('Something went wrong',{status:500}));
+    state.controller.retryLoad();await settle();
+    assert.equal(state.controller.pageError,shown);
+    state.controller.dispose();
+  }
 });
 
 test('a read that keeps failing while sign-in checks work gets no reconnect when the server sheds it, and backed-off ones when it can\'t reach it',async()=>{

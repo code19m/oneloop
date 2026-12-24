@@ -11,9 +11,10 @@
 .comment-reading { display:flex;min-width:0;flex-direction:column;align-items:stretch; }
 .comment-reading .description-preview { min-width:0; }
 .comment-reading.is-collapsed .description-preview::after { content:"";position:absolute;inset:auto 0 0;height:112px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);background:color-mix(in srgb,var(--description-blur-surface,var(--surface-canvas)) 15%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 85%);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 85%);pointer-events:none; }
-.comment-reading .comment-body-content { box-sizing:border-box;margin-top:2px;overflow-wrap:anywhere; }
+/* A long text cuts what passes its box, so a link's focus ring gets room at each side. */
+.comment-reading .comment-body-content { box-sizing:border-box;margin:2px -2px 0;padding-inline:2px;overflow-wrap:anywhere; }
 /* A comment has no frame around it, so the cut-off text fades into the card instead of ending at an edge. */
-.comment-reading.is-collapsed .comment-body-content { mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent); }
+.comment-reading.is-collapsed:not(:has(a:focus-visible)) .comment-body-content { mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent); }
 .comment-reading .description-toggle { margin-top:6px; }
 /* The comment a reply answers: its author and first line, one press away. */
 .reply-reference { display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;min-width:0;margin:4px 0;padding:4px 8px;border:0;border-left:2px solid var(--run);border-radius:var(--radius-xs);background:var(--fill-hover);color:var(--ink-muted);font:inherit;font-size:var(--text-sm);line-height:1.4;text-align:left;cursor:pointer; }

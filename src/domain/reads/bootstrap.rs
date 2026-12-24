@@ -37,6 +37,21 @@ pub(super) fn bootstrap_snapshot(
             .optional()?,
         None => None,
     };
+    // An address names its project by its task prefix or one it had before, in
+    // any letter case, and an older address by its ID.
+    let named = query.project_id.map(|name| {
+        projects
+            .iter()
+            .find(|project| {
+                project.id == name
+                    || project.task_prefix.eq_ignore_ascii_case(&name)
+                    || project
+                        .earlier_prefixes
+                        .iter()
+                        .any(|prefix| prefix.eq_ignore_ascii_case(&name))
+            })
+            .map_or(name, |project| project.id.clone())
+    });
     // Someone else's switch, or one to a project the person can no longer
     // open, counts as none.
     let switched = query.switched_to.filter(|id| {
@@ -44,7 +59,7 @@ pub(super) fn bootstrap_snapshot(
             && projects.iter().any(|project| &project.id == id)
     });
     let selected = direct_project
-        .or(query.project_id)
+        .or(named)
         .or(switched)
         .or_else(|| projects.first().map(|project| project.id.clone()));
     if selected

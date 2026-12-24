@@ -33,7 +33,7 @@ test('every member can open Knowledge from the sidebar, which routes, renders an
     const item = [...t.d.querySelectorAll('.nav-item')].find((button) => button.textContent.includes('Knowledge'));
     assert.equal(item?.querySelector('.lbl').textContent, 'Knowledge', 'the sidebar keeps the short name');
     t.A.nav('knowledge');
-    assert.equal(t.w.location.hash, '#/knowledge/p1/tree');
+    assert.equal(t.w.location.hash, '#/knowledge/BIR/tree');
     assert.deepEqual(t.calls.find(([name]) => name === 'route'), ['route', 'knowledge', 'p1']);
     assert.equal(t.d.querySelector('main .knowledge-workspace').dataset.project, 'p1');
     assert.equal(t.d.querySelector('.topbar h1').textContent, 'Knowledge base');
@@ -56,7 +56,7 @@ test('switching projects keeps the Knowledge page and starts at its top folder, 
   for (const route of ['knowledge/p1/tree/guides', 'knowledge/missing/blob/guide.md']) {
     const t = boot(route);
     t.A.selectProject('p2');
-    assert.equal(t.w.location.hash, '#/knowledge/p2/tree', route);
+    assert.equal(t.w.location.hash, '#/knowledge/ONE/tree', route);
     assert.deepEqual(t.calls.filter(([name]) => name === 'route').at(-1), ['route', 'knowledge', 'p2']);
     assert.equal(t.d.querySelector('main .knowledge-workspace').dataset.project, 'p2');
   }

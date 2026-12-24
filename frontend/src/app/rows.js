@@ -32,17 +32,18 @@ export function patchInPlace(current, next) {
 
 /**
  * Make `rows` the children of `list`, in order, and remove the rest. Only rows
- * whose place changed move: browsers cancel a click whose pressed element
- * left the document, even briefly.
+ * whose place changed move: a row that leaves the document, even briefly,
+ * loses its focus and what is scrolled in it, and browsers cancel a click on it.
  * @param {Element} list @param {Node[]} rows
  */
 export function placeRows(list, rows) {
+  const stay = new Set(rows);
+  for (const child of [...list.childNodes]) if (!stay.has(child)) child.remove();
   let cursor = list.firstChild;
   for (const row of rows) {
     if (row === cursor) cursor = cursor.nextSibling;
     else list.insertBefore(row, cursor);
   }
-  while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
 }
 
 /**

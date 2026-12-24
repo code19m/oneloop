@@ -15,6 +15,10 @@ All notable changes to oneloop are recorded here. The format follows
   made.
 - Tasks from before the upgrade show the time of their stages too, from the
   history of their moves and blocks.
+- Links that name a project by its task prefix, such as `#/board/WEB`, need
+  this version. An older version shows **Page not found** for them, and so does
+  a browser tab that is open during the upgrade, until it reloads by itself at
+  a safe moment.
 
 ### Added
 
@@ -42,9 +46,19 @@ All notable changes to oneloop are recorded here. The format follows
   rules say what to log and what not, about 10 events on a planned task.
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
+- Web addresses and task keys, such as `WEB-042`, are links in comments and in
+  the reason a task is blocked, as they are in descriptions.
+- An address also works without its `#/`, such as
+  `https://tasks.example.com/task/WEB-042`. Only an address in **Knowledge**
+  that ends in a name with a dot, such as `guide.md`, needs it.
 
 ### Changed
 
+- Addresses name a project by its task prefix, such as `#/board/WEB`, and a
+  task by its key, such as `#/task/WEB-042`, so you can read and type them.
+  Links and bookmarks with an ID, small letters or a prefix the project had
+  before still open the same page, and the address then shows the current
+  form.
 - A task's **Activity** lists what happened in rows that open, one for each time
   in a stage, instead of one line for each change, and comments stand between
   them where they were written. Days have headings, and times show the clock
@@ -57,6 +71,16 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Fixed
 
+- After a link that names a task by its ID, **Back** leaves the task at once.
+  It took two steps before.
+- A page that loads again after an error no longer gets stuck while it loads.
+  This happened for a link to a task that doesn't exist, and when someone
+  changed something in the project at that moment.
+- Links in descriptions and in **Knowledge** show the keyboard focus. They had
+  no focus ring before, and in the part of a long description behind
+  **Show more**, they stayed blurred.
+- When someone comments on a task, a long comment that you opened keeps its
+  place and its focus. It could go back to its start before.
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer
   takes focus off its card's **⋮** button on the **Board**.
 

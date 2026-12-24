@@ -246,7 +246,8 @@ test('Back saves a field that saves itself before the page changes, and does not
 
 test('Back with typed text puts the address back and asks, also through a redraw; Discard then goes without asking again', async () => {
   const t = bootApp({ route: 'roadmap' });
-  t.A.nav('board'); await settle();
+  // An address that names the Board's project by its ID, which its prefix then replaces in place.
+  t.w.location.hash = '#/board/p1'; await waitFor(() => t.w.location.hash === '#/board/BIR', 'the Board opens');
   t.A.openTask('BIR-079'); await settle();
   type(t.d.getElementById('cmtIn'), 'Half a thought');
   await back(t);
@@ -263,7 +264,7 @@ test('Back with typed text puts the address back and asks, also through a redraw
   await waitFor(() => t.A.context().view !== 'task', 'Discard leaves the task');
   assert.equal(ask(t), null, 'Discard asks once');
   // Cancel left history as it was, so Back still leads to the Board.
-  assert.equal(t.w.location.hash, '#/board/p1'); assert.equal(t.A.context().view, 'board');
+  assert.equal(t.w.location.hash, '#/board/BIR'); assert.equal(t.A.context().view, 'board');
 });
 
 test('a link to another page with typed text asks once, and Discard follows it', async () => {

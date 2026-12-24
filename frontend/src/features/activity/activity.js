@@ -21,10 +21,11 @@ import { MINUTE, duration, minuteOf, minutesAt, paceAt, totalAt } from './clock.
  * server's time and `instant` writes a time as `YYYY-MM-DD HH:MM:SS`. While
  * older comments aren't read, `commentsFrom` is the first one that is: those
  * before it show only because a reply or a link leads to them.
+ * `sizeComments` folds the long comments once their rows are on the page.
  * @typedef {{
  *   scope:string, taskId:string, loaded:boolean, error:boolean, visits:ActivityVisit[], now:number,
  *   comments:{id:string,ts:number,html:()=>string}[], commentsFrom:{id:string,ts:number}|null,
- *   instant:(at:number)=>string, nameOf:(entry:ActivityEntry)=>string|null, removable:(entry:ActivityEntry)=>boolean,
+ *   sizeComments:()=>void, instant:(at:number)=>string, nameOf:(entry:ActivityEntry)=>string|null, removable:(entry:ActivityEntry)=>boolean,
  * }} ActivityView
  */
 /**
@@ -307,6 +308,7 @@ export function refreshActivity(view, { comments = false } = {}) {
   const active = /** @type {HTMLElement|null} */ (document.activeElement), focusedRow = /** @type {HTMLElement|null} */ (feed.contains(active) ? active?.closest('[data-feed-key]') : null);
   const { scrollTop } = page, listRect = feed.getBoundingClientRect(), places = UIMotion.rows(feed, '[data-feed-key]', 'data-feed-key'), before = rowsOf(feed), existing = new Map(before.map((row) => [row.dataset.feedKey, row]));
   const visits = prepare(view), replaced = /** @type {HTMLElement[]} */ ([]), sources = new Map(), changes = /** @type {(()=>void)[]} */ ([]);
+  let commentsDrawn = false;
   const rows = feedRows(view, visits).map((row) => {
     const { key } = row, old = existing.get(key), comment = typeof row.html === 'function';
     if (old && comment && !comments) { sources.set(key, drawn.get(key)); return old; }
@@ -315,6 +317,7 @@ export function refreshActivity(view, { comments = false } = {}) {
     const next = elementFrom(source);
     if (old && !comment) { changes.push(() => patchInPlace(old, next)); return old; }
     if (old) replaced.push(next);
+    commentsDrawn ||= comment;
     return next;
   });
   drawn = sources;
@@ -324,6 +327,8 @@ export function refreshActivity(view, { comments = false } = {}) {
     feed.classList.toggle('has-waiting', hasWaiting(view, visits));
     for (const change of changes) change();
     placeRows(feed, rows);
+    // Long comments fold before the comment box and the focus get their places back.
+    if (commentsDrawn) view.sizeComments();
   });
   if (rows.length <= 100) replaced.forEach((row) => UIMotion.fade(row));
   if (gone.length <= 20) fadeOutRows(feed, gone, { listRect, viewport: feed.closest('.content')?.getBoundingClientRect(), height: listRect.height });
@@ -334,6 +339,9 @@ export function refreshActivity(view, { comments = false } = {}) {
   runClock(view);
 }
 
+/** The links and buttons of `row` that look and lead like `control`. @param {Element|null|undefined} row @param {HTMLElement} control */
+const alike = (row, control) => /** @type {HTMLElement[]} */ ([...row?.querySelectorAll('a,button') ?? []]).filter((item) => item.className === control.className && item.getAttribute('href') === control.getAttribute('href'));
+
 /**
  * Give focus back to `active`, which was in `row`: to it, to its like in the
  * row drawn anew, or once that is gone, to the nearest button above.
@@ -343,8 +351,7 @@ function keepFocus(active, row, before) {
   let target = /** @type {HTMLElement|null|undefined} */ (active);
   if (!active.isConnected) {
     const above = before.slice(0, before.indexOf(row) + 1).map((item) => activityRow(item.dataset.feedKey)), again = above.at(-1);
-    target = active.matches('[data-comment]') ? again?.querySelector('[data-comment]')
-      : [...again?.querySelectorAll('button') ?? []].find((button) => button.className === active.className && button.getAttribute('aria-label') === active.getAttribute('aria-label'));
+    target = active.matches('[data-comment]') ? again?.querySelector('[data-comment]') : alike(again, active)[alike(row, active).indexOf(active)];
     target ??= above.map((item) => item?.querySelector('button')).findLast(Boolean);
   }
   target?.focus({ preventScroll: true });

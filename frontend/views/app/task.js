@@ -47,7 +47,7 @@ function activityView(task) {
   const { loaded, error, commentsFrom = null } = taskFeedState(task.id), actor = me(), edits = canBoard();
   return {
     scope: `${actor?.id}:${task.internalId}`, taskId: task.id, loaded, error, visits: task.activity ?? [], now: instanceNow(),
-    comments: commentRows(task), commentsFrom, instant: formatInstant,
+    comments: commentRows(task), commentsFrom, sizeComments: sizeCommentBodies, instant: formatInstant,
     nameOf: (entry) => userById(entry.who)?.name ?? entry.name,
     removable: (entry) => entry.kind === 'event' && edits && (entry.who === actor?.id || !!actor?.admin),
   };
@@ -420,7 +420,7 @@ Object.assign(App, {
   refreshTaskActivity(id, options) {
     const t = state.view === 'task' && state.taskId === id ? taskById(id) : null;
     if (!t) return;
-    App.updateDocumentTitle();
+    App.namePage();
     refreshActivity(activityView(t), options);
   },
   clearTaskSaved,
