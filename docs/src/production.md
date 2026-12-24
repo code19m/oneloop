@@ -338,10 +338,10 @@ oneloop also protects you by itself:
 - It never runs uploaded or synced files on the server. Downloads are always
   saved as files, and Markdown is cleaned before display.
 - An HTML file runs its scripts in a sandbox, without a network, so they can't
-  use oneloop or anyone's session. Chrome and Edge close every way out.
-  Firefox, Safari and all browsers on an iPhone leave a few open, such as
-  WebRTC, so a file made for an attack can still send out what someone types
-  into it there.
+  use oneloop or anyone's session. Chrome and Edge close every way out from
+  version 152 on. Firefox, Safari and all browsers on an iPhone or iPad leave a
+  few open, such as WebRTC, so a file made for an attack can still send out what
+  someone types into it there.
 
 Report security problems privately, as described in
 [SECURITY.md](https://github.com/code19m/oneloop/blob/main/SECURITY.md).

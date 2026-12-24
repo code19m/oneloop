@@ -217,12 +217,13 @@ and an update here.
   `Content-Security-Policy` whose `sandbox` never allows the same origin, new
   windows or downloads and that loads nothing from other sites, and an empty
   `Connection-Allowlist`, which closes what that policy doesn't cover, such as
-  WebRTC, in the browsers that know it. A preview therefore can't read cookies,
-  call the API or reach another site. The server gives it only to a frame and
-  sends a browser tab to the app instead. The app opens the page's links, and
-  asks about an address that isn't written in the file, because it can carry
-  what someone typed. `e2e/support/ways-out.mjs` tries every known way out.
-  Downloads are `application/octet-stream` with `nosniff`.
+  WebRTC, in the browsers that know it. A preview therefore can't read cookies
+  or call the API, and in these browsers it can't reach another site either. The
+  server gives it only to a frame and sends a browser tab to the app instead.
+  The app opens the page's links, and asks about an address that isn't written
+  in the file, because it can carry what someone typed.
+  `e2e/support/ways-out.mjs` tries every known way out. Downloads are
+  `application/octet-stream` with `nosniff`.
 - **The app page runs and styles only its own code.** Its
   `Content-Security-Policy` allows scripts and style elements from the app
   only, and Trusted Types let HTML reach the page only through the app's

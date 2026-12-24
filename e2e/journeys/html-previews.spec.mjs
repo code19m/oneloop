@@ -16,14 +16,14 @@ async function preview(page, name, html) {
 const report = `<!doctype html><title>Weekly report</title>
 <label>Filter <input name="filter"></label><ul><li>Slow export</li><li>Login fails</li></ul>
 <a href="https://code.example/pull/214">PR #214</a>
-<label>Order <input name="order"></label><button>Find order</button>
+<label>Order <input name="order"></label><button onclick="window.open('https://shop.example/orders/' + order.value)">Find order</button>
+<button onclick="location.reload()">Start again</button>
 <script>
 const [filter, order] = document.querySelectorAll('input');
 filter.oninput = () => {
   localStorage.filter = filter.value;
   for (const item of document.querySelectorAll('li')) item.hidden = !item.textContent.includes(localStorage.filter);
 };
-document.querySelector('button').onclick = () => open('https://shop.example/orders/' + order.value);
 </script>`;
 
 test('an HTML report runs its scripts, opens its links and asks about an address that a script made', { tag: '@smoke' }, async ({ page, context, instance }) => {
@@ -43,7 +43,11 @@ test('an HTML report runs its scripts, opens its links and asks about an address
   await expect(await tab).toHaveURL('https://code.example/pull/214');
   await (await tab).close();
 
-  // The next one waits a second, and the question half a second for its reader.
+  // It can load itself again. The next address waits a second after the last
+  // one, and the question half a second for its reader.
+  await view.getByRole('button', { name: 'Start again' }).click();
+  await expect(view.getByRole('listitem')).toHaveText(['Slow export', 'Login fails']);
+  await view.getByLabel('Filter').fill('export');
   await page.clock.fastForward(1000);
   await view.getByLabel('Order').fill('1042');
   await view.getByRole('button', { name: 'Find order' }).click();
@@ -102,14 +106,16 @@ async function showWays(page) {
 }
 
 // Firefox and WebKit have no Connection-Allowlist yet, and nothing else stops a
-// call there. WebKit also connects ahead, for a hint and for a link that it then blocks.
-const mayGetOut = {
+// call there. WebKit also connects ahead, for a hint and for a link that it then
+// blocks. A browser that closes one of these takes it off this list, and out of
+// what the guides say.
+const waysOut = {
   chromium: [],
   firefox: ['rtc'],
-  webkit: ['rtc', 'rtcCandidate', 'preconnect', 'framePreconnect', 'linkInNewTab'],
+  webkit: ['preconnect', 'rtc', 'rtcCandidate', 'framePreconnect', 'frameLink'],
 };
 
-test('an HTML preview reaches no other site, by any way that an unprotected page can', { tag: '@smoke' }, async ({ page, context, instance, browserName, browserErrors }) => {
+test('an HTML preview reaches no other site, by all but the known ways that an unprotected page can', { tag: '@smoke' }, async ({ page, context, instance, browserName, browserErrors }) => {
   // The console tells of each way that the browser stops.
   browserErrors.stop();
   const [inside, outside] = await Promise.all([listen(), listen()]);
@@ -130,7 +136,7 @@ test('an HTML preview reaches no other site, by any way that an unprotected page
     await waiting.toEqual([last]);
     await pressOutside(last);
     await waiting.toEqual([]);
-    expect([...inside.reached].filter((name) => !mayGetOut[browserName].includes(name)), 'ways out of the preview').toEqual([]);
+    expect(names.filter((name) => inside.reached.has(name)), 'ways out of the preview').toEqual(waysOut[browserName]);
   } finally {
     unprotected.close(); inside.close(); outside.close();
   }

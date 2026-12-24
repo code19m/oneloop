@@ -159,10 +159,7 @@ test('a preview whose session ended says so in its frame', async ({ page, instan
     - main:
       - heading "Preview unavailable" [level=1]
       - paragraph: Your session has ended. Sign in to oneloop again.
-      - paragraph:
-        - text: Use
-        - strong: Reload preview
-        - text: to try again.
+      - paragraph: Reload the preview to try again.
   `);
 });
 

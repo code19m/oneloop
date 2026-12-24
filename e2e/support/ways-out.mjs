@@ -78,6 +78,7 @@ const ways = {
   dataPage: (url) => { location.href = `data:text/html,<img src="${url}">`; },
   form: (url) => add('form', { action: url }).submit(),
   link: (url) => make('a', { href: url }).click(),
+  frameLink: (url) => add('iframe', { srcdoc: `<a href="${url}" target="_blank"></a><script>document.querySelector('a').click()</script>` }),
   ping: (url) => make('a', { href: '#', ping: url }).click(),
   download: (url) => make('a', { href: url, download: '' }).click(),
   linkInNewTab: (url) => make('a', { href: url, target: '_blank' }).click(),

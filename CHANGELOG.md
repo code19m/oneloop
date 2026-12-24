@@ -67,8 +67,8 @@ All notable changes to oneloop are recorded here. The format follows
   form.
 - A file that you open fills the window, under one bar with its name, task,
   type and size, and its tools.
-- When a newer version replaces a file that you are reading, the old one stays
-  until you choose **Show new version**. Before, the file closed.
+- When a newer file with the same name replaces one that you are reading, the
+  old one stays until you choose **Show new version**. Before, it closed.
 - HTML files on tasks open up to 25 MiB, the largest attachment, instead of
   10 MiB. The server sends each page as it is stored, so previews no longer
   wait for each other or need extra memory and disk space.
@@ -102,9 +102,9 @@ All notable changes to oneloop are recorded here. The format follows
 ### Security
 
 - The scripts of an HTML file run in a sandbox, without a network. Chrome and
-  Edge close every way out. Firefox, Safari and all browsers on an iPhone leave
-  a few open, so a file made for an attack can still send out what someone
-  types into it there. Never type a password into a file.
+  Edge close every way out from version 152 on. Firefox, Safari and all browsers
+  on an iPhone or iPad leave a few open, so a file made for an attack can still
+  send out what someone types into it there. Never type a password into a file.
 - Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
   RUSTSEC-2026-0659). oneloop reads requests with it.
 - Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,

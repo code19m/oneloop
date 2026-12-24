@@ -255,15 +255,16 @@ files. Comments can't have files.
 Click a file to preview it. oneloop shows images, PDFs, Markdown (with tables,
 math and Mermaid diagrams), HTML pages, text and code. You can download any
 file. Diagrams show math in their labels as plain text, such as `$$x^2$$`.
-When a newer version replaces a file that you are reading, the old one stays
-until you choose **Show new version**.
+When a newer file with the same name replaces one that you are reading, the old
+one stays until you choose **Show new version**.
 
 An HTML page runs the scripts inside its file, so its filters, tabs and charts
 work. It can't use oneloop, and it can't load anything from other sites, such
 as images, styles and fonts.
 
-- A link opens in a new tab. If a script made the address, oneloop shows it
-  and asks first, because it can contain what you typed into the page.
+- A link to a website opens in a new tab, and other links don't open. If a
+  script made the address, oneloop shows it and asks first, because it can
+  contain what you typed into the page.
 - The page forgets what you chose or typed when you close it.
 - Downloads, message boxes and printing don't work. To print a page, download
   it, open it in your browser and print it there.
