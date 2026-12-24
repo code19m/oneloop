@@ -842,10 +842,10 @@ async fn board_snapshot_batches_cards_and_omits_detail_text_without_changing_sea
     f.db.run(|connection| {
         connection.trace_v2(
             rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
-            Some(|_| {
+            Some(|_: rusqlite::trace::TraceEvent<'_>| {
                 READS.fetch_add(1, Ordering::Relaxed);
             }),
-        );
+        )?;
         Ok(())
     })
     .await
@@ -865,7 +865,10 @@ async fn board_snapshot_batches_cards_and_omits_detail_text_without_changing_sea
         .await
         .unwrap();
     f.db.run(|connection| {
-        connection.trace_v2(rusqlite::trace::TraceEventCodes::empty(), None);
+        connection.trace_v2(
+            rusqlite::trace::TraceEventCodes::empty(),
+            None::<fn(rusqlite::trace::TraceEvent<'_>)>,
+        )?;
         Ok(())
     })
     .await
@@ -1120,7 +1123,7 @@ async fn page_read_keeps_its_snapshot_when_deletion_commits_between_statements()
     f.db.run(|c| {
         c.trace_v2(
             rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
-            Some(|event| {
+            Some(|event: rusqlite::trace::TraceEvent<'_>| {
                 if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
                     && sql.starts_with("SELECT t.id FROM tasks t WHERE")
                     && let Some(path) = DELETE_AT_IDS.lock().unwrap().take()
@@ -1136,7 +1139,7 @@ async fn page_read_keeps_its_snapshot_when_deletion_commits_between_statements()
                     *WRITE_RESULT.lock().unwrap() = Some(result);
                 }
             }),
-        );
+        )?;
         Ok(())
     })
     .await

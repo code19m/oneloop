@@ -1887,7 +1887,7 @@ async fn a_search_without_status_reads_every_column_at_one_moment() {
     let reader = Db::open_with_pool_size(dir.path(), 1).unwrap();
     reader
         .run(|connection| {
-            connection.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
+            connection.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace))?;
             Ok(())
         })
         .await

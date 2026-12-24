@@ -18,7 +18,7 @@ axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.23"
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 clap = { version = "4.5", features = ["derive"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["fast", "zeroize"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
 # Already built for PNG; gzips the web client's files.
 flate2 = "1.1"
 fs4 = { version = "1.1", default-features = false }
@@ -34,15 +34,15 @@ icu_normalizer = { version = "2.3", default-features = false, features = ["compi
 icu_properties = "2.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 ipnet = "2.11"
-jiff = { version = "0.2.37", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 # The bundled IANA timezone database; `cargo update -p jiff-tzdb` refreshes it.
 jiff-tzdb = "0.1.8"
 mime_guess = "2.0"
-rmcp = { version = "3.4", features = ["transport-streamable-http-server"] }
+rmcp = { version = "3.12", default-features = false, features = ["base64", "macros", "server", "transport-streamable-http-server"] }
 rpassword = "7.4"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
-rusqlite = { version = "0.40.2", features = ["backup", "blob", "bundled", "functions"] }
+rusqlite = { version = "0.41", features = ["backup", "blob", "bundled", "functions"] }
 rust-embed = { version = "8.7", features = ["include-exclude"] }
 schemars = "1"
 serde = { version = "1.0", features = ["derive"] }
@@ -70,7 +70,7 @@ rustix = { version = "1.1", features = ["fs", "process", "system"] }
 assert_cmd = "2.0"
 predicates = "3.1"
 proptest = "1.9"
-rusqlite = { version = "0.40.2", features = ["trace"] }
+rusqlite = { version = "0.41", features = ["trace"] }
 scraper = "0.27"
 tempfile = "3.23"
 tokio = { version = "1.48", features = ["test-util"] }

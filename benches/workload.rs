@@ -68,7 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         db.run(|connection| {
             connection.trace_v2(
                 rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE,
-                Some(|event| {
+                Some(|event: rusqlite::trace::TraceEvent<'_>| {
                     if let rusqlite::trace::TraceEvent::Profile(statement, duration) = event
                         && duration >= Duration::from_millis(2)
                     {
@@ -79,7 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         );
                     }
                 }),
-            );
+            )?;
             Ok(())
         })
         .await?;

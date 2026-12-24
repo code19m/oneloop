@@ -85,16 +85,18 @@ fn deciding_an_html_preview_reads_no_bytes() {
             )
             .unwrap();
     }
-    connection.trace_v2(
-        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
-        Some(|event| {
-            if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
-                && sql.contains("content")
-            {
-                CONTENT_READS.fetch_add(1, Ordering::Relaxed);
-            }
-        }),
-    );
+    connection
+        .trace_v2(
+            rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+            Some(|event: rusqlite::trace::TraceEvent<'_>| {
+                if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
+                    && sql.contains("content")
+                {
+                    CONTENT_READS.fetch_add(1, Ordering::Relaxed);
+                }
+            }),
+        )
+        .unwrap();
     let transaction = connection.transaction().unwrap();
     // Neither another file, nor a page to send, nor a current copy.
     assert!(matches!(
