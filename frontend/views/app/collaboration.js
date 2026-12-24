@@ -65,8 +65,9 @@ function renderText(c){let out='',pos=0;for(const m of validTokens(c.text,c.ment
 function commentBodyKey(c){return `comment-body-${c.id}`;}
 function commentBodyHtml(task,c){
  if(c.deleted)return `<div class="cmt-body"><span class="comment-removed">Comment removed</span></div>`;
- const key=commentBodyKey(c),expandedBody=expandedCommentBodies.has(key),bodyId=`${key}-content`;
- return `<section class="comment-reading${expandedBody?'':' is-collapsed'}" data-comment-body-key="${esc(key)}"><div class="description-preview"><div class="cmt-body comment-body-content" id="${esc(bodyId)}" role="group" aria-labelledby="comment-author-${esc(c.id)} comment-time-${esc(c.id)}">${renderText(c)}</div></div><button type="button" class="description-toggle" aria-controls="${esc(bodyId)}" aria-expanded="${expandedBody}" ${UIAction('toggleCommentText',task.id,c.id)} hidden>${expandedBody?'Show less':'Show more'}</button></section>`;
+ // Drawn folded: `sizeCommentBodies` opens what the reader opened, so opening a text is no reason to draw its row again.
+ const key=commentBodyKey(c),bodyId=`${key}-content`;
+ return `<section class="comment-reading is-collapsed" data-comment-body-key="${esc(key)}"><div class="description-preview"><div class="cmt-body comment-body-content" id="${esc(bodyId)}" role="group" aria-labelledby="comment-author-${esc(c.id)} comment-time-${esc(c.id)}">${renderText(c)}</div></div><button type="button" class="description-toggle" aria-controls="${esc(bodyId)}" aria-expanded="false" ${UIAction('toggleCommentText',task.id,c.id)} hidden>Show more</button></section>`;
 }
 // Read, then write, across the entire feed: each read after a write costs a layout.
 // Bodies are measured at their natural height, as a fold to zero would shrink the page under the reader.
@@ -82,7 +83,8 @@ function sizeCommentBodies(){
   if(isLong&&(!expanded||fullHeight>limit))body.setAttribute('tabindex','0');else body.removeAttribute('tabindex');
   toggle.hidden=!isLong;section.classList.toggle('is-collapsed',isLong&&!expanded);toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
  });
- for(const {body,expanded,scrollTop} of bodies)body.scrollTop=expanded?scrollTop:0;
+ // A folded text shows its start, or the link in it that has the focus.
+ for(const {body,expanded,scrollTop} of bodies)body.scrollTop=expanded||body.contains(document.activeElement)?scrollTop:0;
 }
 function mountCommentBodies(){
  cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;sizeCommentBodies();commentResizeObserver?.disconnect();

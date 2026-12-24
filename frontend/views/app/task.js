@@ -49,6 +49,8 @@ function taskActivityHtml(task){
   return state?.error?`<div class="access-note" role="alert">Could not refresh activity. ${retry}</div>${feed}`:feed;
 }
 const feedRowMarkup = new WeakMap();
+/** A timeline row's markup without how long ago it was, which changes by itself and is no reason to draw the row again. */
+const rowMarkup = (row) => row.outerHTML.replace(/(<time[^>]*>)[^<]*/, '$1');
 function refreshTaskActivity(id,preserveComments=true) {
   if(state.view!=='task'||state.taskId!==id)return;
   App.namePage();
@@ -56,11 +58,20 @@ function refreshTaskActivity(id,preserveComments=true) {
   const active=document.activeElement,before=timeline.getBoundingClientRect().height,rows=UIMotion.rows(timeline,'[data-feed-key]','data-feed-key'),existing=new Map([...timeline.children].filter(el=>el.dataset.feedKey).map(el=>[el.dataset.feedKey,el])),timelineRect=timeline.getBoundingClientRect();
   const template=document.createElement('template');setHTML(template,taskActivityHtml(taskById(id)));
   const next=[...template.content.children],wanted=new Set(next.map(el=>el.dataset.feedKey).filter(Boolean));
-  // The link or button in focus gets it back when its row is drawn again, as with a new time.
+  // The link or button in focus gets it back when its row is drawn again, as after an edit.
   const alike=row=>[...row?.querySelectorAll('a,button')??[]].filter(el=>el.className===active.className&&el.getAttribute('href')===active.getAttribute('href'));
   const focusedKey=active?.closest?.('[data-feed-key]')?.dataset.feedKey,focusedAt=alike(existing.get(focusedKey)).indexOf(active);
   const changed=[];
-  const children=next.map(el=>{const old=existing.get(el.dataset.feedKey),markup=el.outerHTML;if(old&&((preserveComments&&old.classList.contains('comment-row'))||feedRowMarkup.get(old)===markup))return old;feedRowMarkup.set(el,markup);if(old)changed.push(el);return el;});
+  const children=next.map(el=>{
+    const old=existing.get(el.dataset.feedKey),markup=rowMarkup(el);
+    if(old&&feedRowMarkup.get(old)===markup){
+      const time=old.querySelector('time'),label=el.querySelector('time')?.textContent;
+      if(time&&time.textContent!==label)time.textContent=label;
+      return old;
+    }
+    if(old&&preserveComments&&old.classList.contains('comment-row'))return old;
+    feedRowMarkup.set(el,markup);if(old)changed.push(el);return el;
+  });
   const gone=[...existing].filter(([key])=>!wanted.has(key)).map(([key,el])=>[el,rows.get(key)]),viewport=timeline.closest('.content')?.getBoundingClientRect();
   timeline.style.position='relative';
   const held=holdComposer(()=>placeRows(timeline,children));
@@ -335,7 +346,7 @@ export function taskTopbarHtml() {
  * the ones that did not change, and fold long comments.
  */
 export function mountTaskPage() {
-  document.querySelectorAll('.timeline > [data-feed-key]').forEach(el=>feedRowMarkup.set(el,el.outerHTML));
+  document.querySelectorAll('.timeline > [data-feed-key]').forEach(el=>feedRowMarkup.set(el,rowMarkup(el)));
   // Long comments fold before the render puts the scroll position back, so the reader stays at the same comment.
   sizeCommentBodies();
 }

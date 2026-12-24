@@ -152,7 +152,12 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
         if(scope.routeErrors===false)return {...loaded,unavailable:true};
         recovery?.handleRouteError(destinationError,{background:!!scope.background});return loaded;
       }
-      const current=app.context(),bridge=getBridge();
+      // The load may bring what the address names, such as a project that was
+      // new to this tab. Its page then loads as it does after a sign-in.
+      const missing=app.context().view==='notfound';
+      if(missing)app.resolveRoute();
+      const current=app.context(),found=missing&&current.view!=='notfound',bridge=getBridge();
+      if(found){recovery?.clearPageError();app.refreshAfterDialog();}
       const readOptions={background:!!scope.background};
       // The bootstrap replaces only its own projection. Reload every window
       // shown beyond it: the Board cards, the open Pool scope, the open epic
@@ -160,7 +165,8 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       const windows=[];
       if(current.modal?.type==='pool'||current.modal?.poolId)windows.push(reads.pool(current.projectId,toWireScope(current.poolTab),false,undefined,readOptions));
       if(current.peek&&data.epics.some((item)=>item.id===current.peek))windows.push(reads.epic(current.peek,readOptions));
-      if(current.view==='board'&&data.projects.some((item)=>item.id===current.projectId)){
+      if(found)windows.push(bridge.loadCurrentRoute({reuseBootstrap:true,...readOptions}));
+      else if(current.view==='board'&&data.projects.some((item)=>item.id===current.projectId)){
         // A Board bootstrap carries the first page of each column for its filters.
         if(!reads.adoptBoard(current.projectId,current.board))windows.push(reads.board(current.projectId,current.board,readOptions));
       }

@@ -56,6 +56,8 @@ export function installRoute(ctx, account) {
     let routeHash=location.hash;
     // A filter or a Knowledge section rewrites the address, but the page stays.
     const stillCurrent=()=>generation===routeGeneration&&expectedSession===sessionScope()&&pageOf(routeHash,data.projects)===pageOf(location.hash,data.projects);
+    // Another page's data would replace what the page shows, so an answer that comes after the person left is dropped.
+    const loadPage=()=>reloadBootstrap({background,isCurrent:stillCurrent});
     if(!['users','settings'].includes(current.view))account.leaveUsers();
     if(current.view!=='profile')account.leaveProfile();
     try{
@@ -64,15 +66,15 @@ export function installRoute(ctx, account) {
       // loaded, as after a Knowledge link, Back or a pasted link. They load
       // first, while the page shows its skeleton.
       if(['board','roadmap','settings','knowledge'].includes(current.view)&&current.projectId!==data.bootstrapProjectId&&data.projects.some((item)=>item.id===current.projectId)){
-        if((await reloadBootstrap({background}))?.stale||!stillCurrent())return {stale:true};
+        if((await loadPage())?.stale)return {stale:true};
         app.refreshAfterDialog();reuse=true;Object.assign(current,context());
       }
       // A project this tab doesn't know may be new, or have a new prefix. The
       // server knows, and the page is not found only once it says so.
       else if(!reuse&&current.view==='notfound'&&readAddress(routeHash).project!==null){
-        recovery.beginRouteLoad({now:true});
-        if((await reloadBootstrap({background}))?.stale||!stillCurrent())return {stale:true};
-        recovery.clearPageError();app.resolveRoute();app.refresh();reuse=true;Object.assign(current,context());
+        recovery.beginRouteLoad({now:!recovery.pageError});
+        if((await loadPage())?.stale)return {stale:true};
+        recovery.clearPageError();app.resolveRoute();app.refreshAfterDialog();reuse=true;Object.assign(current,context());
       }
       if(current.view==='board'){if(!reuse||!reads.adoptBoard(current.projectId,current.board))await reads.board(current.projectId,current.board,{skipUnchanged:true,background});}
       // A bootstrap for another page, such as after Page not found, has no epic counts.
@@ -86,6 +88,11 @@ export function installRoute(ctx, account) {
         const loaded=await reads.task(current.taskId);
         if(!stillCurrent())return {stale:true};
         if(!loaded?.stale&&loaded?.task){
+          // A task of a project this tab doesn't know: the bootstrap brings both.
+          if(!data.projects.some((item)=>item.id===loaded.task.projectId)){
+            if((await loadPage())?.stale)return {stale:true};
+            reuse=true;
+          }
           // The read already drew a page that shows this task, unless its loading state shows.
           const shown=context(),redraw=!!recovery.pageError||shown.view!=='task'||shown.taskId!==loaded.task.id;
           recovery.clearPageError();if(redraw)app.openTask(loaded.task.id);

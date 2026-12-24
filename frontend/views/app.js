@@ -135,7 +135,8 @@ function awaitingServerTask() {
 
 function renderTopbar() {
   if (state.view === 'knowledge') return knowledge.topbar();
-  if (state.view === 'notfound') return `<h1>${(awaitingServerTask() || recovery.pageError === 'loading') && PAGE_NAMES[readAddress(location.hash).page] || 'Page not found'}</h1>`;
+  // A page that still loads, or failed to, may exist: only the server knows.
+  if (state.view === 'notfound') return `<h1>${(awaitingServerTask() || recovery.pageError && recovery.pageError !== '404') && PAGE_NAMES[readAddress(location.hash).page] || 'Page not found'}</h1>`;
   if (state.view === 'no-projects') return '<h1>Projects</h1>';
   if (state.view === 'forbidden') return '<h1>Access denied</h1>';
   if (state.view === 'roadmap') return roadmapTopbarHtml();

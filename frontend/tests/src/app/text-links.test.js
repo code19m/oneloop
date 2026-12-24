@@ -16,12 +16,14 @@ test('web addresses and the keys of tasks this person can see are links, and the
     // Pages of this oneloop open here, with or without `#`, and keep the text.
     ['https://oneloop.test/#/task/WEB-001', '<a href="#/task/WEB-001">https://oneloop.test/#/task/WEB-001</a>'],
     ['https://oneloop.test/board/WEB', '<a href="#/board/WEB">https://oneloop.test/board/WEB</a>'],
+    ['https://oneloop.test/#/board/WEB?search=a&track=t1', '<a href="#/board/WEB?search=a&amp;track=t1">https://oneloop.test/#/board/WEB?search=a&amp;track=t1</a>'],
     // A sentence's punctuation and brackets are not the address's.
     ['(https://example.test/a).', `(${out('https://example.test/a')}).`],
     ['«https://example.test/a», „https://example.test/b“', `«${out('https://example.test/a')}», „${out('https://example.test/b')}“`],
+    ['‹https://example.test/a› 「https://example.test/b」。', `‹${out('https://example.test/a')}› 「${out('https://example.test/b')}」。`],
     ['[docs](https://example.test/a) <https://example.test/b>', `[docs](${out('https://example.test/a')}) &lt;${out('https://example.test/b')}&gt;`],
     ['https://example.test/Rust_(language)', out('https://example.test/Rust_(language)')],
-    ['**https://example.test/a**?!', `**${out('https://example.test/a')}**?!`],
+    ['**https://example.test/a**?! _https://example.test/b_', `**${out('https://example.test/a')}**?! _${out('https://example.test/b')}_`],
     ['Https://Example.test/A', out('Https://Example.test/A')],
     ['www.example.test/a, or Www.', '<a href="http://www.example.test/a" target="_blank" rel="noopener noreferrer">www.example.test/a</a>, or Www.'],
     ['https://example.test/WEB-001', out('https://example.test/WEB-001')],

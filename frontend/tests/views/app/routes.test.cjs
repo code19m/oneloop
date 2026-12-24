@@ -67,33 +67,91 @@ test('an older name of the page that shows adds no step to Back', async () => {
     const t = bootApp({ route: 'roadmap/BIR', prepare: D => { D.tasks.find(item => item.id === 'BIR-079').internalId = id; } });
     if (page === '#/board/BIR') t.A.nav('board'); else t.A.openTask('BIR-079');
     assert.equal(t.w.location.hash, page);
+    const entry = t.w.history.state.oneloopPlace;
     t.w.location.hash = older;
-    await waitFor(() => t.w.location.hash === page, `${older} got the name in use`); await settle();
+    await waitFor(() => t.w.location.hash === page && t.w.history.state.oneloopPlace === entry, `${older} went back onto the page's entry`);
+    // So the address still follows a new prefix.
+    renamed(t.D); t.A.refresh();
+    assert.equal(t.w.location.hash, page.replace('board/BIR', 'board/NEW'), older);
     await back(t);
-    assert.equal(t.w.location.hash, '#/roadmap/BIR', older); assert.equal(t.A.context().view, 'roadmap', older);
+    assert.equal(t.w.location.hash, '#/roadmap/NEW', older); assert.equal(t.A.context().view, 'roadmap', older);
   }
 });
 
 test('a project that this tab doesn\'t know opens once the server finds it, and is not found only once the server says so', async () => {
-  for (const [page, loading, found] of [['board', 'Board', '.board'], ['roadmap', 'Roadmap', '.rm-canvas'], ['board', 'Board', null]]) {
+  for (const [page, heading, answer] of [['board', 'Board', '.board'], ['roadmap', 'Roadmap', '.rm-canvas'], ['board', 'Board', 404], ['board', 'Board', 500]]) {
     const read = deferred(), t = bootApp({ route: 'inbox', reloadBootstrap: () => read.promise });
+    const title = () => t.d.querySelector('.topbar h1').textContent, error = () => t.d.querySelector('.page-error h2')?.textContent;
     // The project got its prefix after this tab read the projects.
     t.w.location.hash = `#/${page}/NEW`;
     await waitFor(() => t.A.context().view === 'notfound', 'the page followed its address');
-    const loaded = t.bridge.loadCurrentRoute().catch(error => t.w.Recovery.handleRouteError(error));
-    assert.equal(t.d.querySelector('.page-error'), null, page); assert.equal(t.d.querySelector('.topbar h1').textContent, loading);
-    assert.match(t.d.querySelector('.content [role="status"]').getAttribute('aria-label'), /^Loading/, page);
-    if (found) { renamed(t.D); read.resolve({ stale: false }); } else read.reject(new t.w.TestApiError('project not found', { status: 404, code: 'not_found' }));
+    const loaded = t.bridge.loadCurrentRoute().catch(failure => t.w.Recovery.handleRouteError(failure));
+    assert.equal(error(), undefined, page); assert.equal(title(), heading);
+    assert.equal(t.d.querySelector('.content [role="status"]').getAttribute('aria-label'), `Loading ${heading}`);
+    if (typeof answer === 'string') { renamed(t.D); read.resolve({ stale: false }); } else read.reject(new t.w.TestApiError('no answer', { status: answer, code: 'failed' }));
     await loaded;
     assert.equal(t.w.location.hash, `#/${page}/NEW`); assert.equal(t.w.history.length, 2, 'one step for the address');
-    if (found) { assert(t.d.querySelector(found), page); assert.equal(t.A.context().projectId, 'p1', page); }
-    else { assert.equal(t.d.querySelector('.page-error h2').textContent, 'Page not found'); assert.equal(t.d.querySelector('.topbar h1').textContent, 'Page not found'); }
+    if (typeof answer === 'string') { assert(t.d.querySelector(answer), page); assert.equal(t.A.context().projectId, 'p1', page); }
+    else { assert.equal(error(), answer === 404 ? 'Page not found' : 'Could not load this page'); assert.equal(title(), answer === 404 ? 'Page not found' : heading); }
   }
 });
 
-test('an address that names a project you can\'t open says Page not found, with a way back to your Board', () => {
+test('a task of a project that this tab doesn\'t know opens by its key or its ID, and one Back leaves it', async () => {
+  const id = '01a2a3e7-5290-7074-82fd-a9d1084b757c';
+  for (const name of ['BIR-079', id]) {
+    let task; const project = {};
+    const t = bootApp({
+      route: 'board/ONE',
+      prepare: D => {
+        task = Object.assign(D.tasks.find(item => item.id === 'BIR-079'), { internalId: id }); D.tasks.length = 0;
+        project.projects = D.projects.splice(0, 1);
+        for (const list of ['tracks', 'epics', 'milestones']) project[list] = D[list].splice(0);
+      },
+      reads: { task: async () => { t.D.tasks.push(task); return { stale: false, task }; } },
+      // The bootstrap for the task's address brings its project.
+      reloadBootstrap: async () => { for (const [list, items] of Object.entries(project)) t.D[list].push(...items); return { stale: false }; },
+    });
+    t.w.location.hash = `#/task/${name}`;
+    await waitFor(() => t.A.context().view === 'notfound', 'the page followed its address'); await t.bridge.loadCurrentRoute();
+    assert(t.d.querySelector('.task-page'), name);
+    assert.equal(t.w.location.hash, '#/task/BIR-079'); assert.equal(t.w.history.length, 2);
+    await back(t);
+    assert.equal(t.w.location.hash, '#/board/ONE', name);
+  }
+});
+
+test('the answer for a page that the person left is dropped, and a new prefix of its project is no leaving', async () => {
+  for (const name of ['ONE', 'NEW']) {
+    let scope; const t = bootApp({ route: 'board/BIR', reloadBootstrap: asked => { scope = asked; return new Promise(() => {}); } });
+    t.w.location.hash = `#/board/${name}`;
+    await waitFor(() => t.A.context().view === 'notfound' || t.A.context().projectId === 'p2', 'the page followed its address');
+    t.bridge.loadCurrentRoute(); assert(scope.isCurrent(), name);
+    if (name === 'ONE') {
+      Object.assign(t.D.projects.find(project => project.id === 'p2'), { key: 'TWO', taskPrefix: 'TWO', earlierPrefixes: ['ONE'] }); t.A.refresh();
+      assert.equal(t.w.location.hash, '#/board/TWO'); assert(scope.isCurrent(), 'renamed');
+    }
+    await back(t);
+    assert(!scope.isCurrent(), name);
+  }
+});
+
+test('a dialog that is open when its page arrives keeps what was typed in it', async () => {
+  const read = deferred(), t = bootApp({ route: 'inbox', reloadBootstrap: () => read.promise });
+  t.w.location.hash = '#/board/NEW';
+  await waitFor(() => t.A.context().view === 'notfound', 'the page followed its address');
+  const loaded = t.bridge.loadCurrentRoute();
+  t.A.openModal('project');
+  const name = t.d.querySelector('.modal [name="name"]'); name.value = 'Atlas';
+  renamed(t.D); read.resolve({ stale: false }); await loaded;
+  assert(name.isConnected); assert.equal(name.value, 'Atlas');
+  t.A.closeOverlays();
+  assert(t.d.querySelector('.board'));
+});
+
+test('an address that names a project you can\'t open says Page not found, with a way back to your Board', async () => {
   for (const route of ['board/missing', 'roadmap/p2', 'roadmap/ONE', 'settings/one']) {
-    const t = bootApp({ route, prepare: D => { D.session.userId = 'robin'; } });
+    const t = bootApp({ route, prepare: D => { D.session.userId = 'robin'; }, reloadBootstrap: () => assert.fail('the first load has asked the server') });
+    await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
     assert.equal(t.d.querySelector('.page-error h2').textContent, 'Page not found', route);
     assert.equal(t.d.querySelector('.page-error [data-action="nav"]').textContent, 'Back to Board', route);
     assert.equal(t.w.location.hash, `#/${route}`, 'the address stays');

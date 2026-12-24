@@ -12,9 +12,9 @@ import { escapeHtml as esc } from './markup.js';
 // The group in each pattern makes `split` keep what it finds, at the odd places.
 /** The task keys in a text, such as WEB-042: a project's prefix and the task's number. */
 export const TASK_KEYS = /\b([A-Z0-9]{2,4}-(?:\d{3}|[1-9]\d{3,}))\b/g;
-const WEB_ADDRESSES = /(\b(?:https?:\/\/|www\.)[a-z0-9][^\s<>"`]*)/i;
-/** What a sentence puts after an address, rather than the address having it. */
-const PUNCTUATION = '?!.,:;…*_~\'’‘”“»«';
+const WEB_ADDRESSES = /((?<![a-z0-9])(?:https?:\/\/|www\.)[a-z0-9][^\s<>"`]*)/i;
+/** What a sentence puts after an address, rather than the address having it: its marks, and any outside ASCII, such as ” or 」. */
+const SENTENCE_MARK = /[?!.,:;*_~']|(?![!-~])\p{P}/u;
 
 /** Where the web address at the start of `found` ends: before the sentence's punctuation, and before brackets it doesn't open. @param {string} found */
 function addressEnd(found) {
@@ -25,7 +25,7 @@ function addressEnd(found) {
   for (;;) {
     const last = found[end - 1];
     if (unopened[last] > 0) unopened[last]--;
-    else if (!PUNCTUATION.includes(last)) return end;
+    else if (!SENTENCE_MARK.test(last)) return end;
     end--;
   }
 }

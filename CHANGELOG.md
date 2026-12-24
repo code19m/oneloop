@@ -46,10 +46,11 @@ All notable changes to oneloop are recorded here. The format follows
 
 - After a link that names a task by its ID, **Back** leaves the task at once.
   It took two steps before.
-- When the keyboard reaches a link that a long description or comment hides
-  behind **Show more**, the whole text shows. The link stayed blurred before.
 - Links in descriptions and in **Knowledge** show the keyboard focus. They had
-  no focus ring before.
+  no focus ring before, and at the end of a long description that
+  **Show more** opens, they stayed blurred.
+- When someone comments on a task, a long comment that you opened keeps its
+  place and its focus. It could go back to its start before.
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer
   takes focus off its card's **⋮** button on the **Board**.
 

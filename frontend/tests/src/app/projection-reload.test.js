@@ -165,6 +165,18 @@ test('an unavailable destination is reported to the caller instead of the page w
   await reload({taskId:'gone'});assert.deepEqual(routeErrors,[missing]);
 });
 
+test('a reload that brings what the address names opens its page, as after Retry or once someone has access',async()=>{
+  const context={view:'notfound',projectId:'p1'},steps=[],added=[];
+  const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
+  const bootstrap={idle:async()=>{},load:async()=>{const next=projection('p1');hydrateLegacyData(data,{...next,projects:[...next.projects,...added]});return {stale:false};}};
+  const app={context:()=>({...context}),resolveRoute(){if(data.projects.some(item=>item.key==='NEW'))Object.assign(context,{view:'board',projectId:'p3'});},refreshCounts(){},refreshAfterDialog:()=>steps.push('page'),namePage(){}};
+  const bridge={loadCurrentRoute:async options=>{steps.push(options);return {stale:false};}};
+  const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared')}),location:{hash:'#/board/NEW'}});
+  await reload({background:true});assert.deepEqual(steps,[],'the project is still missing');
+  added.push({id:'p3',name:'New',taskPrefix:'NEW',revision:1});
+  await reload();assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:false}]);
+});
+
 test('a full refresh of the Board uses the cards its bootstrap carries, unless a column shows more than its first page',async()=>{
   const empty={nextCursor:null,total:0};
   const boardProjection=()=>projection('p1',{view:'board',boardPages:{planning:{nextCursor:'page-2',total:2},inProgress:empty,inReview:empty,done:empty},tasks:[view('t1')]});

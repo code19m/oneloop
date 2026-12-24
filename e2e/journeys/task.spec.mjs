@@ -359,10 +359,10 @@ test('a task evicted from the Board keeps its attachments and discussion after r
   await expect(page.locator('.comment-row')).toContainText('Retained comment');
 });
 
-test('comment readers avoid duplicate landmarks, focus only bounded bodies, and show the whole text for a link focused under its fold', async ({ page, instance }) => {
+test('comment readers avoid duplicate landmarks and focus only bounded bodies', async ({ page, instance }) => {
   const task = instance.projects[0].task;
   await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: 'Short comment', mentions: [] });
-  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: `${task.taskKey}\n${'Long comment\n'.repeat(60)}https://example.com/end`, mentions: [] });
+  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: 'Long comment\n'.repeat(60), mentions: [] });
   await openApp(page, instance, `task/${task.taskKey}`);
   const bodies = page.locator('.comment-body-content');
   await expect(bodies).toHaveCount(2);
@@ -371,15 +371,46 @@ test('comment readers avoid duplicate landmarks, focus only bounded bodies, and 
   await expect(bodies.first()).toHaveAccessibleName(/Smoke Owner/);
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
   await expect(page.getByRole('region', { name: 'Comment', exact: true })).toHaveCount(0);
-  const toggle = page.locator('.comment-reading').last().locator('.description-toggle');
-  await bodies.last().getByRole('link', { name: task.taskKey }).focus();
-  await expect(toggle).toHaveText('Show more');
-  const end = bodies.last().getByRole('link', { name: 'https://example.com/end' });
-  await page.keyboard.press('Tab');
-  await expect(toggle).toHaveText('Show less');
-  await expect(end).toBeFocused();
-  await expect(end).toBeInViewport({ ratio: 1 });
+  await page.locator('.comment-reading').last().getByRole('button', { name: 'Show more' }).click();
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
+});
+
+test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { project, epic, task } = instance.projects[0], line = 'One more line\n', text = `${line.repeat(40)}https://example.com/guide\n${line.repeat(4)}`;
+  await command(instance.api, 'task.update', { taskId: task.id, description: text }, task.revision);
+  await command(instance.api, 'epic.update', { epicId: epic.id, description: text }, epic.revision);
+  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: text, mentions: [] });
+  const reach = async (reader, meanwhile) => {
+    const body = reader.locator('.description-preview > *'), link = body.getByRole('link'), toggle = reader.locator('.description-toggle');
+    // Its whole focus ring is in the fold and in the window, and the fold's end doesn't fade.
+    const clear = () => link.evaluate((el, ring) => {
+      const fold = el.closest('.description-preview').firstElementChild, { top, bottom } = el.getBoundingClientRect(), edge = fold.getBoundingClientRect();
+      return top - ring >= Math.max(0, edge.top) && bottom + ring <= Math.min(innerHeight, edge.bottom)
+        && getComputedStyle(fold.parentElement, '::after').display === 'none' && getComputedStyle(fold).maskImage === 'none';
+    }, 2);
+    await body.focus();
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await expect.poll(clear).toBe(true);
+    await meanwhile?.();
+    await expect(link).toBeFocused();
+    expect(await clear()).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveText('Show more');
+    expect(await body.evaluate(el => el.scrollTop)).toBe(0);
+  };
+  await openApp(page, instance, `task/${task.taskKey}`);
+  await waitForLiveChannel(page);
+  await reach(page.locator('.task-description'));
+  await reach(page.locator('.comment-reading').first(), async () => {
+    await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: 'From a teammate', mentions: [] });
+    await expect(page.locator('.timeline')).toContainText('From a teammate');
+  });
+  await openApp(page, instance, `roadmap/${project.taskPrefix}`);
+  await page.evaluate(id => App.openPeek(id), epic.id);
+  await reach(page.locator('.peek-description'));
 });
 
 test('feed updates reuse unchanged comments and animate only connected document nodes', async ({ page, context, browserName, instance }) => {
@@ -411,19 +442,10 @@ test('feed updates reuse unchanged comments and animate only connected document 
   // The first live comment arrives after the event stream's opening
   // reconciliation, which may legitimately reload the feed.
   await liveComment(0);
-  // Only a row that changed is drawn again. Its time label changes by
-  // itself, from "just now" to "1m ago" 30 s after its comment, which a slow
-  // run reaches; the row drawn then is the one to watch.
-  const key = await page.locator('.comment-row').last().getAttribute('data-feed-key');
-  const watched = page.locator(`.comment-row[data-feed-key="${key}"]`), label = el => el.querySelector('time').textContent;
-  let row = await watched.elementHandle();
-  for (let i = 1; i < 20; i++) {
-    const before = await row.evaluate(label);
-    await liveComment(i);
-    if (await row.evaluate(el => el.isConnected)) continue;
-    row = await watched.elementHandle();
-    expect(await row.evaluate(label), 'a row is drawn again only for a new time label').not.toBe(before);
-  }
+  // Only a row that changed is drawn again.
+  const row = await page.locator('.comment-row').last().elementHandle();
+  for (let i = 1; i < 20; i++) await liveComment(i);
+  expect(await row.evaluate(el => el.isConnected)).toBe(true);
   expect(await page.evaluate(() => window.invalidAnimations)).toBe(0);
   if (browserName !== 'chromium') return;
   // New live comments legitimately extend the retained window. Measure leaks

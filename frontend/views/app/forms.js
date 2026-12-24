@@ -49,7 +49,8 @@ export function sizeDescription(animated = false) {
     const fullHeight=Math.max(input.tagName==='TEXTAREA'?96:0,input.scrollHeight+input.offsetHeight-input.clientHeight);
     const expandedLimit=Math.max(240,Math.round(innerHeight*.8));
     input.style.height=Math.min(fullHeight,expanded?expandedLimit:240)+'px';
-    input.style.overflowY=expanded?'auto':'hidden';input.scrollTop=expanded?scrollTop:0;
+    // A folded text shows its start, or the link in it that has the focus.
+    input.style.overflowY=expanded?'auto':'hidden';input.scrollTop=expanded||input.contains(document.activeElement)?scrollTop:0;
     toggle.hidden=fullHeight<=240;section.classList.toggle('is-collapsed',fullHeight>240&&!expanded);
     toggle.textContent=expanded?'Show less':'Show more';toggle.setAttribute('aria-expanded',String(expanded));
     if(input.tagName!=='TEXTAREA'){if(fullHeight>240&&(!expanded||fullHeight>expandedLimit))input.setAttribute('tabindex','0');else input.removeAttribute('tabindex');}
@@ -57,20 +58,12 @@ export function sizeDescription(animated = false) {
   });
 }
 
-// The keyboard can reach a link that a folded description or comment hides, or
-// covers with the 112px fade at its end. The whole text shows first, at once,
-// and then the link in it.
-document.addEventListener('focusin', ({ target }) => {
-  const text = target.matches?.(':focus-visible') ? target.parentElement?.closest('.is-collapsed > .description-preview > *') : null;
-  // A text that was just drawn hides nothing until it is folded.
-  if (!text || text.scrollHeight <= text.clientHeight) return;
-  // Some browsers have already scrolled the folded text to the link.
-  const end = target.getBoundingClientRect().bottom - text.getBoundingClientRect().top + text.scrollTop;
-  if (end <= text.clientHeight - 112) return;
-  const comment = text.closest('[data-comment]')?.dataset.comment;
-  if (comment) App.toggleCommentText(state.taskId, comment); else App.toggleDescription(text);
-  UIMotion.cancel(text);
-  target.scrollIntoView({ block: 'nearest' });
+// The browser scrolls a folded text to a link that the keyboard reaches in it.
+// Once the focus leaves the text, it shows its start again.
+document.addEventListener('focusout', ({ target, relatedTarget }) => {
+  const text = target.closest?.('.is-collapsed > .description-preview > *');
+  // A link keeps the focus while another window has it.
+  if (text && document.activeElement !== target && !text.contains(relatedTarget)) text.scrollTop = 0;
 });
 
 export function sizeDescriptionEditors() {
