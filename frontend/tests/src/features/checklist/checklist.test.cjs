@@ -217,7 +217,7 @@ test('a read that left before a tick never draws the old checklist again', async
   const before = taskView([item('c1', 'Plan', true), item('c2', 'Build'), item('c3', 'Ship')], 0);
   const t = checklistPage({ api: {
     task: async () => { reads += 1; return before; },
-    comments: async () => ({ items: [], nextCursor: null }), activity: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }),
+    comments: async () => ({ items: [], nextCursor: null }), taskActivity: async () => ({ visits: [] }), attachments: async () => ({ items: [] }),
   } });
   // Someone else changes another field of the task, so the page reads it.
   const lands = async count => { t.events.at(-1).emit('hint', { kind: 'activity.changed', projectId: 'p1', taskId: 'bir-079', entityType: 'task', entityId: 'bir-079', entityRevision: count + 1 }); await waitFor(() => reads === count, 'the live read lands'); await settle(); };

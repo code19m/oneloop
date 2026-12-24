@@ -25,7 +25,8 @@ browser journeys live in [`../e2e/journeys/`](../e2e/README.md).
   pages that have no module of their own. Each feature in `views/app/` keeps
   its markup and its `App` handlers together: `board.js`, `roadmap.js`,
   `pool.js`, `task.js` (a task's page), `attachments.js`, `collaboration.js`
-  (comments and the Inbox), `account.js` (Profile, Users and Settings),
+  (comments and the Inbox), `event-form.js` (the form that logs an event on a
+  task), `account.js` (Profile, Users and Settings),
   `storage.js`, `dialogs.js`, `overlays.js` (popovers, menus, dialogs and
   focus return), `controls.js` (selects, date fields, input cleaning),
   `forms.js`, `toasts.js` and `drag.js`. They share `model.js` (view state
@@ -44,8 +45,8 @@ browser journeys live in [`../e2e/journeys/`](../e2e/README.md).
   changes). They share `commands.js`, which runs a command and resolves its
   conflicts, and `saves.js`, which saves one record at a time and keeps a task
   field's draft.
-  `views/app/collaboration.js` and `views/app/attachments.js` add the comment
-  and attachment actions.
+  `views/app/collaboration.js`, `views/app/event-form.js` and
+  `views/app/attachments.js` add the comment, event and attachment actions.
 - **Event handlers.** Markup has no inline event handlers. An element names the
   `App` method that its click runs in `data-action`, or that another event runs
   in `data-action-<event>`, with JSON arguments in `data-args`. Write these

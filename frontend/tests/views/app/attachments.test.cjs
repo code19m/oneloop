@@ -178,14 +178,14 @@ test('a file cleaned up for space keeps its place as a disabled tombstone', asyn
   A.previewAttachment(task.id, other.id); assert(!d.querySelector('.file-dialog'));
 });
 
-test('legacy bidirectional file names are isolated in rows and activity', () => {
+test('legacy bidirectional file names are isolated in rows', () => {
   const { d, A, D } = bootApp({ route: 'task/BIR-079' });
   const task = D.tasks.find(item => item.id === 'BIR-079');
   const legacy = { id: 'legacy-bidi', name: 'Invoice‮fdp.exe', size: 4, url: 'blob:legacy', state: 'available' };
-  (task.attachments ||= []).push(legacy); (task.activity ||= []).push({ id: 'legacy-bidi-activity', who: 'taylorwu', ts: Date.now(), text: 'attached ' + legacy.name }); A.refresh();
+  (task.attachments ||= []).push(legacy); A.refresh();
   const row = d.querySelector('[data-attachment-id="legacy-bidi"]');
   assert(row); assert.equal(row.querySelector('.attachment-title').dataset.tip, 'Invoicefdp.exe'); assert(row.querySelector('bdi.attachment-name-base'));
-  assert(!row.outerHTML.includes('‮')); assert(!d.querySelector('.timeline').textContent.includes('‮'));
+  assert(!row.outerHTML.includes('‮'));
 });
 
 test('files with duplicate names stay separate attachments with download links', async () => {
@@ -317,7 +317,7 @@ test('a read of the files that began before a change made here never shows, and 
   const t = bootApp({ route: 'task/BIR-079', prepare: D => { D.tasks.find(item => item.id === 'BIR-079').internalId = 'bir-079'; }, api: {
     attachments: (_id, options = {}) => new Promise(resolve => reads.push({ answer: items => { reads.answered += 1; resolve({ items }); }, background: !!options.background })),
     // A live update reads the comments and history too.
-    comments: async () => ({ items: [], nextCursor: null }), activity: async () => ({ items: [], nextCursor: null }),
+    comments: async () => ({ items: [], nextCursor: null }), taskActivity: async () => ({ visits: [] }),
   } });
   reads.answered = 0;
   const file = (id, overrides = {}) => serverFile(id, `${id}.txt`, 'text', overrides);
@@ -564,9 +564,8 @@ test('closing a preview gives focus back to its file name after a live update dr
 
 test('each control of a file, and the drop area, keeps focus when a change from elsewhere draws the files again', async context => {
   const files = [serverFile('hello', 'hello.txt', 'text'), serverFile('world', 'world.md', 'markdown')];
-  // A live read waits for the page's feed and reads the activity too, so both land before the next change reads again.
-  const feed = async () => ({ items: [], nextCursor: null });
-  const t = await withServerFiles(files, {}, { api: { attachments: async () => ({ items: files }), comments: feed, activity: feed } });
+  // A live read waits for the page's comments and reads the activity too, so both land before the next change reads again.
+  const t = await withServerFiles(files, {}, { api: { attachments: async () => ({ items: files }), comments: async () => ({ items: [], nextCursor: null }), taskActivity: async () => ({ visits: [] }) } });
   context.mock.timers.enable({ apis: ['setTimeout'] });
   for (const control of ['[data-attachment-id="world"] .attachment-grip', '[data-attachment-id="world"] .attachment-thumbnail', '[data-attachment-id="world"] .attachment-title', '[data-attachment-id="world"] .retention-switch', '[data-attachment-id="world"] .file-download', '[data-attachment-id="world"] .file-remove', '.attachment-dropzone']) {
     const old = t.d.querySelector(control); old.focus();

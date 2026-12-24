@@ -112,28 +112,36 @@ const ideas = ['Round-up savings on card payments', 'Split a bill with contacts'
 
 const blockReason = 'Waiting for the final fee wording from compliance. @Maya Lindqvist is following up with them this week.';
 
-// The discussion on the featured task. `@Full Name` becomes a mention.
-const discussion = [
-  { phase: 'comment-1', author: 'priya', text: 'Updated the mockup: the next card now peeks in by 24 px, so the row reads as swipeable. @Daniel Okafor can you check it on the smaller iPhones?' },
-  { phase: 'comment-2', author: 'daniel', replyTo: 0, text: 'Checked on the SE and the 13 mini. The peek works, but balances over 1,000,000 wrap onto two lines, so I’ll step the figure down one size for long amounts.' },
-  { phase: 'comment-3', author: 'maya', text: 'Looks good. Let’s keep it to three cards for the beta and send the rest to All accounts.' },
-  { phase: 'comment-4', author: 'daniel', text: 'Long amounts fit now, and the build is on TestFlight. I’ll move this to review once the snapshot tests pass.' },
-];
-
 // How long before now each seeding phase appears to have happened, in seconds.
-const HOUR = 3600, DAY = 24 * HOUR;
+const MINUTE = 60, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const phases = {
   setup: 14 * DAY,
   finished: 6 * DAY,
   backlog: 5 * DAY,
   started: 3 * DAY + 4 * HOUR,
   blocked: 2 * DAY + HOUR,
-  mockup: 27 * HOUR + 20 * 60,
-  'comment-1': 27 * HOUR,
-  'comment-2': 25 * HOUR,
-  'comment-3': 6 * HOUR,
-  'comment-4': 2 * HOUR,
 };
+
+// The work on the featured task, after the phases above: a logged event, a move
+// of its card, the mockup or a comment, whose `replyTo` is the text it answers.
+// `@Full Name` becomes a mention.
+const work = [
+  { ago: 9 * HOUR + 30 * MINUTE, author: 'daniel', event: 'Plan started' },
+  { ago: 8 * HOUR + 50 * MINUTE, author: 'daniel', event: 'Plan ready', note: 'Three cards for the beta' },
+  { ago: 8 * HOUR + 15 * MINUTE, author: 'maya', event: 'Plan approved' },
+  { ago: 8 * HOUR + 10 * MINUTE, author: 'daniel', status: 'in_progress' },
+  { ago: 7 * HOUR + 20 * MINUTE, author: 'priya', mockup: 'balance-cards-mockup.png' },
+  { ago: 7 * HOUR, author: 'priya', text: 'Updated the mockup: the next card now peeks in by 24 px, so the row reads as swipeable. @Daniel Okafor can you check it on the smaller iPhones?' },
+  { ago: 6 * HOUR + 30 * MINUTE, author: 'daniel', replyTo: 'Updated the mockup', text: 'Checked on the SE and the 13 mini. The peek works, but balances over 1,000,000 wrap onto two lines, so I’ll step the figure down one size for long amounts.' },
+  { ago: 6 * HOUR + 10 * MINUTE, author: 'daniel', event: 'Commit pushed', note: 'Smaller figures for long amounts' },
+  { ago: 5 * HOUR, author: 'daniel', event: 'Tests started' },
+  { ago: 4 * HOUR + 40 * MINUTE, author: 'daniel', event: 'Tests failed', note: '2 of 48 snapshots' },
+  { ago: 4 * HOUR + 35 * MINUTE, author: 'daniel', event: 'Fix started' },
+  { ago: 3 * HOUR, author: 'maya', text: 'Looks good. Let’s keep it to three cards for the beta and send the rest to All accounts.' },
+  { ago: 2 * HOUR + 35 * MINUTE, author: 'daniel', event: 'Commit pushed', note: 'Cards keep their height' },
+  { ago: 45 * MINUTE, author: 'daniel', text: 'Long amounts fit now, and the build is on TestFlight. I’ll move this to review once the snapshot tests pass.' },
+  { ago: 40 * MINUTE, author: 'daniel', event: 'Tests started' },
+];
 
 // ---------------------------------------------------------------------------
 // The instance
@@ -194,17 +202,17 @@ async function renderMockup(browser) {
 }
 
 /**
- * Start the next phase on a whole second, so every timestamp the server
- * writes belongs to exactly one phase.
+ * Start the phase of `ago` seconds before now on a whole second, so every
+ * timestamp the server writes belongs to exactly one phase.
  */
-async function phase(log, name) {
+async function phase(log, ago) {
   const start = Math.floor(Date.now() / 1000) + 1;
   await new Promise(done => setTimeout(done, start * 1000 - Date.now() + 5));
-  log.push({ name, start });
+  log.push({ ago, start });
 }
 
 async function seed(browser, log) {
-  await phase(log, 'setup');
+  await phase(log, phases.setup);
   const passwords = {};
   for (const [username, person] of Object.entries(people)) {
     passwords[username] = randomUUID();
@@ -259,19 +267,19 @@ async function seed(browser, log) {
     // from the bottom up.
     const bottomUp = (...statuses) => tasks.filter(item => statuses.includes(item.status)).reverse();
 
-    await phase(log, 'finished');
+    await phase(log, phases.finished);
     for (const task of bottomUp('done')) await move(task, 'done');
     const roadmap = await (await lead.get(`/api/projects/${project.id}/roadmap`)).json();
     for (const epic of epics.filter(item => item.done)) {
       await write(lead, 'epic.complete', { id: epicIds[epic.key] }, findById(roadmap, epicIds[epic.key]).revision);
     }
 
-    await phase(log, 'backlog');
+    await phase(log, phases.backlog);
     for (const task of bottomUp('planning')) await create(task);
     for (const title of ideas) await write(lead, 'pool.create', { projectId: project.id, scope: 'team', title });
 
-    await phase(log, 'started');
-    for (const task of bottomUp('in_progress', 'in_review')) await move(task, 'in_progress');
+    await phase(log, phases.started);
+    for (const task of bottomUp('in_progress', 'in_review').filter(item => item.title !== featured)) await move(task, 'in_progress');
     for (const task of bottomUp('in_review')) await move(task, 'in_review');
     // Each task's first assignee writes its checklist and ticks the steps done.
     for (const task of tasks.filter(item => item.checklist)) {
@@ -282,27 +290,28 @@ async function seed(browser, log) {
       }
     }
 
-    await phase(log, 'blocked');
+    await phase(log, phases.blocked);
     await write(clients.sofia, 'task.block', { taskId: created[blocked].id, reason: blockReason, mentions: mentions(blockReason, userIds) }, created[blocked].revision);
 
-    await phase(log, 'mockup');
-    const mockup = await renderMockup(browser);
-    const upload = await clients.priya.post(`/api/tasks/${created[featured].id}/attachments`, {
-      headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(mockup.length) },
-      multipart: { file: { name: 'balance-cards-mockup.png', mimeType: 'image/png', buffer: mockup } },
-    });
-    if (!upload.ok()) throw new Error(`upload: ${await upload.text()}`);
-
-    const comments = [];
-    for (const comment of discussion) {
-      await phase(log, comment.phase);
-      comments.push(await write(clients[comment.author], 'discussion.comment.create', {
-        taskId: created[featured].id, content: comment.text, mentions: mentions(comment.text, userIds),
-        ...(comment.replyTo === undefined ? {} : { replyToId: comments[comment.replyTo].id }),
-      }));
+    const { id: taskId, taskKey } = created[featured], mockup = await renderMockup(browser), comments = [];
+    for (const { ago, author, event, note, status, mockup: name, text, replyTo } of work) {
+      await phase(log, ago);
+      const api = clients[author];
+      if (event) await write(api, 'task.event.log', { taskId, event, note });
+      else if (status) await write(api, 'task.move', { taskId, status }, created[featured].revision);
+      else if (name) {
+        const upload = await api.post(`/api/tasks/${taskId}/attachments`, {
+          headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(mockup.length) },
+          multipart: { file: { name, mimeType: 'image/png', buffer: mockup } },
+        });
+        if (!upload.ok()) throw new Error(`upload: ${await upload.text()}`);
+      } else {
+        const replyToId = replyTo && comments.find(comment => comment.content.startsWith(replyTo)).id;
+        comments.push(await write(api, 'discussion.comment.create', { taskId, content: text, mentions: mentions(text, userIds), replyToId }));
+      }
     }
-    await phase(log, 'end');
-    return { password: passwords.maya, taskKey: created[featured].taskKey };
+    await phase(log, 0);
+    return { password: passwords.maya, taskKey };
   } finally {
     await Promise.all(Object.values(clients).map(api => api.dispose()));
     await stopServer(server);
@@ -332,7 +341,7 @@ async function backdate(log) {
   process.emitWarning = emitWarning;
 
   const now = log.at(-1).start;
-  const shifts = log.slice(0, -1).map((entry, i) => ({ from: entry.start, to: log[i + 1].start, by: entry.start - (now - phases[entry.name]) }));
+  const shifts = log.slice(0, -1).map((entry, i) => ({ from: entry.start, to: log[i + 1].start, by: entry.start - (now - entry.ago) }));
   const shifted = column => `CASE ${shifts.map(({ from, to, by }) => `WHEN ${column} >= ${from} AND ${column} < ${to} THEN ${column} - ${by}`).join(' ')} ELSE ${column} END`;
   const db = new DatabaseSync(join(dataDir, 'oneloop.sqlite3'));
   try {
@@ -384,8 +393,8 @@ async function capture(browser, url, password, taskKey) {
     roadmap: { route: 'roadmap', ready: '.rt-body .rt-bar' },
     task: {
       route: `task/${taskKey}`, ready: '.tl-cmt',
-      // The discussion sits below the fold: scroll until the upload area has
-      // just left the view, so the attachment leads into the activity.
+      // The activity sits below the fold: scroll until the upload area has
+      // just left the view, so the attachment leads into it.
       arrange: () => page.evaluate(() => {
         const scroller = document.querySelector('.task-page');
         const upload = document.querySelector('.attachment-dropzone');

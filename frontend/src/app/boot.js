@@ -24,6 +24,7 @@ import { installTooltips } from './tooltips.js';
 import { installSaveShortcut } from './save-shortcut.js';
 import { installDisclosures } from './motion.js';
 import { installPreviews } from '../features/files/preview.js';
+import { installActivityControls } from '../features/activity/activity.js';
 import { installChecklistControls } from '../features/checklist/checklist.js';
 
 installTrustedTypes();
@@ -118,6 +119,7 @@ try {
   bridge = installViewBridge({app,data,gateway,auth,api,reads,recovery,reloadBootstrap:(scope={})=>bootstrap.load(routeScope(scope))});
   globalThis.OneloopRuntime = Object.freeze({ ...bridge, transport:runtimeHooks, now:api.serverNow });
   installChecklistControls(document,bridge);
+  installActivityControls(document,{refresh:()=>app.refreshTaskActivity(app.context().taskId)});
   app.refresh();
   routeLoader=async(options={})=>{try{await bridge.loadCurrentRoute(options);}catch(error){if(!recovery.handleRouteError(error))reportError(error);}};
   window.addEventListener('hashchange',routeLoader);

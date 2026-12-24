@@ -28,9 +28,6 @@
 .comment-actions .comment-menu-button { width:28px;height:28px;min-width:28px;min-height:28px;padding:6px;margin-right:-6px;color:var(--ink-muted);opacity:.7; }
 .tl-cmt:hover .comment-menu-button,.comment-menu-button:focus-visible { opacity:1; }
 .comment-removed { color:var(--ink-muted);font-size:var(--text-label); }
-/* The line between comments shown only as context and the first comment read. */
-.comment-gap { display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--ink-muted);font-size:var(--text-sm); }
-.comment-gap::before,.comment-gap::after { content:"";flex:1;border-top:1px solid var(--line-strong); }
 .task-layout .inline-composer { margin-top:10px; }
 .inline-composer { padding:14px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--surface-canvas); }
 .reply-context { display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;font-size:var(--text-sm);color:var(--ink-muted); }
@@ -40,7 +37,6 @@
 /* Above the box at the foot, what a reply answers is marked as it is inside a bubble. */
 .comment-composer-home .reply-context { margin-bottom:8px;padding:6px 6px 6px 10px;border-left:2px solid var(--run);border-radius:var(--radius-xs);background:var(--fill-hover); }
 .inline-composer textarea { min-height:88px; }
-.comment-composer-home:empty { display:none; }
 @media(max-width:520px) { .comment-row>.tl-cmt { max-width:92%; }.inline-composer { padding:12px; } }
 @media(pointer:coarse) { .comment-actions .comment-menu-button { width:36px;min-width:36px;min-height:44px;opacity:1; }.comment-actions .reply-action,.reply-reference,.reply-context>.btn { min-height:44px; } }
 

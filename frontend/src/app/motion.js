@@ -123,8 +123,23 @@ function layout(before, selector, skip) {
   for (const { el, x, y } of moves) if (Math.abs(x) + Math.abs(y) >= 1) animate(el, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }], 220);
 }
 
+/** Lay a fill over `el` for a moment, so that the eye finds it. @param {Element} el */
+function flash(el) {
+  // Taken off and put back, so it shows again when the same element is chosen twice.
+  el.classList.remove('is-found'); void /** @type {HTMLElement} */ (el).offsetWidth; el.classList.add('is-found');
+}
+/** Scroll the task's page until `el` shows, or with `center` until it is in the middle. @param {Element|null|undefined} el */
+function scrollInTask(el, center = false) {
+  const panel = el?.closest('.task-page'); if (!el || !panel) return;
+  const item = el.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
+  const offset = center ? (panel.clientHeight - item.height) / 2 : item.top < viewport.top ? 0 : item.bottom > viewport.bottom ? panel.clientHeight - item.height : null;
+  if (offset === null) return;
+  const top = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + item.top - viewport.top - offset));
+  panel.scrollTo?.({ top, behavior: reduced() ? 'auto' : 'smooth' });
+}
+
 /** The motion engine the views and previews share. */
-export const UIMotion = { quick, normal, animate, cancel, enter, fade, height, visibility, remove, ghost, exit, clearExits, rows, reflow, positions, layout, reduced };
+export const UIMotion = { quick, normal, animate, cancel, enter, fade, height, visibility, remove, ghost, exit, clearExits, rows, reflow, positions, layout, flash, scrollInTask, reduced };
 
 /**
  * Open and close the `<details>` of rendered Markdown with motion: the
