@@ -9,11 +9,12 @@ overrides:
   dependency-tree: 11.4.3
   '@isaacs/brace-expansion': ^5.0.1
   '@babel/plugin-transform-modules-systemjs': 7.29.4
-  dompurify: 3.4.17
+  dompurify: 3.5.2
   js-yaml@<3.15.0: 3.15.0
   minimatch@10: ^10.2.6
   lodash-es: 4.18.1
   katex: 0.18.9
+  es-toolkit: 1.54.0
 
 packageExtensionsChecksum: sha256-MNAXgvfQrO1Cwjlk5bwEsW3ZfMffzU8xSht5BuS8yGc=
 
@@ -318,14 +319,14 @@ importers:
         specifier: ^1.11.21
         version: 1.11.21
       dompurify:
-        specifier: 3.4.17
-        version: 3.4.17
+        specifier: 3.5.2
+        version: 3.5.2
       elkjs:
         specifier: ^0.9.3
         version: 0.9.3
       es-toolkit:
-        specifier: ^1.45.1
-        version: 1.45.1
+        specifier: 1.54.0
+        version: 1.54.0
       katex:
         specifier: 0.18.9
         version: 0.18.9
@@ -503,8 +504,8 @@ importers:
         specifier: ^1.11.21
         version: 1.11.21
       dompurify:
-        specifier: 3.4.17
-        version: 3.4.17
+        specifier: 3.5.2
+        version: 3.5.2
       elkjs:
         specifier: ^0.9.3
         version: 0.9.3
@@ -6067,8 +6068,8 @@ packages:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.2:
+    resolution: {integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -6234,8 +6235,8 @@ packages:
     resolution: {integrity: sha512-yPDz7wqpg1/mmHLmS3tcfTfbw5f1eryXvyghYBffGdERwe+mV7ZcWzTR8LR17Kvqt3qfPurjlonmnq3MKXIOXw==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.45.1:
-    resolution: {integrity: sha512-/jhoOj/Fx+A+IIyDNOvO3TItGmlMKhtX8ISAHKE90c4b/k1tqaqEZ+uUqfpU8DMnW5cgNJv606zS55jGvza0Xw==}
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   es2015-i18n-tag@1.6.1:
     resolution: {integrity: sha512-MYoh9p+JTkgnzBh0MEBON6xUyzdmwT6wzsmmFJvZujGSXiI2kM+3XvFl6+AcIO2eeL6VWgtX9szSiDTMwDxyYA==}
@@ -15309,7 +15310,7 @@ snapshots:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       color-string: 2.1.4
-      dompurify: 3.4.17
+      dompurify: 3.5.2
       highlight.js: 11.11.1
       html-to-image: 1.11.13
       immer: 10.2.0
@@ -16714,7 +16715,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.2:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -16914,7 +16915,7 @@ snapshots:
       is-date-object: 1.1.0
       is-symbol: 1.1.1
 
-  es-toolkit@1.45.1: {}
+  es-toolkit@1.54.0: {}
 
   es2015-i18n-tag@1.6.1: {}
 
