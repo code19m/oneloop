@@ -509,10 +509,7 @@ async fn exercise(
                 "/api/projects/project/board?status=planning&limit=50".to_owned(),
             ),
             2 => ("task", format!("/api/tasks/task-{client}")),
-            3 => (
-                "activity",
-                "/api/activity/projects/project?limit=50".to_owned(),
-            ),
+            3 => ("activity", format!("/api/tasks/task-{client}/activity")),
             4 => ("roadmap", "/api/projects/project/roadmap".to_owned()),
             5 => (
                 "search",

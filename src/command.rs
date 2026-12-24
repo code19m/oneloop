@@ -154,6 +154,50 @@ pub struct CommandResult {
     pub replayed: bool,
 }
 
+impl CommandResult {
+    /// Puts `entity` in place of the record `id`.
+    pub(crate) fn replace_entity(&mut self, id: &str, entity: &Value) {
+        for item in &mut self.entities {
+            if item.get("id").and_then(Value::as_str) == Some(id) {
+                *item = entity.clone();
+            }
+        }
+    }
+}
+
+/// Puts `entity` in place of the record `id` in the stored results of the
+/// commands that name it: what a deletion leaves of the record, so no retry
+/// shows its text, or the record again after a restore.
+pub(crate) fn rewrite_receipts(
+    tx: &Transaction<'_>,
+    kind: &str,
+    id: &str,
+    entity: &Value,
+) -> AppResult<()> {
+    let mut statement = tx.prepare(
+        "SELECT id,response_json FROM idempotency_keys
+         WHERE resource_type=?1 AND resource_id=?2 AND response_json IS NOT NULL",
+    )?;
+    let receipts = statement
+        .query_map([kind, id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(statement);
+    for (receipt, response) in receipts {
+        let mut result: CommandResult = serde_json::from_str(&response)
+            .map_err(|error| AppError::internal(format!("read retry receipt: {error}")))?;
+        result.replace_entity(id, entity);
+        let response = serde_json::to_string(&result)
+            .map_err(|error| AppError::internal(format!("serialize retry receipt: {error}")))?;
+        tx.execute(
+            "UPDATE idempotency_keys SET response_json=?1 WHERE id=?2",
+            [response, receipt],
+        )?;
+    }
+    Ok(())
+}
+
 /// What a command changed, and the record its receipt names.
 pub(crate) struct Mutation {
     pub(crate) entities: Vec<Value>,

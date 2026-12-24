@@ -8,8 +8,8 @@ use tokio::{
 };
 
 use crate::{
-    AppResult, Db, auth, clock::unix_now, collaboration::CollaborationService, files::FileService,
-    retention,
+    AppResult, Db, auth, clock::unix_now, collaboration::CollaborationService, domain,
+    files::FileService, retention,
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -45,15 +45,17 @@ enum Job {
     TransientState,
     QueryPlanner,
     DeletedComments,
+    RemovedEvents,
     ArchivedInbox,
 }
 
 impl Job {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::LoginThrottles,
         Self::TransientState,
         Self::QueryPlanner,
         Self::DeletedComments,
+        Self::RemovedEvents,
         Self::ArchivedInbox,
     ];
 
@@ -63,6 +65,7 @@ impl Job {
             Self::TransientState => "transient state cleanup",
             Self::QueryPlanner => "query planner maintenance",
             Self::DeletedComments => "deleted comment purge",
+            Self::RemovedEvents => "removed event purge",
             Self::ArchivedInbox => "archive purge",
         }
     }
@@ -70,7 +73,7 @@ impl Job {
     /// The wait after a pass that left nothing to do.
     fn every(self) -> Duration {
         match self {
-            Self::LoginThrottles | Self::DeletedComments => MINUTE,
+            Self::LoginThrottles | Self::DeletedComments | Self::RemovedEvents => MINUTE,
             Self::TransientState | Self::QueryPlanner | Self::ArchivedInbox => HOUR,
         }
     }
@@ -78,7 +81,7 @@ impl Job {
     /// The wait after a pass that filled its batch, so more is waiting.
     fn again(self) -> Duration {
         match self {
-            Self::DeletedComments => Duration::ZERO,
+            Self::DeletedComments | Self::RemovedEvents => Duration::ZERO,
             _ => MINUTE,
         }
     }
@@ -96,6 +99,7 @@ impl Job {
                 .await
             }
             Self::DeletedComments => collaboration.purge_deleted_comments(now).await,
+            Self::RemovedEvents => domain::purge_removed_events(db, now).await,
             Self::ArchivedInbox => collaboration.purge_archived(now).await.map(|_| false),
         }
     }

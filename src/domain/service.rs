@@ -2,6 +2,7 @@
 //! command envelope, and the row helpers the handlers share.
 mod block;
 mod checklist;
+mod event;
 mod membership;
 mod ordering;
 mod pool;
@@ -14,6 +15,7 @@ use block::{block_task, unblock_task, update_block_reason};
 use checklist::{
     add_checklist_item, delete_checklist_item, move_checklist_item, update_checklist_item,
 };
+use event::{delete_task_event, log_task_event, restore_task_event};
 use membership::{add_membership, remove_membership, update_membership};
 use pool::{
     create_pool_item, delete_pool_item, promote_pool_item, require_pool_scope, update_pool_item,
@@ -25,6 +27,8 @@ use roadmap::{
     update_track,
 };
 use task::{create_task, delete_task, move_task, restore_task, update_task};
+
+pub(crate) use event::purge_removed_events;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -54,9 +58,9 @@ use super::{
     ChecklistItemView, DomainOperation, EntityId, EpicCreate, EpicSummary, EpicUpdate, EpicView,
     MembershipCreate, MembershipDelete, MembershipUpdate, MembershipView, MilestoneCreate,
     MilestoneUpdate, MilestoneView, PoolItemCreate, PoolItemPromote, PoolItemUpdate, PoolItemView,
-    PoolScope, ProjectCreate, ProjectDelete, ProjectUpdate, TaskBlock, TaskCreate, TaskMove,
-    TaskStatus, TaskUnblock, TaskUpdate, TaskView, TrackCreate, TrackReorder, TrackUpdate,
-    TrackView, require_undo_window, resolve_task_id,
+    PoolScope, ProjectCreate, ProjectDelete, ProjectUpdate, TaskBlock, TaskCreate, TaskEventLog,
+    TaskEventView, TaskMove, TaskStatus, TaskUnblock, TaskUpdate, TaskView, TrackCreate,
+    TrackReorder, TrackUpdate, TrackView, require_undo_window, resolve_task_id,
 };
 
 const TASK_POSITION_GAP: i64 = 1024;
@@ -188,6 +192,13 @@ fn dispatch(
         }
         DomainOperation::DeleteChecklistItem => {
             delete_checklist_item(tx, actor, payload!(EntityId), expected, now)
+        }
+        DomainOperation::LogTaskEvent => log_task_event(tx, actor, payload!(TaskEventLog), now),
+        DomainOperation::DeleteTaskEvent => {
+            delete_task_event(tx, actor, payload!(EntityId), expected, now)
+        }
+        DomainOperation::RestoreTaskEvent => {
+            restore_task_event(tx, actor, payload!(EntityId), expected, now)
         }
         DomainOperation::CreatePoolItem => {
             create_pool_item(tx, actor, payload!(PoolItemCreate), now)
@@ -355,6 +366,7 @@ enum Entity {
     // A task is much larger than the others.
     Task(Box<TaskView>),
     ChecklistItem(ChecklistItemView),
+    TaskEvent(TaskEventView),
     PoolItem(PoolItemView),
 }
 

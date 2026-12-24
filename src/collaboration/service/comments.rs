@@ -186,10 +186,9 @@ pub(super) fn create_comment(
         },
         now,
     )?;
-    let view = comment_view_tx(tx, &id)?;
-    Ok(Mutation::new(
-        serde_json::to_value(view).unwrap_or(Value::Null),
-        vec![event],
+    Ok(Mutation::one(
+        comment_value(&comment_view_tx(tx, &id)?)?,
+        event,
         "comment",
         &id,
     ))
@@ -204,7 +203,7 @@ pub(super) fn edit_comment(
 ) -> AppResult<Mutation> {
     let before = changeable_comment_tx(tx, &input.comment_id)?;
     require_project(tx, actor, &before.project_id, Need::Discussion, false)?;
-    require_comment_owner_or_admin(actor, &before.author_id)?;
+    access::require_author_or_admin(actor, &before.author_id)?;
     if before.deleted_at.is_some() {
         return Err(AppError::Conflict(
             "deleted comments cannot be edited".into(),
@@ -274,10 +273,9 @@ pub(super) fn edit_comment(
         },
         now,
     )?;
-    let view = comment_view_tx(tx, &input.comment_id)?;
-    Ok(Mutation::new(
-        serde_json::to_value(view).unwrap_or(Value::Null),
-        vec![event],
+    Ok(Mutation::one(
+        comment_value(&comment_view_tx(tx, &input.comment_id)?)?,
+        event,
         "comment",
         &input.comment_id,
     ))
@@ -292,7 +290,7 @@ pub(super) fn delete_comment(
 ) -> AppResult<Mutation> {
     let before = changeable_comment_tx(tx, &input.comment_id)?;
     require_project(tx, actor, &before.project_id, Need::Discussion, true)?;
-    require_comment_owner_or_admin(actor, &before.author_id)?;
+    access::require_author_or_admin(actor, &before.author_id)?;
     if before.deleted_at.is_some() {
         return Err(AppError::Conflict("comment is already deleted".into()));
     }
@@ -309,8 +307,8 @@ pub(super) fn delete_comment(
          WHERE notification_id IN (SELECT id FROM notification_events WHERE comment_id=?1)",
         [&input.comment_id],
     )?;
-    let view = comment_view_tx(tx, &input.comment_id)?;
-    tombstone_comment_replays(tx, &view)?;
+    let comment = comment_value(&comment_view_tx(tx, &input.comment_id)?)?;
+    rewrite_receipts(tx, "comment", &input.comment_id, &comment)?;
     invalidate_comment_inboxes_tx(tx, &input.comment_id, now)?;
     let event = record_activity_tx(
         tx,
@@ -329,12 +327,7 @@ pub(super) fn delete_comment(
         },
         now,
     )?;
-    Ok(Mutation::new(
-        serde_json::to_value(view).unwrap_or(Value::Null),
-        vec![event],
-        "comment",
-        &input.comment_id,
-    ))
+    Ok(Mutation::one(comment, event, "comment", &input.comment_id))
 }
 
 /// Undoes a deletion within the Undo window, for the people who could delete
@@ -349,7 +342,7 @@ pub(super) fn restore_comment(
 ) -> AppResult<Mutation> {
     let before = changeable_comment_tx(tx, &input.comment_id)?;
     require_project(tx, actor, &before.project_id, Need::Discussion, true)?;
-    require_comment_owner_or_admin(actor, &before.author_id)?;
+    access::require_author_or_admin(actor, &before.author_id)?;
     let Some(deleted_at) = before.deleted_at else {
         return Err(AppError::Conflict("the comment is not deleted".into()));
     };
@@ -376,9 +369,9 @@ pub(super) fn restore_comment(
          WHERE notification_id IN (SELECT id FROM notification_events WHERE comment_id=?2)",
         params![truncate_excerpt(&content, 240), input.comment_id],
     )?;
-    let view = comment_view_tx(tx, &input.comment_id)?;
+    let comment = comment_value(&comment_view_tx(tx, &input.comment_id)?)?;
     // Retries of the comment's creation and edits show it again.
-    tombstone_comment_replays(tx, &view)?;
+    rewrite_receipts(tx, "comment", &input.comment_id, &comment)?;
     invalidate_comment_inboxes_tx(tx, &input.comment_id, now)?;
     let event = record_activity_tx(
         tx,
@@ -397,57 +390,7 @@ pub(super) fn restore_comment(
         },
         now,
     )?;
-    Ok(Mutation::new(
-        serde_json::to_value(view).unwrap_or(Value::Null),
-        vec![event],
-        "comment",
-        &input.comment_id,
-    ))
-}
-
-/// Replaces the comment in cached retry responses with `comment`: the
-/// tombstone after a deletion, or the comment again after a restore.
-pub(super) fn tombstone_comment_replays(
-    tx: &Transaction<'_>,
-    comment: &CommentView,
-) -> AppResult<()> {
-    let mut statement = tx.prepare(
-        "SELECT id,response_json FROM idempotency_keys
-         WHERE resource_type='comment' AND resource_id=?1 AND response_json IS NOT NULL",
-    )?;
-    let rows = statement
-        .query_map([&comment.id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    drop(statement);
-    for (id, response) in rows {
-        let mut result: CommandResult = serde_json::from_str(&response)
-            .map_err(|error| AppError::internal(format!("read comment retry response: {error}")))?;
-        replace_comment(&mut result, comment)?;
-        tx.execute(
-            "UPDATE idempotency_keys SET response_json=?1 WHERE id=?2",
-            params![
-                serde_json::to_string(&result).map_err(|error| AppError::internal(format!(
-                    "serialize comment retry response: {error}"
-                )))?,
-                id
-            ],
-        )?;
-    }
-    Ok(())
-}
-
-/// Puts `comment` in place of the same comment among a result's entities.
-pub(super) fn replace_comment(result: &mut CommandResult, comment: &CommentView) -> AppResult<()> {
-    let value = serde_json::to_value(comment)
-        .map_err(|error| AppError::internal(format!("serialize comment: {error}")))?;
-    for entity in &mut result.entities {
-        if entity.get("id").and_then(Value::as_str) == Some(comment.id.as_str()) {
-            *entity = value.clone();
-        }
-    }
-    Ok(())
+    Ok(Mutation::one(comment, event, "comment", &input.comment_id))
 }
 
 // Excerpts can belong to recipients no longer mentioned by the edited comment.
@@ -505,6 +448,11 @@ pub(super) fn comment_view_tx(tx: &Transaction<'_>, comment_id: &str) -> AppResu
         view.mentions = mentions::load(tx, Mentioned::Comment(comment_id))?;
     }
     Ok(view)
+}
+
+fn comment_value(comment: &CommentView) -> AppResult<Value> {
+    serde_json::to_value(comment)
+        .map_err(|error| AppError::internal(format!("serialize comment: {error}")))
 }
 
 fn comment_page_context(
@@ -612,15 +560,6 @@ fn truncate_excerpt(value: &str, max: usize) -> String {
     result
 }
 
-/// Connected apps manage comments only as their author: moderation is an
-/// account-administration power, which stays in the browser.
-pub(super) fn require_comment_owner_or_admin(actor: &Actor, author_id: &str) -> AppResult<()> {
-    if actor.user_id == author_id {
-        return Ok(());
-    }
-    actor.require_admin()
-}
-
 /// A retry of a comment's creation or edit shows the comment as it is now
 /// when it has been deleted since. Older databases may still hold a
 /// live-looking result from before deletion began updating stored results.
@@ -645,8 +584,9 @@ pub(super) fn show_deleted_comment(
     };
     let current = comment_view_tx(tx, comment_id)?;
     if current.deleted_at.is_some() {
-        tombstone_comment_replays(tx, &current)?;
-        replace_comment(replay, &current)?;
+        let comment = comment_value(&current)?;
+        rewrite_receipts(tx, "comment", &current.id, &comment)?;
+        replay.replace_entity(&current.id, &comment);
     }
     Ok(())
 }
