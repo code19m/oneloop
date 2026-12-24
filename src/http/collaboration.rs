@@ -31,6 +31,10 @@ pub(crate) fn router() -> Router<AppState> {
             "/discussion/tasks/{task_id}/comments/{comment_id}",
             get(comment_context),
         )
+        // Pages from 0.1.0-rc.9 or older read these two until they reload as
+        // the current client, and refusing them would replace the task that
+        // someone works on. Remove both when upgrades from 0.1.0-rc.9 end,
+        // after the next stable release.
         .route("/activity/projects/{project_id}", get(activity))
         .route(
             "/discussion/tasks/{task_id}/blocks/{block_id}",

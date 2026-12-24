@@ -48,6 +48,9 @@ const READ_RETRY_MS = [5000, 15_000, 60_000];
 /** What a reload would take away although nothing typed is lost: a dialog, the drawer, a menu or picker, a file preview, a confirmation, an Undo offer or a drag. */
 const IN_PROGRESS = '.modal,.peek,.menu,.pop,.file-overlay,.confirmation-layer,.toast-action,body.is-dragging';
 
+/** Whether `element` is where a task's comment or event is written, which keeps its own draft and answers for it. @param {Element} element */
+const inComposer = (element) => !!element.closest('.collaboration-composer');
+
 /**
  * Whether an open editor holds text the person typed and has not saved or
  * sent: a changed field in a dialog, a drawer, the task page or a settings
@@ -230,14 +233,14 @@ export function createRecoveryController({
   // What the person was typing when their session ended, kept in memory for
   // their next sign-in. `away`: the tab forgot its address since, so it
   // waits until they open its page again.
-  /** @type {{userId:string,hash:string,editor:ReturnType<typeof captureOpenEditor>,comment:any,away?:boolean}|null} */
+  /** @type {{userId:string,hash:string,editor:ReturnType<typeof captureOpenEditor>,composer:any,away?:boolean}|null} */
   let resume=null;
   /**
    * What stays of `kept` once the tab forgets its address: an editor in a
    * dialog or panel goes, as they close with the address.
    * @param {NonNullable<typeof resume>} kept
    */
-  const keptAway=(kept)=>{const editor=kept.editor?.rootClass.some((name)=>name==='modal'||name==='peek')?null:kept.editor;return editor||kept.comment?{...kept,editor,away:true}:null;};
+  const keptAway=(kept)=>{const editor=kept.editor?.rootClass.some((name)=>name==='modal'||name==='peek')?null:kept.editor;return editor||kept.composer?{...kept,editor,away:true}:null;};
   // The probes after a lost connection back off, also across a connection that comes back only to go again
   // within STEADY_MS; one that stays that long starts the next outage's probes afresh.
   let restoredAt=-Infinity;
@@ -326,17 +329,16 @@ export function createRecoveryController({
 
   /**
    * Whether leaving now would lose text the person typed. Another page of
-   * oneloop loses only what open editors and the comment box hold; drafts and
+   * oneloop loses only what open editors and the task's composer hold; drafts and
    * running saves carry on. Leaving oneloop (`leaving`) also loses drafts not
    * saved yet, saves and uploads still running, and text kept for the next
    * sign-in.
    */
   function hasUnsavedInput({leaving=true}={}){
-    // The comment box keeps its text across redraws, so it answers for itself.
-    if(hasTypedInput(documentObject,committed,(element)=>element.id==='cmtIn'))return true;
-    // A comment being sent is on its way; it counts again if the send fails.
-    const comment=getApp()?.commentDraft();
-    if(comment&&!comment.sending)return true;
+    if(hasTypedInput(documentObject,committed,inComposer))return true;
+    // A comment or an event being sent is on its way; it counts again if the send fails.
+    const composer=getApp()?.composerDraft();
+    if(composer&&!composer.sending)return true;
     return leaving&&(!!resume||writes>0||gateway.hasPending()||[...unsavedChecks.keys()].some((check)=>check()));
   }
 
@@ -630,15 +632,14 @@ export function createRecoveryController({
   }
 
   /**
-   * Keep what the open editor and the comment box hold for the person's next
+   * Keep what the open editor and the task's composer hold for the person's next
    * sign-in, as their session ends here, by itself or as they signed out in
    * another tab. When nothing is typed, what was kept before stays.
    */
   function keepTyped() {
     if(!data?.session)return;
-    // The comment composer keeps its own draft, with its reply target and mentions.
-    const editor=captureOpenEditor(documentObject,{changedOnly:true,skip:(element)=>element.id==='cmtIn'}),comment=getApp()?.commentDraft()??null;
-    if(editor||comment)resume={userId:data.session.userId,hash:windowObject.location.hash,editor,comment};
+    const editor=captureOpenEditor(documentObject,{changedOnly:true,skip:inComposer}),composer=getApp()?.composerDraft()??null;
+    if(editor||composer)resume={userId:data.session.userId,hash:windowObject.location.hash,editor,composer};
   }
 
   function sessionExpired() {
@@ -659,7 +660,7 @@ export function createRecoveryController({
     if(pageOf(windowObject.location.hash,data.projects)!==pageOf(next.hash,data.projects)){if(!next.away)resume=null;return false;}
     if(next.editor&&![...documentObject.querySelectorAll(EDITOR_ROOT)].some((candidate)=>next.editor.rootClass.every((name)=>candidate.classList.contains(name))))return false;
     resume=null;
-    if(next.comment)getApp()?.restoreCommentDraft(next.comment);
+    if(next.composer)getApp()?.restoreComposerDraft(next.composer);
     if(next.editor)restoreOpenEditor(next.editor,documentObject,{notify:true});
     return true;
   }

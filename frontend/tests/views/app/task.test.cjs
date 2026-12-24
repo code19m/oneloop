@@ -408,20 +408,12 @@ test('opaque task IDs resolve to the task page', () => {
 const opaque=bootApp({route:'task/opaque-example',prepare:D=>D.tasks[0].internalId='opaque-example'});assert(opaque.d.querySelector('.topbar').textContent.includes('BIR-064'));
 });
 
-test('the activity feed loads older records a page at a time', async () => {
- const t=bootApp({route:'task/BIR-079'}),task=t.D.tasks.find(x=>x.id==='BIR-079'),rows=()=>t.d.querySelectorAll('.timeline .tl-act').length;
- const page=(from,cursor)=>({items:Array.from({length:50},(_,i)=>({id:`event-${from+i}`,eventType:'task.updated',fieldKey:'title',actorUserId:'taylorwu',createdAt:Math.floor(Date.now()/1000)-(from+i)})),nextCursor:cursor});
- t.answer('comments',{items:[],nextCursor:null});t.answer('activity',page(0,'older'));await settle();assert.equal(rows(),50);
- t.A.loadOlderActivity(task.id);assert.equal(t.calls.filter(call=>call.method==='activity').at(-1).args[1].cursor,'older');
- t.answer('activity',page(50,null));await settle();assert.equal(rows(),100);assert.equal(t.d.querySelector('[data-feed-key="load-older"]'),null);
-});
-
 test('an open task page reads its attachments, comments and activity again after a full reload of the workspace', async () => {
  const reads=[];
  const t=bootApp({route:'task/BIR-079',api:{
   attachments:async()=>{reads.push('attachments');return {items:[]};},
   comments:async()=>{reads.push('comments');return {items:[],nextCursor:null};},
-  activity:async()=>{reads.push('activity');return {items:[],nextCursor:null};},
+  taskActivity:async()=>{reads.push('activity');return {visits:[]};},
  }});
  await waitFor(()=>reads.length===3,'the page reads its lists');await settle();
  // A full reload replaces each task with one that keeps its lists, as hydrateLegacyData does, and the page draws again.
@@ -538,7 +530,7 @@ test('a saved status shows in the header, the Status icon and Block task while S
 function changedElsewhere(options = {}) {
   let latest = null, reload;
   const none = async () => ({ items: [], nextCursor: null });
-  const t = bootApp({ route: 'task/BIR-079', actions: true, ...options, api: { task: async () => latest, comments: none, activity: none, attachments: none }, reloadBootstrap: scope => reload(scope) });
+  const t = bootApp({ route: 'task/BIR-079', actions: true, ...options, api: { task: async () => latest, comments: none, taskActivity: async () => ({ visits: [] }), attachments: none }, reloadBootstrap: scope => reload(scope) });
   const { replaceTaskDetail } = t.module('src/data/projection-store.js');
   const bootstrap = { idle: async () => {}, load: async () => { if (latest) replaceTaskDetail(t.D, latest); return { stale: false }; } };
   reload = t.module('src/app/projection-reload.js').createProjectionReload({ data: t.D, bootstrap, reads: t.reads, getApp: () => t.A, getBridge: () => null, getRecovery: () => t.w.Recovery, location: t.w.location });

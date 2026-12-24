@@ -11,6 +11,7 @@ const page = `<main>
     <div class="epic" id="epic" data-tip="Payment integration" data-tip-overflow>Payment integration</div>
   </div>
   <button type="button" id="due" aria-describedby="card-context" data-tip="Deadline 2026-12-24">Dec 24</button>
+  <button type="button" id="stage" aria-label="Build, current stage, Work 2h" data-tip="Work 2h">Build 2h</button>
   <time id="time" aria-label="2026-10-05 14:03:22" data-tip="2026-10-05 14:03:22">5m ago</time>
   <b id="name" data-tip="Olivia Owner" data-tip-overflow>Olivia Owner</b>
   <button type="button" id="manage" aria-label="Manage Olivia Owner" data-tip="Olivia Owner" data-tip-overflow="name" data-tip-keyboard>⋮</button>
@@ -50,11 +51,13 @@ test('keyboard focus shows the tip and describes the element; Escape hides it an
   due.blur();
 });
 
-test('a tip that repeats the label or shows a cut-off text adds no description', ctx => {
+test('a tip that the label has already or that shows a cut-off text adds no description', ctx => {
   ctx.mock.timers.enable({ apis: ['setTimeout'] });
-  const t = tips(), time = t.d.getElementById('time'), name = t.d.getElementById('name');
+  const t = tips(), time = t.d.getElementById('time'), name = t.d.getElementById('name'), stage = t.d.getElementById('stage');
   t.pointer('pointerover', time); ctx.mock.timers.tick(300);
   assert.equal(t.tip().textContent, '2026-10-05 14:03:22'); assert.equal(time.hasAttribute('aria-describedby'), false);
+  t.pointer('pointerover', stage); ctx.mock.timers.tick(300);
+  assert.equal(t.tip().textContent, 'Work 2h'); assert.equal(stage.hasAttribute('aria-describedby'), false);
   t.layout(name, true);
   t.pointer('pointerover', name); ctx.mock.timers.tick(300);
   assert.equal(t.tip().textContent, 'Olivia Owner'); assert.equal(name.hasAttribute('aria-describedby'), false);
@@ -151,8 +154,8 @@ test('times, Blocked badges and cut-off names carry their details as tips, witho
   const task = bootApp({ route: 'task/BIR-079', prepare: D => { D.tasks.find(item => item.id === 'BIR-079').comments = [{ id: 'c1', who: 'robin', ts: Date.now() - 60_000, text: 'Hello', mentions: [], parentId: null }]; } });
   const time = task.d.querySelector('[data-comment="c1"] time');
   assert.equal(time.tabIndex, -1, 'a comment time is no Tab stop');
-  assert(task.d.querySelector('[data-comment="c1"] [role="group"]').getAttribute('aria-labelledby').split(' ').includes(time.id), 'the comment is named by its author and full time');
-  assert.equal(time.dataset.tip, time.getAttribute('aria-label')); assert.equal(time.hasAttribute('title'), false);
+  assert(task.d.querySelector('[data-comment="c1"] [role="group"]').getAttribute('aria-labelledby').split(' ').includes(time.id), 'the comment is named by its author and time');
+  assert.match(time.dataset.tip, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/); assert.equal(time.textContent, time.dataset.tip.slice(11, 16)); assert.equal(time.hasAttribute('title'), false);
   assert.equal(task.d.querySelectorAll('[title]:not(button):not(a):not([role="button"]):not(.nav-item)').length, 0, 'no detail is left behind a hover-only title');
 });
 

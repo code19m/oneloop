@@ -4,7 +4,7 @@ import {secondsToMilliseconds} from '../../data/time.js';
 
 import {refreshPageWindow} from '../../data/page-window.js';
 import {replaceTaskDetail} from '../../data/projection-store.js';
-import {mapActivity} from '../../data/activity-mapper.js';
+import {mapTaskActivity} from '../../data/activity-mapper.js';
 import {mapInboxItem} from '../../data/inbox-mapper.js';
 import {actionErrorFeedback,retryableFailure} from '../../app/action-feedback.js';
 import {mentionFromWire,mentionsToWire} from '../../data/wire.js';
@@ -13,6 +13,8 @@ const chronological = (left, right) => left.ts - right.ts || String(left.id ?? '
 // What a live read of an open task reads: the whole projection, or the task,
 // its comments, its activity or its files.
 const READ_ALL = 1, READ_TASK = 2, READ_COMMENTS = 4, READ_ACTIVITY = 8, READ_FILES = 16;
+/** The records whose changes no card, plan, Pool or account screen shows: a task's page and the Knowledge base follow theirs themselves. */
+export const ONLY_ON_THEIR_PAGE = ['comment', 'attachment', 'knowledge_source', 'task_event'];
 
 /** @param {any} comment */
 function mapComment(comment) {
@@ -57,7 +59,7 @@ function firstComment(items) {
 export function installCollaborationController({ transport, recovery, eventSourceFactory = (url) => new EventSource(url), visibility = globalThis.document }) {
   if (!transport?.api || !transport?.commands || !transport?.data) throw new TypeError('Expected the runtime transport');
   const data=transport.data;
-  let app=null,facade=/** @type {{feedback?:(message:string)=>void,filter:()=>{projects:string[],unread:boolean,archived:boolean},inboxBusy?:(busy:boolean)=>void,inboxPage?:(meta:any)=>void,unreadCount?:(count:number)=>void,taskPage?:(id:string,meta:any)=>void,commentSaved?:(id:string,comment:any,result:any)=>void,commentAcknowledged?:(input:any,comment:any)=>void,commentEditor?:(input:any)=>HTMLTextAreaElement|null,acceptCommentLatest?:(input:any,comment:any)=>void,commentDeleted?:(id:string,commentId:string)=>void,commentRestored?:(id:string,commentId:string)=>void,canonicalTask?:(id:string)=>void,taskFiles?:(id:string)=>void,target?:(target:any)=>void}|null} */(null),source=null,unsubscribe=null;
+  let app=null,facade=/** @type {{feedback?:(message:string)=>void,filter:()=>{projects:string[],unread:boolean,archived:boolean},inboxBusy?:(busy:boolean)=>void,inboxPage?:(meta:any)=>void,unreadCount?:(count:number)=>void,taskPage?:(id:string,meta:any)=>void,commentSaved?:(id:string,comment:any,result:any)=>void,commentAcknowledged?:(input:any,comment:any)=>void,commentEditor?:(input:any)=>HTMLTextAreaElement|null,acceptCommentLatest?:(input:any,comment:any)=>void,commentDeleted?:(id:string,commentId:string)=>void,commentRestored?:(id:string,commentId:string)=>void,eventRemoved?:(task:any,event:any)=>void,eventRestored?:()=>void,canonicalTask?:(id:string)=>void,taskFiles?:(id:string)=>void,target?:(target:any)=>void}|null} */(null),source=null,unsubscribe=null;
   let sessionKey='',routeKey='',taskGeneration=0,inboxGeneration=0,inboxEntry=false,taskEntry=false;
   let projectReconcileTimer=null,projectReconcileProjectId=null,projectReconcileRunning=false;
   let sessionCheck=null,disposed=false;
@@ -108,53 +110,49 @@ export function installCollaborationController({ transport, recovery, eventSourc
     try{return await pending;}finally{if(taskRead===pending)taskRead=null;}
   }
 
-  /** `comments` and `activity` say which of the two to read; a live change reads only what it can change. */
-  async function performReadTask(task,{background=false,append=false,targetCommentId=null,targetCommentIds=[],targetBlockId=null,reconcile=false,comments:readComments=true,activity:readActivity=true}={}){
+  /**
+   * `comments` and `activity` say which of the two to read; a live change
+   * reads only what it can change. Only comments come in pages, so `append`
+   * reads more of them.
+   */
+  async function performReadTask(task,{background=false,append=false,targetCommentIds=/** @type {string[]} */([]),reconcile=false,comments:readComments=true,activity:readActivity=!append}={}){
     if(!task?.internalId)return {stale:true};
-    const key=`${currentSession()}:${task.internalId}`,generation=++taskGeneration,expectedRoute=routeKey;
+    const id=task.internalId,key=`${currentSession()}:${id}`,generation=++taskGeneration,expectedRoute=routeKey;
     taskController?.abort();taskController=new AbortController();
-    const page={commentsCursor:null,activityCursor:null,loaded:false,...taskPages.get(task.internalId),loading:true,error:false};taskPages.set(task.internalId,page);
-    if(!page.loaded&&!background)facade?.taskPage?.(task.id,{loaded:false,loading:true,error:false,hasMore:false,background});
+    // A read that failed may have left either part out of date.
+    if(taskPages.get(id)?.error)readComments=readActivity=true;
+    const page={commentsCursor:null,loaded:false,...taskPages.get(id),loading:true,error:false},{signal}=taskController;taskPages.set(id,page);
+    const show=()=>facade?.taskPage?.(task.id,{loaded:page.loaded,loading:page.loading,error:page.error,commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
+    const readPage=(cursor)=>transport.api.comments(id,{cursor,limit:50,signal,background});
+    if(!page.loaded&&!background)show();
     try{
-      const [comments,activity,target,block]=await Promise.all([
-        !readComments?null:append&&page.loaded&&!page.commentsCursor?Promise.resolve({items:[],nextCursor:null}):transport.api.comments(task.internalId,{cursor:append?page.commentsCursor:undefined,limit:50,signal:taskController.signal,background}),
-        !readActivity?null:append&&page.loaded&&!page.activityCursor?Promise.resolve({items:[],nextCursor:null}):transport.api.activity(task.projectId,{taskId:task.internalId,cursor:append?page.activityCursor:undefined,limit:50,signal:taskController.signal,background}),
-        Promise.all([...new Set(readComments?[...targetCommentIds,...(targetCommentId?[targetCommentId]:[])]:[])].map(id=>transport.api.comment(task.internalId,id,{signal:taskController.signal,background}))).then(pages=>({items:pages.flatMap(page=>page.items??[]),context:pages.flatMap(page=>page.context??[])})),
-        targetBlockId?transport.api.block(task.internalId,targetBlockId,{signal:taskController.signal,background}):Promise.resolve(null),
+      const [comments,activity,...targets]=await Promise.all([
+        readComments?readPage(append?page.commentsCursor:undefined):null,
+        readActivity?transport.api.taskActivity(id,{signal,background}):null,
+        ...targetCommentIds.map(commentId=>transport.api.comment(id,commentId,{signal,background})),
       ]);
-      if(reconcile){
-        for(const [rows,depth,read] of [
-          [comments,page.commentsDepth??1,cursor=>transport.api.comments(task.internalId,{cursor,limit:50,signal:taskController.signal,background})],
-          [activity,page.activityDepth??1,cursor=>transport.api.activity(task.projectId,{taskId:task.internalId,cursor,limit:50,signal:taskController.signal,background})],
-        ]){for(let index=1;rows&&index<depth&&rows.nextCursor;index++){const next=await read(rows.nextCursor);rows.items.push(...next.items);rows.context=[...(rows.context??[]),...(next.context??[])];rows.nextCursor=next.nextCursor;}}
-      }
+      // A reconnect reads as many pages of comments as the page shows.
+      for(let index=1;reconcile&&comments?.nextCursor&&index<(page.commentsDepth??1);index++){const next=await readPage(comments.nextCursor);comments.items.push(...next.items);comments.context=[...(comments.context??[]),...(next.context??[])];comments.nextCursor=next.nextCursor;}
       // A task read can replace the task's object while this read runs; the result then goes to the object the page shows.
-      const shown=currentTask(task.internalId);
-      if(generation!==taskGeneration||key!==`${currentSession()}:${task.internalId}`||expectedRoute!==routeKey||!shown){page.loading=false;return {stale:true};}
+      const shown=currentTask(id);
+      if(generation!==taskGeneration||key!==`${currentSession()}:${id}`||expectedRoute!==routeKey||!shown){page.loading=false;return {stale:true};}
       task=shown;
-      const commentRows=new Map([...(comments?.context??[]),...(comments?.items??[]),...(target?.context??[]),...(target?.items??[])].map((item)=>[item.id,item]));
-      const mappedComments=[...commentRows.values()].map(mapComment);
-      const activityRows=new Map([...(activity?.items??[]),...(block?.items??[])].map((item)=>[item.id,item]));
-      const mappedActivity=[...activityRows.values()].map((item)=>mapActivity(item,data.users,data)).filter(Boolean);
-      if(append){
-        const commentsById=new Map((task.comments??[]).map((item)=>[item.id,item]));for(const item of mappedComments)commentsById.set(item.id,item);task.comments=[...commentsById.values()].sort(chronological);
-        const eventsById=new Map((task.activity??[]).map((item)=>[item.id,item]));for(const item of mappedActivity)eventsById.set(item.id,item);task.activity=[...eventsById.values()].sort(chronological);
-      }else{
-        if(comments){const head=(comments.items??[]).map(mapComment);
-          task.comments=refreshPageWindow(task.comments??[],head,!!comments.nextCursor,item=>item.ts);
-          const byId=new Map(task.comments.map(item=>[item.id,item]));for(const item of mappedComments)byId.set(item.id,item);task.comments=[...byId.values()].sort(chronological);}
-        if(activity)task.activity=refreshPageWindow(task.activity??[],mappedActivity,!!activity.nextCursor,item=>item.ts,Math.min(...(activity.items??[]).map((/** @type {{createdAt:number}} */ item)=>secondsToMilliseconds(item.createdAt)))).sort(chronological);}
-      if(append){if(page.commentsCursor)page.commentsDepth=(page.commentsDepth??1)+1;if(page.activityCursor)page.activityDepth=(page.activityDepth??1)+1;}
-      if(comments){if(append||reconcile||!page.commentsLoaded){page.commentsCursor=comments.nextCursor??null;page.commentsFrom=firstComment(comments.items??[]);}else if(!comments.nextCursor)page.commentsCursor=null;page.commentsLoaded=true;}
-      if(activity){if(append||reconcile||!page.activityLoaded)page.activityCursor=activity.nextCursor??null;else if(!activity.nextCursor)page.activityCursor=null;page.activityLoaded=true;}
-      page.loaded=!!(page.commentsLoaded&&page.activityLoaded);page.loading=false;page.error=false;page.commentsRef=new WeakRef(task.comments);taskPages.set(task.internalId,page);
-      facade?.taskPage?.(task.id,{loaded:page.loaded,loading:false,error:false,hasMore:!!(page.commentsCursor||page.activityCursor),commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
+      if(comments){
+        const kept=append?task.comments??[]:refreshPageWindow(task.comments??[],(comments.items??[]).map(mapComment),!!comments.nextCursor,item=>item.ts);
+        const read=[comments,...targets].flatMap(({context=[],items=[]})=>[...context,...items]).map(mapComment);
+        task.comments=[...new Map([...kept,...read].map(item=>[item.id,item])).values()].sort(chronological);
+        if(append)page.commentsDepth=(page.commentsDepth??1)+1;
+        if(append||reconcile||!page.commentsLoaded){page.commentsCursor=comments.nextCursor??null;page.commentsFrom=firstComment(comments.items??[]);}else if(!comments.nextCursor)page.commentsCursor=null;
+        page.commentsLoaded=true;
+      }
+      if(activity){task.activity=mapTaskActivity(activity.visits,data.users,data);page.activityLoaded=true;}
+      page.loaded=!!(page.commentsLoaded&&page.activityLoaded);page.loading=false;page.commentsRef=new WeakRef(task.comments);
+      show();
       return {stale:false};
     }catch(error){
       page.loading=false;
-      if(generation!==taskGeneration||key!==`${currentSession()}:${task.internalId}`||expectedRoute!==routeKey||!currentTask(task.internalId)||error?.code==='aborted')return {stale:true};
-      page.error=true;
-      facade?.taskPage?.(task.id,{loaded:page.loaded,loading:false,error:true,hasMore:!!(page.commentsCursor||page.activityCursor),commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
+      if(generation!==taskGeneration||key!==`${currentSession()}:${id}`||expectedRoute!==routeKey||!currentTask(id)||error?.code==='aborted')return {stale:true};
+      page.error=true;show();
       if([403,404].includes(error?.status))recovery.handleRouteError(error,{background:true});else report(error,false);
       return {stale:false,error};
     }
@@ -232,8 +230,9 @@ export function installCollaborationController({ transport, recovery, eventSourc
       task.comments.sort(chronological);
       // Typing after Save keeps the editor open; its next save builds on this one.
       if(editing&&currentSession()===expectedSession)facade?.commentAcknowledged?.(input,comment);
-      await refreshActivity(task,true);
       if(notifyEditor&&(!editing||isCurrent())&&app?.context?.().view==='task'&&app.context().taskId===expectedTask)facade?.commentSaved?.(task.id,comment,{mode:input.mode,targetId:input.targetId??null,interactionId:input.interactionId,changed:(response.result.events??[]).length>0});
+      // An edit is one of the task's changes too; a new comment shows only as itself.
+      if(editing)void readActivityAgain(task);
       return true;
     }catch(error){report(error,true);return false;}
   }
@@ -245,7 +244,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
   const commentEdits=new Map();
   function saveComment(input){
     const key=`comment:${input.interactionId}`;if(interactions.has(key))return interactions.get(key);
-    if(input.mode!=='edit'){const promise=performSaveComment(input).finally(()=>interactions.delete(key));interactions.set(key,promise);return promise;}
+    if(input.mode!=='edit')return once(key,()=>performSaveComment(input));
     const editKey=`${currentSession()}:${input.commentId}`,queued=commentEdits.get(editKey);
     if(queued){queued.next=input;queued.keys.push(key);interactions.set(key,queued.promise);return queued.promise;}
     const state={next:input,keys:[key],promise:null};commentEdits.set(editKey,state);
@@ -274,18 +273,26 @@ export function installCollaborationController({ transport, recovery, eventSourc
       const entity=(response.result.entities??[]).find((item)=>item&&item.id===input.comment.id);
       const task=currentTask(input.task.internalId);if(!task||!entity)return false;
       const mapped=mapComment(entity),index=task.comments.findIndex((item)=>item.id===mapped.id);if(index>=0)task.comments.splice(index,1,mapped);
-      await refreshActivity(task,true);if(app?.context?.().view==='task'&&app.context().taskId===expectedTask)facade?.commentDeleted?.(task.id,mapped.id);return true;
+      if(app?.context?.().view==='task'&&app.context().taskId===expectedTask)facade?.commentDeleted?.(task.id,mapped.id);
+      void readActivityAgain(task);return true;
     }catch(error){report(error,false);return false;}
   }
 
-  function deleteComment(input){
-    const key=`delete:${input.comment.id}`;if(interactions.has(key))return interactions.get(key);
-    const promise=performDeleteComment(input).finally(()=>interactions.delete(key));interactions.set(key,promise);return promise;
+  // One run at a time of an interaction: a second press shares the first.
+  function once(key,run){
+    if(interactions.has(key))return interactions.get(key);
+    const promise=run().finally(()=>interactions.delete(key));interactions.set(key,promise);return promise;
   }
+  const deleteComment=(input)=>once(`delete:${input.comment.id}`,()=>performDeleteComment(input));
 
-  // Undo of a deletion: the comment comes back at the revision the deletion
-  // left. A failure worth trying again goes to `again`, which offers Undo
-  // again; the retry keeps the interaction, so it applies once.
+  // What an Undo that failed does. A failure worth trying again goes to
+  // `again`, which offers Undo again; the retry keeps the interaction, so it
+  // applies once.
+  const undoFailed=(thing,again)=>(error)=>{
+    if(again&&retryableFailure(error))again(actionErrorFeedback(error).message||`The ${thing} could not be restored.`);else report(error,false);
+  };
+
+  // Undo of a deletion: the comment comes back at the revision the deletion left.
   async function performRestoreComment(input){
     const expectedTask=app?.context?.().taskId;
     try{
@@ -294,25 +301,56 @@ export function installCollaborationController({ transport, recovery, eventSourc
       const entity=(response.result.entities??[]).find((item)=>item&&item.id===input.comment.id);
       const task=currentTask(input.task.internalId);if(!task||!entity)return false;
       const mapped=mapComment(entity),index=task.comments.findIndex((item)=>item.id===mapped.id);if(index>=0)task.comments.splice(index,1,mapped);
-      await refreshActivity(task,true);if(app?.context?.().view==='task'&&app.context().taskId===expectedTask)facade?.commentRestored?.(task.id,mapped.id);return true;
-    }catch(error){
-      if(input.again&&retryableFailure(error)){input.again(actionErrorFeedback(error).message||'The comment could not be restored.');return false;}
-      report(error,false);return false;
-    }
+      if(app?.context?.().view==='task'&&app.context().taskId===expectedTask)facade?.commentRestored?.(task.id,mapped.id);
+      void readActivityAgain(task);return true;
+    }catch(error){undoFailed('comment',input.again)(error);return false;}
   }
-  function restoreComment(input){
-    const key=`restore:${input.comment.id}`;if(interactions.has(key))return interactions.get(key);
-    const promise=performRestoreComment(input).finally(()=>interactions.delete(key));interactions.set(key,promise);return promise;
+  const restoreComment=(input)=>once(`restore:${input.comment.id}`,()=>performRestoreComment(input));
+
+  /** Read `parts` of the open `task` again, in one read with those that other changes ask for at the same time. */
+  function readAgain(task,parts){
+    const id=task.internalId,{projectId}=app.context(),session=currentSession(),route=routeKey,left=()=>session!==currentSession()||route!==routeKey;
+    return scheduleLiveRead(`task:${session}:${id}`,parts,async flags=>{
+      if(left())return;
+      if(flags&READ_ALL){const loaded=await transport.reload({projectId,background:true});if(loaded?.stale)return;}
+      const current=currentTask(id);
+      if(left()||!current)return;
+      const next=flags&READ_TASK&&!(flags&READ_ALL)?await readCanonicalTask(current):current;
+      if(!next||left())return;
+      // A full refresh draws the files again with the page.
+      if(flags&READ_FILES&&!(flags&READ_ALL))facade?.taskFiles?.(next.id);
+      const comments=!!(flags&(READ_ALL|READ_COMMENTS)),activity=!!(flags&(READ_ALL|READ_ACTIVITY));
+      if(comments||activity){
+        const targets=comments?[...changedComments]:[];if(comments)changedComments.clear();
+        await readTask(next,{background:true,targetCommentIds:targets,reconcile:!!(flags&READ_ALL),comments,activity});
+      }
+    });
+  }
+  /** Read the activity of `task` again after a change made here, if its page is still open. The change's own hint shares the read. */
+  async function readActivityAgain(task){
+    const context=app?.context?.();
+    if(context?.view==='task'&&context.taskId===task.id)await readAgain(task,READ_ACTIVITY);
   }
 
-  async function refreshActivity(task,background){
+  /**
+   * Log an event on a task, remove one or undo that. Each changes how long the
+   * events around it took, so the activity is read again before `done` hears
+   * of it. Resolves to the event as the server has it, or null when that failed.
+   */
+  async function changeEvent(task,operation,payload,{expectedRevision=/** @type {number|undefined} */(undefined),interaction,done=/** @type {((task:any,event:any)=>void)|undefined} */(undefined),failed=(error)=>report(error,false)}){
     try{
-      const response=await transport.api.activity(task.projectId,{taskId:task.internalId,limit:50,background});
-      if(currentTask(task.internalId)!==task)return;
-      task.activity=refreshPageWindow(task.activity??[],(response.items??[]).map((item)=>mapActivity(item,data.users,data)).filter(Boolean),!!response.nextCursor,item=>item.ts,Math.min(...(response.items??[]).map((/** @type {{createdAt:number}} */ item)=>secondsToMilliseconds(item.createdAt)))).sort(chronological);
-      const page=taskPages.get(task.internalId)||{};if(!page.activityLoaded||!response.nextCursor)page.activityCursor=response.nextCursor??null;page.activityLoaded=true;taskPages.set(task.internalId,page);
-    }catch(error){if(error?.code!=='aborted')report(error,false);}
+      const response=await execute(operation,payload,{expectedRevision,interactionKey:`${operation}:${interaction}`});
+      const event=(response.result.entities??[]).find((item)=>item?.entityType==='taskEvent')??null;
+      // After a new sign-in the change still stands, but its page is gone.
+      if(!event||response.stale)return event;
+      await readActivityAgain(task);done?.(task,event);return event;
+    }catch(error){failed(error);return null;}
   }
+  /** `at` is when the event happened, in Unix seconds, or null for now. */
+  const logEvent=({task,interactionId,event,starts,note,at})=>once(`event:${interactionId}`,()=>changeEvent(task,'task.event.log',
+    {taskId:task.internalId,event,note,...(starts?{starts}:{}),...(at==null?{}:{at})},{interaction:interactionId}));
+  const removeEvent=({task,event})=>once(`delete:${event.id}`,()=>changeEvent(task,'task.event.delete',{id:event.id},{expectedRevision:event.revision,interaction:event.id,done:facade?.eventRemoved}));
+  const restoreEvent=({task,event,again})=>once(`restore:${event.id}`,()=>changeEvent(task,'task.event.restore',{id:event.id},{expectedRevision:event.revision,interaction:event.id,done:facade?.eventRestored,failed:undoFailed('event',again)}));
 
   async function readCanonicalTask(task){
     const expectedSession=currentSession(),expectedRoute=routeKey;
@@ -348,7 +386,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
       const task=loaded?.unavailable?null:currentTask(item.taskId);if(!task){app.toast('This item is no longer available','info');await readInbox(facade.filter());return;}
       facade?.target?.({commentId:item.commentId,blockId:item.blockId,rootId:item.rootId});
       app.openTask(task.id);
-      if(item.commentId||item.blockId)await readTask(task,{targetCommentId:item.commentId,targetBlockId:item.blockId});
+      // The page reads a block with the rest of its activity.
+      if(item.commentId)await readTask(task,{targetCommentIds:[item.commentId]});
     }catch(error){report(error,false);}
   }
 
@@ -356,6 +395,10 @@ export function installCollaborationController({ transport, recovery, eventSourc
     if(!entityType||!entityId)return null;
     // A task's checklist has its own version, which each change to it raises.
     if(entityType==='checklist'){const version=currentTask(entityId)?.checklistVersion;return Number.isSafeInteger(version)?version:null;}
+    if(entityType==='task_event'){
+      const visits=/** @type {any[]} */(currentTask(app?.context?.().taskId)?.activity??[]);
+      return visits.flatMap((visit)=>visit.entries).find((entry)=>entry.id===entityId)?.revision??deletedHere.get(entityId)??null;
+    }
     const collections={project:data.projects,track:data.tracks,epic:data.epics,milestone:data.milestones,task:data.tasks,pool_item:data.pool};
     const collection=collections[entityType];if(!collection)return null;
     const item=collection.find((entry)=>entry.id===entityId||entry.internalId===entityId);
@@ -374,7 +417,9 @@ export function installCollaborationController({ transport, recovery, eventSourc
   function taskPageParts(hint){
     switch(hint.entityType){
       case 'checklist':return hintIsCovered(hint)?0:READ_TASK;
-      case 'comment':return READ_COMMENTS|READ_ACTIVITY;
+      // A new comment shows only as itself.
+      case 'comment':return hint.entityRevision===1?READ_COMMENTS:READ_COMMENTS|READ_ACTIVITY;
+      case 'task_event':return hintIsCovered(hint)?0:READ_ACTIVITY;
       case 'attachment':return READ_FILES|READ_ACTIVITY;
       case 'task':return hint.entityRevision==null?READ_FILES|READ_ACTIVITY:hintIsCovered(hint)?READ_ACTIVITY:READ_TASK|READ_ACTIVITY;
       case 'task_block':return READ_TASK|READ_ACTIVITY;
@@ -437,30 +482,14 @@ export function installCollaborationController({ transport, recovery, eventSourc
       if(!metadataChange&&hint.taskId&&hint.taskId!==task.internalId)return;
       const parts=kind==='reconcile'||metadataChange?READ_ALL:taskPageParts(hint);
       if(!parts)return;
-      const session=currentSession(),route=routeKey;
-      if(hint.entityType==='comment'&&hint.entityId)changedComments.add(hint.entityId);
-      scheduleLiveRead(`task:${session}:${task.internalId}`,parts,async flags=>{
-        if(session!==currentSession()||route!==routeKey)return;
-        if(flags&READ_ALL){const loaded=await transport.reload({projectId:context.projectId,background:true});if(loaded?.stale)return;}
-        if(session!==currentSession()||route!==routeKey)return;
-        const current=currentTask(context.taskId);
-        if(!current)return;
-        const next=flags&READ_TASK&&!(flags&READ_ALL)?await readCanonicalTask(current):current;
-        if(!next||session!==currentSession()||route!==routeKey)return;
-        // A full refresh draws the files again with the page.
-        if(flags&READ_FILES&&!(flags&READ_ALL))facade?.taskFiles?.(next.id);
-        const comments=!!(flags&(READ_ALL|READ_COMMENTS)),activity=!!(flags&(READ_ALL|READ_ACTIVITY));
-        if(comments||activity){
-          const targets=comments?[...changedComments]:[];if(comments)changedComments.clear();
-          await readTask(next,{background:true,targetCommentIds:targets,reconcile:!!(flags&READ_ALL),comments,activity});
-        }
-      });
+      // A new comment comes with the latest page; any other may be on an older one.
+      if(hint.entityType==='comment'&&hint.entityId&&hint.entityRevision!==1)changedComments.add(hint.entityId);
+      void readAgain(task,parts);
       return;
     }
     // These hints cannot change cards, timeline planning, Pool or account screens.
     if(kind==='activity.changed'){
-      // Knowledge syncs refresh only the Knowledge page, which follows them itself.
-      if(['comment','attachment','knowledge_source'].includes(hint.entityType))return;
+      if(ONLY_ON_THEIR_PAGE.includes(hint.entityType))return;
       // Besides its task's page, a checklist shows only as a Board card's counts.
       if(hint.entityType==='checklist'&&context.view!=='board')return;
       const accessChange=['project','membership'].includes(hint.entityType);
@@ -554,10 +583,10 @@ export function installCollaborationController({ transport, recovery, eventSourc
         const key=`${currentSession()}:${filterKey(facade.filter())}`;if((inboxEntry||!inboxPage.loaded||inboxPage.key!==key)&&!inboxPage.loading&&!(inboxPage.error&&inboxPage.key===key)){inboxEntry=false;readInbox(facade.filter(),{background:inboxPage.loaded});}
       }
     },
-    saveComment,deleteComment,restoreComment,
+    saveComment,deleteComment,restoreComment,logEvent,removeEvent,restoreEvent,
     loadInbox:(filter)=>readInbox(filter),
     moreInbox:(filter)=>inboxPage.nextCursor?readInbox(filter,{append:true}):Promise.resolve({done:true}),
-    moreTask(id){const task=currentTask(id);return task?readTask(task,{append:true}):Promise.resolve({done:true});},
+    moreComments(id){const task=currentTask(id);return taskPages.get(task?.internalId)?.commentsCursor?once(`older:${task.internalId}`,()=>readTask(task,{append:true})):Promise.resolve({done:true});},
     loadTaskPage(id){const task=currentTask(id);return task?readTask(task):Promise.resolve({done:true});},
     setRead:(id,currentlyRead)=>changeInbox(currentlyRead?'inbox.markUnread':'inbox.markRead',id),
     setArchived:(id,currentlyArchived)=>changeInbox(currentlyArchived?'inbox.restore':'inbox.archive',id),

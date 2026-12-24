@@ -183,7 +183,7 @@ turn it into a task, with a track and an optional epic, as with **+ Task**.
 
 ## Tasks
 
-![A task page with an attachment, its activity and comments, and its properties on the right](assets/screenshots/task.png)
+![A task page with the time of each stage, its activity with the comments, and its properties on the right](assets/screenshots/task.png)
 
 Click a card to open the task. Your changes save automatically. To save the
 field you are typing in at once, press Ctrl+S (Cmd+S on macOS); you stay where
@@ -207,7 +207,8 @@ and it doesn't save the page as a file, except from inside an HTML file preview.
   you assign them.
 - **Deadline** is a date. When that day ends in your team's timezone, a task
   that isn't Done shows **Overdue**.
-- **Activity** shows comments and changes in one timeline.
+- **[Activity](#activity)** shows what happened, with the comments, and how
+  long each stage took.
 - If someone else changes a task field or comment while you are editing it,
   oneloop keeps your text and shows theirs next to it. Choose **Use latest** or
   **Keep my changes**.
@@ -265,29 +266,73 @@ Mark a file **Temporary** if oneloop may remove it when storage runs low. A
 removed file then shows **Cleaned up**. oneloop never removes other files by
 itself.
 
+### Activity
+
+**Activity** shows everything that happened on a task, the oldest first, with
+the [comments](#comments-and-mentions) where they were written, and where the
+time went.
+
+- Once work starts, the strip at the top has a box for each stage: **Plan**,
+  **Build**, **Test**, **Review** and **Ship**. A box shows how long someone
+  worked and, next to an hourglass, how long the task waited. **2×** means that
+  the task was in the stage twice. Click a box to go to its events.
+- In the list, each row is one time in a stage. A closed row shows the last event
+  logged there or, without one, the last move or block of the card. Click a row
+  to open or close it.
+- A move to **In Progress** starts Build. A move to **In Review** starts
+  Review, which then waits for someone to check. The Board can't know more than
+  that, so log the rest.
+
+To log an event, choose **Log event** below the list:
+
+1. Pick a ready event, such as **Plan started**, **Question asked** or **Tests
+   failed**; the list says what each one starts. Or type a name of your own,
+   and choose what it starts beside the note.
+2. Add a note if you like. Web addresses and task keys in it are links once the
+   event is in the list. If it happened earlier, choose **Now** and set the time.
+3. Choose **Log event**.
+
+Everyone who can change the Board can log events, and so can their
+[AI assistants](mcp.md). Events notify nobody. **×** on an event removes it, for
+the person who logged it and for admins, and you can
+[undo](#undo-a-deletion) that.
+
+How the time counts:
+
+- An event lasts until the next one, in whole minutes.
+- One event counts as work for two hours at most. The time after that, until
+  the next event, is **No activity**.
+- The time before work starts is **In queue** and belongs to no stage, also while
+  the task is **Blocked** then.
+- Once work has started, a task waits while it is **Blocked**, from **Plan
+  ready** or a move to **In Review** until work goes on, and after an event such
+  as **Waiting for a person**.
+- The times stop when the task is **Done**, and go on if its card moves back.
+
 ### Undo a deletion
 
-After you delete a task, an epic, a file or a comment, the message that
-confirms it has an **Undo** button while it is shown. Ctrl+Z (Cmd+Z on macOS) does the same
-while focus is not in a text field and no dialog is open. The message stays
-while the pointer or focus is on it. Undo puts the item back where it was,
-with its comments and files. A task goes back to the same place in its column,
-also when a new task took its place meanwhile; another item goes at the end of
-its list then. People who left the project meanwhile are no longer assigned to
-a restored task, unless it is done. A restored epic takes back the tasks that
-are still on its track without an epic, and a restored task whose epic was
-deleted comes back without it. A task whose track was deleted meanwhile can't
-come back. The history keeps the deletion, the undo and these changes.
+After you delete a task, an epic, a file or a comment, or remove an event from a
+task's activity, the message that confirms it has an **Undo** button while it is
+shown. Ctrl+Z (Cmd+Z on macOS) does the same while focus is not in a text field
+and no dialog is open. The message stays while the pointer or focus is on it.
+Undo puts the item back where it was, with its comments and files. A task goes
+back to the same place in its column, also when a new task took its place
+meanwhile; another item goes at the end of its list then. People who left the
+project meanwhile are no longer assigned to a restored task, unless it is done.
+A restored epic takes back the tasks that are still on its track without an
+epic, and a restored task whose epic was deleted comes back without it. A task
+whose track was deleted meanwhile can't come back. The history keeps the
+deletion, the undo and these changes, but nothing of a removed event.
 
 If Undo fails because the connection dropped or the server was busy, the
 message that says so offers **Undo** again until the item can no longer be
 restored.
 
-Deleted files and comment text stay on the server for the
+Deleted files, comment text and removed events stay on the server for the
 [Undo window](reference.md#limits), so that Undo can work. Soon after that,
 oneloop removes them for good, together with the files of a deleted task. A
-deleted task's own text and its comments stay in the database; only its files
-are removed.
+deleted task's own text, its comments and its events stay in the database; only
+its files are removed.
 
 ## Knowledge
 
@@ -323,9 +368,9 @@ Shift+Enter starts a new line. Every project member can comment, even with a
 read-only Board.
 
 - Comments read as a chat: comments and replies show in the order they were
-  written, the newest last, and your own sit on the right. Older ones load with
-  **Load older activity**. Until then, a comment that a reply answers shows at
-  the top, above a line that says earlier comments aren't loaded.
+  written, the newest last, and your own sit on the right. The latest ones load
+  first; **Load older comments** stands where the others are missing. An older
+  comment that a reply answers shows even before you load them.
 - **Reply** answers a comment. You write the reply in the box at the bottom,
   and it shows the comment it answers above its text; choose that line to go to
   the comment.

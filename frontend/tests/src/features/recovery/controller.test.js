@@ -14,7 +14,7 @@ function page(html=''){
 }
 
 /** The views' methods that Recovery calls, with the toasts and repaints recorded. */
-const appFor=(context)=>({toasts:[],refreshes:0,context,refresh(){this.refreshes++;},toast(...args){this.toasts.push(args);},commentDraft:()=>null,restoreCommentDraft(){},noteTaskSaving(){},clearTaskSaving(){}});
+const appFor=(context)=>({toasts:[],refreshes:0,context,refresh(){this.refreshes++;},toast(...args){this.toasts.push(args);},composerDraft:()=>null,restoreComposerDraft(){},noteTaskSaving(){},clearTaskSaving(){}});
 
 function fixture(overrides={}){
   const {window,document,createRecoveryController}=page(overrides.html);

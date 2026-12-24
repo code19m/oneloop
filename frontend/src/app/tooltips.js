@@ -16,8 +16,8 @@ import { placeNear } from './layers.js';
  * opens it; a tip marked `data-tip-tap`, such as a Blocked badge, takes the
  * tap instead. A tip marked `data-tip-keyboard` shows on keyboard focus only,
  * such as a Blocked reason on a card's title, for people who can't hover the
- * badge. Screen readers hear the tip as a description, unless it only repeats
- * the element's name or description.
+ * badge. Screen readers hear the tip as a description, unless the element's
+ * name or description has it already.
  * @param {Document} [doc]
  * @param {{delay?:number,hideDelay?:number}} [options]
  */
@@ -70,9 +70,9 @@ export function installTooltips(doc = document, { delay = 300, hideDelay = 120 }
     tip.textContent = text;
     if (!tip.isConnected) doc.body.append(tip);
     anchor = element;
-    // A cut-off name, or a tip that repeats the label or the description, would be heard twice.
-    const description = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => id && doc.getElementById(id)?.textContent).join(' ');
-    described = !element.hasAttribute('data-tip-overflow') && element.getAttribute('aria-label')?.trim() !== text.trim() && !description.includes(text.trim());
+    // A cut-off name, or a tip that the label or the description has already, would be heard twice.
+    const heard = [element.getAttribute('aria-label'), ...(element.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => id && doc.getElementById(id)?.textContent)].join(' ');
+    described = !element.hasAttribute('data-tip-overflow') && !heard.includes(text.trim());
     if (described) describe(element);
     place();
     observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-describedby'] });

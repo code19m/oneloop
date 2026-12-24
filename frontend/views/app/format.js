@@ -4,7 +4,7 @@
 
 import { UIAction, escapeHtml } from '../../src/app/markup.js';
 import { setTrustedHTML } from '../../src/app/trusted-types.js';
-import { formatInstant as formatInstantIn, formatShortInstant } from '../../src/data/time.js';
+import { formatInstant as formatInstantIn, formatShortInstant, instantAt as instantAtIn } from '../../src/data/time.js';
 import { statusLabel } from '../../src/data/wire.js';
 import { App, D, instanceNow, userById } from './model.js';
 
@@ -19,6 +19,10 @@ export const iso = (dt) => `${String(dt.getUTCFullYear()).padStart(4, '0')}-${St
 export const instanceTimeZone = () => D.timeZone || 'UTC';
 const warnZone = message => App.toast(message, 'info');
 export const formatInstant = (value) => formatInstantIn(value, instanceTimeZone(), warnZone);
+/** The time of day of an instant, such as 13:05. */
+export const clockTime = (value) => formatInstant(value).slice(11, 16);
+/** The instant of `day` and `time`, such as 2026-01-05 and 13:05. */
+export const instantAt = (day, time) => instantAtIn(day, time, instanceTimeZone(), warnZone);
 export const instanceDateKey = (value=instanceNow()) => formatInstant(value).slice(0, 10);
 export const previousDate = value => { const date = d(value); date.setUTCDate(date.getUTCDate() - 1); return iso(date); };
 const calendarFormatter = new Intl.DateTimeFormat('en-US', {timeZone:'UTC',month:'short',day:'numeric'});

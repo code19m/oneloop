@@ -481,7 +481,7 @@ test('a reply typed when the session ends comes back as a reply, and as a commen
   if (removed) t.D.tasks.find(task => task.id === 'BIR-079').comments = [];
   signInAgain(t, session); await settle();
   // A reply whose comment is missing waits until the page reads its comments again.
-  t.answer('comments', { items: [] }); t.answer('activity', { items: [] }); await settle();
+  t.answer('comments', { items: [] }); t.answer('taskActivity', { visits: [] }); await settle();
   assert.equal(t.d.getElementById('cmtIn').value, 'My answer');
   assert.equal(!!t.d.querySelector('.collaboration-composer .reply-context'), !removed, removed ? 'a reply to a removed comment' : 'a reply');
  }

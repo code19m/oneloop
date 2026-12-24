@@ -11,7 +11,7 @@
 oneloop stays small on purpose.
 
 - **No custom workflows.** Every task has the same four statuses. There are no
-  sprints, story points, time tracking, automation rules or plugins.
+  sprints, story points, timesheets, automation rules or plugins.
 - **No email.** Notifications appear in the Inbox. An admin creates accounts and
   resets passwords; people can't sign up on their own.
 - **One server.** oneloop runs as one process with one database. There is no

@@ -63,10 +63,13 @@ small hints over SSE, and clients then fetch what changed.
   sessions, sign-in throttling and connected-app grants. `Actor` is the caller
   of any request, from either a browser session or an MCP grant.
 - `domain/`: projects, members, tracks, epics, milestones, tasks, their
-  checklists, blocking and the Pool. `DomainService::execute` is the single
-  write entry point; it takes a `Command` whose `DomainOperation` names the
-  change, and `service/` groups the handlers by kind of record. `reads` builds
-  Board, Roadmap, task and Pool views with cursor paging.
+  checklists, logged events, blocking and the Pool. `DomainService::execute` is
+  the single write entry point; it takes a `Command` whose `DomainOperation`
+  names the change, and `service/` groups the handlers by kind of record.
+  `reads` builds Board, Roadmap, task and Pool views with cursor paging. `stages`
+  has the rules that turn the moves of a task's card, its blocks and its logged
+  events into the time of each stage. Nothing stores that time: every read counts
+  it from what happened.
 - `collaboration/`: comments, mentions, the consolidated activity feed,
   notifications and the Inbox. `CollaborationRuntime` runs the outbox worker
   and the live-update streams.
@@ -125,8 +128,8 @@ small hints over SSE, and clients then fetch what changed.
   File maintenance runs every minute, and its scan for files that nothing
   refers to every hour; database maintenance prunes login throttles and
   expired transient rows (with `retention.rs`), refreshes planner statistics,
-  empties deleted comments and clears old archived Inbox items, each job on its
-  own timer.
+  empties deleted comments, removes deleted events and clears old archived Inbox
+  items, each job on its own timer.
 - `blocking.rs`: lanes that bound blocking work, such as password hashing,
   file scans, image decodes and Knowledge searches, and one place per person
   in a lane's queue. `disk.rs`: the disk budget that uploads and Knowledge
@@ -141,11 +144,11 @@ The web client, served file-for-file from the binary. The entry point is
 `index.html`, then `src/app/main.js` and `boot.js`. `src/` holds ES modules
 with JSDoc types, checked by TypeScript's `checkJs`: start-up and the view
 bridge in `app/`, sign-in in `auth/`, the API client and the client's copy of
-the data in `data/`, and whole features in `features/`, such as Knowledge,
-comments and live updates, file previews and connection recovery. `views/` is
-the older, untyped renderer: `app.js` is the shell with routing and the render
-pipeline, and `views/app/` has one module per page or job, such as `board.js`
-and `task.js`. A new feature goes in `src/features/`.
+the data in `data/`, and whole features in `features/`, such as Knowledge, a
+task's activity, comments and live updates, file previews and connection
+recovery. `views/` is the older, untyped renderer: `app.js` is the shell with
+routing and the render pipeline, and `views/app/` has one module per page or
+job, such as `board.js` and `task.js`. A new feature goes in `src/features/`.
 [frontend/README.md](frontend/README.md) explains how it loads and where code
 goes.
 
@@ -263,15 +266,16 @@ never contain passwords, tokens or request bodies.
 dates such as deadlines are `YYYY-MM-DD` strings in the instance time zone,
 `ONELOOP_TIMEZONE`, which also defines "today" and "this week".
 
-**Undo.** Deleting a task, epic, comment or attachment hides it at once and
-keeps its content for `UNDO_WINDOW_SECONDS` (5 minutes), when a restore
-operation can bring it back. A restore puts the item back at its old position, or at the end
-of its list when that position was taken, and unassigns people who left the
-project from an unfinished task. After the window, file maintenance removes the
-files with deletion jobs, and database maintenance empties deleted comments;
-until then the files count as pending deletion. A deleted task's own row and
-its comments stay in the database; only its files are removed. Restoring is a
-browser operation; MCP doesn't offer it.
+**Undo.** Deleting a task, epic, comment, logged event or attachment hides it at
+once and keeps its content for `UNDO_WINDOW_SECONDS` (5 minutes), when a restore
+operation can bring it back. A restore puts the item back at its old position,
+or at the end of its list when that position was taken, and unassigns people who
+left the project from an unfinished task. After the window, file maintenance
+removes the files with deletion jobs, and database maintenance empties deleted
+comments and removes deleted events; until then the files count as pending
+deletion. A deleted task's own row, its comments and its events stay in the
+database; only its files are removed. Restoring is a browser operation; MCP
+doesn't offer it.
 
 **IDs.** Records have UUIDv7 string IDs, created by the server. Tasks also get
 a readable key such as `WEB-042` from the project prefix and a per-project

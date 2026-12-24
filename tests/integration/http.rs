@@ -686,6 +686,8 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/api/epics/missing/tasks", false),
     ("GET", "/api/epics/missing/activity", false),
     ("GET", "/api/tasks/missing", false),
+    ("GET", "/api/tasks/missing/activity", false),
+    ("GET", "/api/event-names", false),
     ("GET", "/api/discussion/tasks/missing/comments", false),
     (
         "GET",

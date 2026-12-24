@@ -208,6 +208,61 @@ fn feed_sql(filter: &str, next: usize) -> String {
     )
 }
 
+/// The events of a task's card: its creation, its moves between columns and
+/// its blocks.
+macro_rules! card_events {
+    () => {
+        "('task.created','task.moved','task.blocked','task.unblocked','task.unblocked_and_completed')"
+    };
+}
+
+/// A task's card events as they were recorded, oldest first, in the columns
+/// that `activity_row` reads. The creation has only the task's status.
+const CARD_SQL: &str = concat!(
+    "SELECT a.id,a.project_id,a.entity_type,a.entity_id,a.task_id,a.actor_user_id,u.display_name,
+            a.event_type,a.field_key,a.before_json,
+            CASE a.event_type WHEN 'task.created'
+                THEN json_object('status',json_extract(a.after_json,'$.status')) ELSE a.after_json END,
+            a.metadata_json,a.entity_revision,a.created_at
+     FROM activity_events a LEFT JOIN users u ON u.id=a.actor_user_id
+     WHERE a.task_id=?1 AND a.event_type IN ",
+    card_events!(),
+    " AND (a.event_type<>'task.moved' OR a.field_key='status') ORDER BY a.created_at,a.id"
+);
+
+/// The rest of a task's feed, oldest first, without the comments, which stand
+/// for themselves. A changed description goes without its text.
+const CHANGES_SQL: &str = concat!(
+    "SELECT id,project_id,entity_type,entity_id,task_id,actor_user_id,actor_name_snapshot,event_type,
+            field_key,CASE field_key WHEN 'description' THEN NULL ELSE before_json END,
+            CASE field_key WHEN 'description' THEN NULL ELSE after_json END,metadata_json,
+            entity_revision,latest_at
+     FROM activity_projection
+     WHERE project_id=?1 AND task_id=?2 AND is_hidden=0 AND visibility='public'
+       AND event_type NOT IN ('comment.created','comment.replied') AND event_type NOT IN ",
+    card_events!(),
+    " ORDER BY latest_at,id"
+);
+
+pub(crate) fn card_activity(
+    connection: &rusqlite::Connection,
+    task_id: &str,
+) -> AppResult<Vec<ActivityEvent>> {
+    let mut statement = connection.prepare_cached(CARD_SQL)?;
+    let rows = statement.query_map([task_id], activity_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn changes_activity(
+    connection: &rusqlite::Connection,
+    project_id: &str,
+    task_id: &str,
+) -> AppResult<Vec<ActivityEvent>> {
+    let mut statement = connection.prepare_cached(CHANGES_SQL)?;
+    let rows = statement.query_map([project_id, task_id], activity_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 fn activity_page(mut items: Vec<ActivityEvent>, limit: usize) -> ActivityPage {
     let next_cursor = next_cursor(&mut items, limit, |item| (item.created_at, &item.id));
     ActivityPage { items, next_cursor }
@@ -258,6 +313,21 @@ fn activity_row(row: &Row<'_>) -> rusqlite::Result<ActivityEvent> {
 mod tests {
     use super::*;
     use crate::db::{migrated_connection, query_plan};
+
+    #[test]
+    fn a_tasks_activity_reads_its_indexes_in_order() {
+        let (_root, connection) = migrated_connection();
+        for (sql, index) in [
+            (CARD_SQL, "activity_task_cursor_idx"),
+            (CHANGES_SQL, "activity_projection_task_public_feed_idx"),
+        ] {
+            let plan = query_plan(&connection, sql);
+            assert!(
+                plan.contains(index) && !plan.contains("TEMP B-TREE"),
+                "{plan}"
+            );
+        }
+    }
 
     #[test]
     fn project_feeds_read_their_partial_index_in_order() {

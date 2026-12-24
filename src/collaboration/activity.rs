@@ -11,7 +11,9 @@ use crate::{
 
 use super::ActivityEvent;
 
-const CONSOLIDATION_WINDOW_SECONDS: i64 = 5 * 60;
+/// Changes of one field by one person within this time count as one change,
+/// and as none when the last one brings back the first value.
+pub(crate) const CONSOLIDATION_WINDOW_SECONDS: i64 = 5 * 60;
 
 #[derive(Clone, Debug)]
 pub struct ActivityInput<'a> {
@@ -234,9 +236,10 @@ fn project_activity_tx(tx: &Transaction<'_>, context: &ProjectionContext<'_, '_>
             },
         );
     }
-    // Checklist items are notes for the work, so the feeds stay quiet about
-    // them, as about positions.
-    if input.entity_type == "checklist" {
+    // Checklist items are notes for the work, and a task's activity shows its
+    // logged events itself, so the feeds stay quiet about both, as about
+    // positions.
+    if matches!(input.entity_type, "checklist" | "task_event") {
         return insert_projection(
             tx,
             context,

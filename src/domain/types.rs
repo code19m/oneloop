@@ -16,8 +16,9 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-/// How long a deleted task, comment or attachment can be restored. Its
-/// content stays until then, and maintenance removes it soon after.
+/// How long a deleted task, comment, attachment or logged event can be
+/// restored. Its content stays until then, and maintenance removes it soon
+/// after.
 pub const UNDO_WINDOW_SECONDS: i64 = 5 * 60;
 
 /// Refuses a restore once the Undo window has passed, when maintenance may
@@ -68,6 +69,9 @@ crate::command::operations! {
         UpdateChecklistItem = "task.checklist.update" => Existing,
         MoveChecklistItem = "task.checklist.move" => Existing,
         DeleteChecklistItem = "task.checklist.delete" => Existing,
+        LogTaskEvent = "task.event.log" => Create,
+        DeleteTaskEvent = "task.event.delete" => Existing,
+        RestoreTaskEvent = "task.event.restore" => Existing,
         CreatePoolItem = "pool.create" => Create,
         UpdatePoolItem = "pool.update" => Existing,
         DeletePoolItem = "pool.delete" => Existing,
@@ -123,6 +127,7 @@ impl DomainOperation {
             | Self::AddChecklistItem
             | Self::UpdateChecklistItem
             | Self::MoveChecklistItem
+            | Self::LogTaskEvent
             | Self::CreatePoolItem
             | Self::UpdatePoolItem
             | Self::PromotePoolItem => project(Need::Board, false),
@@ -130,6 +135,8 @@ impl DomainOperation {
             Self::DeleteTask
             | Self::RestoreTask
             | Self::DeleteChecklistItem
+            | Self::DeleteTaskEvent
+            | Self::RestoreTaskEvent
             | Self::DeletePoolItem => project(Need::Board, true),
         }
     }
@@ -142,12 +149,13 @@ impl DomainOperation {
             | Self::AddMembership
             | Self::UpdateMembership
             | Self::RemoveMembership => McpRoute::Administration,
-            Self::RestoreTask | Self::RestoreEpic => McpRoute::Undo,
+            Self::RestoreTask | Self::RestoreEpic | Self::RestoreTaskEvent => McpRoute::Undo,
             Self::DeleteTrack
             | Self::DeleteEpic
             | Self::DeleteMilestone
             | Self::DeleteTask
             | Self::DeleteChecklistItem
+            | Self::DeleteTaskEvent
             | Self::DeletePoolItem => McpRoute::Tool(McpTool::Destructive),
             Self::CreateTrack
             | Self::UpdateTrack
@@ -168,6 +176,7 @@ impl DomainOperation {
             | Self::AddChecklistItem
             | Self::UpdateChecklistItem
             | Self::MoveChecklistItem
+            | Self::LogTaskEvent
             | Self::CreatePoolItem
             | Self::UpdatePoolItem
             | Self::PromotePoolItem => McpRoute::Tool(McpTool::Work),
@@ -463,6 +472,44 @@ pub struct ChecklistItemMove {
     /// The ID of another item of the checklist; the item goes just below it.
     #[serde(default)]
     pub after_item_id: Option<String>,
+}
+
+/// What an event starts: work in a stage, or waiting in the current one.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum EventStart {
+    Plan,
+    Build,
+    Test,
+    Review,
+    Ship,
+    Waiting,
+}
+
+/// Logs an event in a task's Activity, which shows how long each stage worked and waited: Plan, Build, Test, Review and Ship. Log the turning points of the work, about ten on a big task, not its small steps: what starts, what waits for someone, what came back, and how tests and reviews came out. Each event lasts until the next one, so the end of a stage needs no event; work counts for at most 2 hours after an event. The card's moves and blocks count without an event. The answer has the `place` the event put the task in and, while its time runs, how it is `running`: as `work`, as `waiting`, or still `queued`, since a task waits only once a stage has started.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskEventLog {
+    /// Task ID or key, such as `WEB-042`.
+    pub task_id: String,
+    #[schemars(description = event_names_for_agents())]
+    pub event: String,
+    /// Only for a name of your own: what the event starts. Omit it for an event that marks a moment.
+    #[serde(default)]
+    pub starts: Option<EventStart>,
+    /// What came out, or a link: at most 500 characters.
+    #[serde(default)]
+    pub note: String,
+    /// When it happened, in Unix seconds and not rounded to the minute. Without it, the event happens now.
+    #[serde(default)]
+    pub at: Option<i64>,
+}
+
+fn event_names_for_agents() -> String {
+    format!(
+        "A ready name, or one line of your own of at most 60 characters. Each ready name knows what it does. {}",
+        super::stages::names::described()
+    )
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, schemars::JsonSchema)]
