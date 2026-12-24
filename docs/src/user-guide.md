@@ -37,6 +37,8 @@ still comment. See [Permissions](admin-guide.md#permissions).
 
 ## Search
 
+![Search over the Board, with the tasks and epics that have the word card in a title, a checklist or a description](assets/screenshots/search.png)
+
 Press Ctrl+K (Cmd+K on macOS) on any page, or choose the magnifier next to the
 oneloop logo. Search finds:
 

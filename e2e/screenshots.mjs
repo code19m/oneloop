@@ -6,10 +6,10 @@
 // The script seeds a fictional team project through the real CLI and HTTP API
 // into a disposable data directory under target/screenshots/, then moves the
 // seeded timestamps into the past so the history reads like two weeks of work.
-// It serves the result on a local port, captures the Board, the Roadmap and a
-// task page in Chromium, and stops the server. Dates are relative to today, so
-// the pictures always look current. pngquant and oxipng compress the images
-// when they are installed.
+// It serves the result on a local port, captures the Board, Search, the Roadmap
+// and a task page in Chromium, and stops the server. Dates are relative to
+// today, so the pictures always look current. pngquant and oxipng compress the
+// images when they are installed.
 //
 // It runs target/debug/oneloop, as the journeys do; a debug build serves the web
 // client from disk. Set ONELOOP_TEST_BINARY to use another build. CI does not run
@@ -391,6 +391,14 @@ async function capture(browser, url, password, taskKey) {
 
   const shots = {
     board: { route: 'board', ready: '.col .card' },
+    search: {
+      route: 'board', ready: '.col .card', size: { width: 960, height: 600 },
+      arrange: async () => {
+        await page.keyboard.press('Control+K');
+        await page.locator('.search-field input').fill('card');
+        await page.locator('a.search-hit').first().waitFor();
+      },
+    },
     // The Roadmap opens at the scale that fits the work, with that work in view.
     roadmap: { route: 'roadmap', ready: '.rt-body .rt-bar' },
     task: {
@@ -406,6 +414,7 @@ async function capture(browser, url, password, taskKey) {
   };
   const files = [];
   for (const [name, shot] of Object.entries(shots)) {
+    await page.setViewportSize(shot.size ?? VIEWPORT);
     await page.goto(`${url}/#/${shot.route}`);
     await page.locator('.sidebar').waitFor();
     await page.locator(shot.ready).first().waitFor();
