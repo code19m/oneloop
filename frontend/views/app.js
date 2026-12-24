@@ -27,11 +27,11 @@ import {
 import { mountDescription, sizeDescription, sizeDescriptionEditors } from './app/forms.js';
 import {
   App, D, blockedCount, canBoard, canReadProject, canReadTask, counts, epicById, hasPermission, instanceNow,
-  isAdmin, knowledge, me, poolTotal, project, projectLoaded, recovery, report, runtime, state, taskById, taskTrack,
-  trackById, visibleProjects,
+  isAdmin, knowledge, me, pageRefused, poolTotal, project, projectLoaded, recovery, report, runtime, state, taskById,
+  taskTrack, trackById, visibleProjects,
 } from './app/model.js';
 import {
-  POP, askToDiscard, closePop, dismissMenu, hideEpicTip, openMenu, overlayKey, pendingConfirmation,
+  POP, askToDiscard, closeDrawer, closePop, dismissMenu, hideEpicTip, openMenu, overlayKey, pendingConfirmation,
   placeMenu, placePop, rememberOpener, renderMenu, restFocus, restoreOpener, showWaitingPassword, stampOverlays,
   syncOverlayFocus, syncSidebar,
 } from './app/overlays.js';
@@ -134,7 +134,7 @@ function namePage(){
 }
 function awaitingServerTask() {
   return (state.view === 'notfound'||state.view==='task'&&taskById(state.taskId)?.detailsLoaded===false) &&
-    readAddress(location.hash).page==='task' && !['403','404','deleted'].includes(recovery.pageError);
+    readAddress(location.hash).page==='task' && !pageRefused();
 }
 
 function renderTopbar() {
@@ -189,8 +189,9 @@ function render(){
   }
   const focusedControl=preserve&&!focused&&active?.closest('#app')?rememberOpener(active):null;
   // The page heading and main area outlast any content render of the same page, such as
-  // a loading skeleton during a slow read, so a keyboard user keeps their place.
-  const landmark=active?.matches?.('.topbar h1')?'.topbar h1':active?.id==='main'?'#main':null,page=pageScope();
+  // a loading skeleton during a slow read, so a keyboard user keeps their place. The heading
+  // also takes it from a Knowledge file, which another file replaces.
+  const landmark=active?.closest?.('.topbar h1,.knowledge-reader,.file-overlay')?'.topbar h1':active?.id==='main'?'#main':null,page=pageScope();
   const snapshot=focused?recovery.captureEditor():null;
   if(snapshot)snapshot.controls=snapshot.controls.filter(control=>control.key===snapshot.activeKey);
   rendering=true;
@@ -351,6 +352,8 @@ Object.assign(App, {
    * that shows still waits for the server.
    */
   context() { return { view:state.view, taskId:state.taskId, projectId:state.projectId, poolTab:state.poolTab, peek:state.peek, board:{trackIds:[...state.boardTracks],epicIds:[...state.boardEpics],assigneeIds:[...state.boardAssignees],search:state.boardQ,blocked:state.boardBlocked}, modal:state.modal ? { ...state.modal } : null, movePending:state.view==='board'?boardMovePending():state.view==='roadmap'?roadmapMovePending():false }; },
+  /** Whether the task that the address names is still to come from the server. */
+  awaitsTask:awaitingServerTask,
   namePage,
   replaceAddress,
   /**
@@ -599,7 +602,7 @@ function staysOnPage(place) {
 }
 /** Show what an address names on the page that shows: the task with its comment and its file, or the epic in its panel. */
 function showPart({ commentId, file, epicId }) {
-  if (state.menu) dismissMenu(false);
+  App.makeWay();
   if (state.view === 'task') {
     state.file = file;
     rewriteAddress(taskAddress(state.taskId, { commentId, file }));
@@ -671,8 +674,8 @@ window.addEventListener('hashchange',(event)=>{
   // Staying keeps the page, so the route loader must not load the new one either.
   if(!staysOnPage(place)&&!mayFollowAddress(event,typed)){event.stopImmediatePropagation();return;}
   noteShown();
-  // A form closes on any address, which can name the page behind it.
-  state.modal=null;
+  // A form or a question closes on any address, which can name the page behind it.
+  pendingConfirmation?.close(false);state.modal=null;
   // Another comment or file of the task, or another epic, shows in place: the
   // page keeps what is typed in it, and needs no load.
   if(staysOnPage(place)){
@@ -680,7 +683,7 @@ window.addEventListener('hashchange',(event)=>{
     if(form)uncoverPage();
     showPart(place);
   }else{
-    recovery.clearPageError();
+    recovery.clearPageError();closeDrawer();
     // The comment or the file takes focus once the page has it, also from a control that stays.
     if(place.commentId||place.file)restFocus();
     state.peek=null;state.menu=null;resolveRoute();render();

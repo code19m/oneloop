@@ -259,6 +259,16 @@ test('the address keeps its section while the file fills the window and after it
   t.paint(); await settle(); assert.equal(reveals, 1, 'a refresh leaves the reader where they are');
 });
 
+test('a file that fills the window stays while a sync changes the page behind it', async () => {
+  const t = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md?view=full' }); await painted(t);
+  const content = fullView(t).querySelector('.file-preview-content'), { hash } = t.w.location;
+  t.state.view = { ...handbook(), files: handbook().files.map((file) => ({ ...file, updatedAt: file.updatedAt + 86_400, version: `${file.version}-2` })) };
+  for (const listener of t.listeners) listener({ type: 'sse', kind: 'activity.changed', entityType: 'knowledge_source', projectId: 'p1' });
+  const { paints } = t.state; await settle(); await settle(); assert(t.state.paints > paints);
+  importModule(t.dom, 'src/features/files/preview.js').checkPreview();
+  assert.equal(fullView(t)?.querySelector('.file-preview-content'), content); assert.equal(t.w.location.hash, hash);
+});
+
 test('a full view that can\'t show leaves the page, and one that comes late leaves someone at what they went on to meanwhile', async () => {
   const archive = fixture({ route: 'knowledge/p1/blob/brand-kit.zip?view=full' });
   await painted(archive); assert.equal(fullView(archive), null); assert.match(archive.d.querySelector('.knowledge-preview-body').textContent, /not available for this format/);

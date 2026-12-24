@@ -12,8 +12,8 @@ import {
   forgetPreview, offerNewVersion, previewFile, shownPreview,
 } from '../../src/features/files/preview.js';
 import { UIAction, esc, formatInstant, setHTML } from './format.js';
-import { App, D, canReadTask, hasPermission, recovery, runtime, state, taskById, taskTrack } from './model.js';
-import { askConfirmation, focusRests, restFocus } from './overlays.js';
+import { App, D, canReadTask, hasPermission, pageRefused, recovery, runtime, state, taskById, taskTrack } from './model.js';
+import { askConfirmation, focusRests, pendingConfirmation, restFocus } from './overlays.js';
 
 const maxFile=()=>D.limits.maxAttachmentBytes,maxFiles=()=>D.limits.maxAttachmentsPerTask;
 const jobs=[],loading=new Map(),refreshPending=new Map(),retentionPending=new Set(),reorderPending=new Set();
@@ -119,7 +119,8 @@ function followShownFile(taskId){
   }
   const newer=newest(available(task).filter(item=>item.name===shown.file.name&&item.uploadedAt>=shown.file.uploadedAt));
   if(newer){offerNewVersion(()=>previewAttachment(taskId,newer.id));App.nameFile(newer.name);return;}
-  closePreview();App.nameFile(null);reportUnavailable(file);
+  // A question over the file, such as whether to leave the page, goes with it.
+  pendingConfirmation?.close(false,false);closePreview();App.nameFile(null);reportUnavailable(file);
 }
 /** The files of task `id` that its address names: every file of that name, or the one with that ID. */
 const namedFiles=id=>(taskById(id).attachments||[]).filter(file=>[file.name,file.id].includes(state.file));
@@ -241,7 +242,7 @@ function previewAttachment(taskId,fileId){
   if(!shownPreview())App.makeWay();
   previewFile({
     file,address:taskAddress(taskId,{file:name}),place:taskId,files:available(task),details,key:taskId,session:()=>D.session,
-    stays:()=>state.view==='task'&&state.taskId===taskId&&canReadTask(taskById(taskId)),
+    stays:()=>state.view==='task'&&state.taskId===taskId&&canReadTask(taskById(taskId))&&!pageRefused(),
     open:id=>previewAttachment(taskId,id),closed:()=>App.nameFile(null),notify:text=>App.toast(text,'info'),download:event=>download(event,taskId,fileId),
   });
   App.nameFile(name);

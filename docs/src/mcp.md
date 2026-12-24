@@ -416,8 +416,8 @@ schema describes the payload of each operation.
   An HTML file, such as a report, [runs the scripts inside it](user-guide.md#files)
   when someone opens it. It has no network, so put everything it needs into
   the file, and write the addresses of its links in full. A script opens an
-  address with `window.open`; one that sets `location` or submits a form opens
-  nothing.
+  address with `window.open`. One that sets `location` or submits a form opens
+  nothing, and in Chrome and Edge the page then starts over.
 - **Knowledge base.** `read_knowledge_overview` returns the README and a list
   of files, each Markdown file with its title and headings; pass a `folder`, or
   use `search_knowledge`, to see more. `read_knowledge_file` returns text within

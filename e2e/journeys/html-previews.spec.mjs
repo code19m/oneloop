@@ -69,7 +69,7 @@ test('an HTML report runs its scripts, opens its links and asks about an address
   await expect(page.locator('.attachment-title')).toBeFocused();
 });
 
-test('a page that writes itself anew keeps its links, and one that goes to another address says why it stays', async ({ page, context, instance, allowedConsoleErrors }) => {
+test('a page that writes itself anew keeps its links, and one that goes to another address goes nowhere and says why', async ({ page, context, instance, allowedConsoleErrors, browserName }) => {
   allowedConsoleErrors.push(/frame-src/);
   await context.route('https://code.example/**', (route) => route.fulfill({ body: 'Another site' }));
   await page.clock.install();
@@ -85,7 +85,8 @@ test('a page that writes itself anew keeps its links, and one that goes to anoth
   await page.clock.fastForward(1000);
   await view.getByRole('button', { name: 'Go to the PR' }).click();
   await expect(page.locator('#toast-region .toast').filter({ hasText: 'A preview can’t go to another address.' })).toBeVisible();
-  await expect(view.getByRole('button')).toBeVisible();
+  // Chromium starts the page over.
+  await expect(view.getByRole('button')).toHaveText(browserName === 'chromium' ? 'Next step' : 'Go to the PR');
 });
 
 test('a newer version of the file that shows waits until its reader asks for it', async ({ page, instance }) => {

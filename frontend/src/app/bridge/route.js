@@ -132,7 +132,7 @@ export function installRoute(ctx, account, roadmap) {
     async followLink(address){
       if(!app.keepsPage(address)&&!await mayLeavePage())return;
       // A page that comes takes focus from the heading, not from a control that stays.
-      /** @type {HTMLElement|null} */(document.querySelector('.topbar h1'))?.focus({preventScroll:true});
+      app.restFocus();
       app.followAddress(address);
     },
     /** @param {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} filters */

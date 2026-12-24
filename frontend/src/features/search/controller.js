@@ -276,10 +276,7 @@ function openWindow({ app, bridge, runtime }, onClose) {
   }
 
   const returnFocus = app.makeWay();
-  const dialog = openDialog({
-    form, className: 'confirmation-layer search-layer', onEscape: closeWindow,
-    inert: /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#app, #toast-region .toast-stack')]),
-  });
+  const dialog = openDialog({ form, className: 'confirmation-layer search-layer', onEscape: closeWindow });
   UIMotion.enter(form);
   input.focus();
   return closeWindow;

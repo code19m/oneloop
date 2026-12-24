@@ -601,21 +601,23 @@ test('a link to a file of the open task shows it in place, also a new one, and o
   assert.equal(d.getElementById('cmtIn'), draft); assert.equal(draft.value, 'Half a thought');
 });
 
-test('a file that comes late leaves someone at what they went on to meanwhile', async () => {
-  for (const goOn of [
-    t => t.A.openSearch(), t => t.A.confirm({ title: 'Delete BIR-079?', text: '', action: 'Delete', confirm() {} }),
-    t => t.d.getElementById('cmtIn').focus(), t => t.d.querySelector('.task-actions-button').click(),
+test('a file that comes late leaves someone at what they went on to meanwhile, which a click on an empty place is not', async () => {
+  for (const [goOn, opens = false] of [
+    [t => t.A.openSearch()], [t => t.A.confirm({ title: 'Delete BIR-079?', text: '', action: 'Delete', confirm() {} })],
+    [t => t.d.getElementById('cmtIn').focus()], [t => t.d.querySelector('.task-actions-button').click()], [t => t.d.getElementById('main').focus(), true],
   ]) {
     const list = deferred(), t = bootApp({ route: 'task/BIR-079?file=report.txt', actions: true, api: { attachments: () => list.promise } });
     goOn(t); const at = t.d.activeElement; assert(!at.matches('body,h1'));
     list.resolve({ items: [report('v1', 5)] }); await waitFor(() => t.d.querySelector('.attachment-title'), 'the files are listed');
-    assert.equal(t.d.activeElement, at); assert.equal(t.d.querySelector('.file-overlay'), null); assert.equal(t.w.location.hash, '#/task/BIR-079');
+    assert.equal(!!t.d.querySelector('.file-overlay'), opens); assert.equal(t.w.location.hash, `#/task/BIR-079${opens ? '?file=report.txt' : ''}`);
+    if (!opens) assert.equal(t.d.activeElement, at);
   }
 });
 
-test('an address opens its file whatever had the focus before: a control that stays, a panel or a form', async () => {
+test('an address opens its file whatever had the focus before: a control that stays, the phone sidebar, a panel or a form', async () => {
   for (const [route, before] of [
     ['board', t => t.d.querySelector('.nav-item[title="Board"]').focus()],
+    ['board', t => { t.w.innerWidth = 390; t.A.toggleSidebar(true); }],
     ['roadmap/BIR', t => t.A.openPeek('e9')],
     ['board', t => t.A.openModal('task')],
   ]) {
@@ -626,13 +628,16 @@ test('an address opens its file whatever had the focus before: a control that st
   }
 });
 
-test('an address of the task under a form closes the form and shows its file on the page that is there', async () => {
+test('an address of the task under a form or a question closes that and shows its file on the page that is there', async () => {
   let reads = 0;
   const files = [report('v1', 5), serverFile('notes', 'notes.txt', 'text')], t = await withServerFiles(files, {}, { api: { attachments: async () => { reads++; return { items: files }; } } });
   const { d, w, A } = t, loads = [], draft = d.getElementById('cmtIn'); w.addEventListener('hashchange', () => loads.push(w.location.hash));
-  A.openModal('block', 'BIR-079'); w.location.hash = '#/task/BIR-079?file=notes.txt';
-  await waitFor(() => d.querySelector('.file-overlay h2')?.textContent === 'notes.txt', 'the file opens');
-  assert.equal(d.querySelector('.modal'), null); assert.equal(d.getElementById('cmtIn'), draft); assert.deepEqual([reads, loads], [1, []], 'nothing loads again');
+  for (const [name, open] of [['notes.txt', () => A.openModal('block', 'BIR-079')], ['report.txt', () => A.delAttachment('BIR-079', 0)]]) {
+    open(); assert(d.querySelector('.modal,.confirm-dialog')); w.location.hash = `#/task/BIR-079?file=${name}`;
+    await waitFor(() => d.querySelector('.file-overlay:not([data-motion-exiting]) h2')?.textContent === name, `${name} opens`);
+    assert.equal(d.querySelector('.modal,.confirm-dialog'), null); d.querySelector('[data-file-close]').click();
+  }
+  assert.equal(d.getElementById('cmtIn'), draft); assert.deepEqual([reads, loads], [1, []], 'nothing loads again');
 });
 
 test('a file opens in place of a list on the page, whose control gets the focus back', async () => {
@@ -648,6 +653,23 @@ test('Escape answers a question over a file, which stays', async () => {
   w.location.hash = '#/board/BIR'; await waitFor(() => d.querySelector('.confirm-dialog'), 'oneloop asks');
   d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(d.querySelector('.confirm-dialog'), null); assert(t.view()); assert.equal(w.location.hash, '#/task/BIR-079?file=report.txt');
+});
+
+test('a file that is deleted elsewhere takes the question over it along, and the page stays', async () => {
+  const t = await withLiveFiles([report('v1', 5)]), { d, w, A } = t, box = d.getElementById('cmtIn');
+  box.value = 'Half a thought'; box.dispatchEvent(new w.Event('input', { bubbles: true })); A.previewAttachment('BIR-079', 'v1');
+  w.location.hash = '#/board/BIR'; await waitFor(() => d.querySelector('.confirm-dialog'), 'oneloop asks');
+  await t.change([]);
+  assert.equal(d.querySelector('.confirm-dialog'), null); assert.deepEqual(named(t), [null, '', TASK]); assert.match(t.said(), /This attachment is no longer available/);
+  assert(!d.getElementById('app').inert); assert.equal(d.activeElement, d.querySelector('.topbar h1')); assert.equal(box.value, 'Half a thought');
+});
+
+test('a file goes with its task once the server says that the task is gone or closed to this person', async () => {
+  for (const status of [404, 403]) {
+    const t = await withLiveFiles([report('v1', 5)]); t.A.previewAttachment('BIR-079', 'v1'); assert(t.view());
+    t.w.Recovery.handleRouteError(new ApiError('no answer', { status }));
+    assert.equal(t.view(), null, String(status)); assert(t.d.querySelector('.page-error'));
+  }
 });
 
 test('a file that shows while it is deleted here closes, and its name goes from the address, without a word beside Undo', async () => {
@@ -673,8 +695,8 @@ test('Open in new tab leaves this tab as it is', async () => {
   assert(!click.defaultPrevented, 'the browser follows it'); assert.equal(named(t)[0], 'v1');
 });
 
-/** What the page's width queries answer in a window `width` pixels wide. */
-const windowOf = width => query => width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1]);
+/** What the page's queries answer in a window `width` pixels wide, with a mouse or on a `touch` screen. */
+const windowOf = (width, touch = false) => query => query.split(',').some(part => width <= Number(/max-width:\s*(\d+)px/.exec(part)?.[1]) && (touch || !part.includes('coarse')));
 
 test('the way to other files and to a new tab stays at one place in the bar, and a phone finds room for it by what else shows', async () => {
   const files = [serverFile('notes', 'notes.md', 'markdown'), serverFile('receipt', 'receipt.pdf', 'pdf'), serverFile('photo', 'photo.png', 'image')];
@@ -725,6 +747,13 @@ test('on a tablet, the details hold the same tools next to the file', async () =
   $('[data-file-details]').click(); assert(!$('.file-preview-content').inert, 'the file stays in reach');
   $('[data-view-source]').click(); assert(!$('.file-info').hidden && !$('.html-source').hidden, 'a used tool leaves the details open');
   $('[data-file-next]').click(); assert.equal($('#file-preview-title').textContent, 'data.txt'); assert(!$('.file-info').hidden, 'the details stay open for the next file');
+});
+
+test('the larger controls of a touch screen leave the bar at a larger width', async () => {
+  for (const [touch, place] of [[false, 'header'], [true, '.file-info-tools']]) {
+    const { d, A } = await withServerFiles([serverFile('notes', 'notes.md', 'markdown')], {}, { media: windowOf(850, touch) });
+    A.previewAttachment('BIR-079', 'notes'); assert(d.querySelector(`.file-dialog ${place} > .file-toolbar`), place);
+  }
 });
 
 test('a live re-read of attachments that lost access stays quiet', async () => {

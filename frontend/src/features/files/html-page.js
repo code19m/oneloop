@@ -11,7 +11,7 @@
  */
 
 import { linkAddress } from '../../app/address.js';
-import { openDialog } from '../../app/layers.js';
+import { openDialog, returnFocus } from '../../app/layers.js';
 import { displayText, escapeHtml } from '../../app/markup.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 
@@ -142,13 +142,15 @@ function askToOpen(url, frame) {
   setTrustedHTML(form, `<h2 id="link-question-title">Open ${escapeHtml(url.host)}?</h2><p id="link-question-address" class="confirm-address">${escapeHtml(readable(url))}</p><p id="link-question-reason">A script made this address. It can contain what you typed.</p>
     <div class="modal-actions"><button type="button" class="btn quiet" data-link-cancel>Cancel</button><button type="button" class="btn primary" data-link-open>Open</button></div>`);
   const close = () => { gone.disconnect(); question = null; answeredAt = performance.now(); dialog.close(); };
-  // Firefox gives a frame no keys while it handles one, such as the Escape that closes the question.
-  const answer = () => { close(); queueMicrotask(() => frame.focus({ preventScroll: true })); };
-  const behind = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#app,.file-overlay,.toast-stack'));
-  const dialog = openDialog({ form, inert: [...behind], onEscape: answer });
+  const answer = () => { close(); returnFocus(frame); };
+  const dialog = openDialog({ form, onEscape: answer });
   question = { frame, close };
   // The question goes with its page, whatever takes that away.
-  const gone = new MutationObserver(() => { if (!frame.isConnected) close(); });
+  const gone = new MutationObserver(() => {
+    if (frame.isConnected) return;
+    close();
+    if (document.activeElement === document.body) returnFocus(null);
+  });
   gone.observe(document.body, { childList: true, subtree: true });
   const cancel = /** @type {HTMLButtonElement} */ (form.querySelector('[data-link-cancel]')), open = /** @type {HTMLButtonElement} */ (form.querySelector('[data-link-open]'));
   // The second press of a double click on the page lands here before anyone

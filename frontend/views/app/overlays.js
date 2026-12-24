@@ -2,7 +2,7 @@
 /* Layers above the page: popovers, menus, dialogs and their confirmations,
    and the Roadmap's rich tooltip. Each returns focus to where it opened. */
 
-import { openDialog, placeNear, trapFocus } from '../../src/app/layers.js';
+import { openDialog, placeNear, returnFocus, trapFocus } from '../../src/app/layers.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { I, UIAction, esc, setHTML } from './format.js';
 import {
@@ -38,7 +38,7 @@ export let pendingConfirmation = null;
 export function askConfirmation({ title, text, action, match, confirm, cancel, local = false }) {
   if (pendingConfirmation) return false;
   closePop(true);
-  const returnFocus = document.activeElement;
+  const opener = document.activeElement;
   state.menu = null;
   document.querySelectorAll('#overlay-root > .menu, #overlay-root > .menu-scrim').forEach(el => el.remove());
   const form = document.createElement('form'); form.className = 'confirm-dialog'; form.noValidate = true;
@@ -46,18 +46,14 @@ export function askConfirmation({ title, text, action, match, confirm, cancel, l
   setHTML(form,`<h2 id="confirmation-title">${esc(title)}</h2><p id="confirmation-description">${esc(text)}</p>
     ${match !== undefined ? `<label class="confirmation-match-label" for="confirmation-match">Type <strong>${esc(match)}</strong> to confirm</label><input id="confirmation-match" class="ctl" autocomplete="off" spellcheck="false" required>` : ''}
     <div class="modal-actions"><button type="button" class="btn quiet" data-confirm-cancel>Cancel</button><button type="submit" class="btn danger" data-confirm-accept ${match !== undefined ? 'disabled' : ''}>${esc(action)}</button></div>`);
-  const dialog = openDialog({ form, inert:[...document.querySelectorAll('#app, .file-overlay, #toast-region .toast-stack')], onEscape:() => close(false) });
+  const dialog = openDialog({ form, onEscape:() => close(false) });
   const record = { session:D.session?.id, hash:location.hash, close:null }; pendingConfirmation = record;
   const close = (accepted, restoreFocus = true) => {
     if (pendingConfirmation !== record) return;
     pendingConfirmation = null;
     UIMotion.exit(dialog.layer.querySelector('.scrim'));UIMotion.exit(form); dialog.close();
     if (!accepted) cancel?.();
-    if (restoreFocus) {
-      const focus = returnFocus?.isConnected && returnFocus !== document.body && !returnFocus.closest('[inert]') ? returnFocus :
-        [...document.querySelectorAll('.modal button,.peek button,.me-chip,.menu-btn')].find(el => !el.closest('[inert]') && !el.disabled);
-      focus?.focus({preventScroll:true});
-    }
+    if (restoreFocus) returnFocus(opener);
   };
   record.close = close;
   const input = form.querySelector('input'), accept = form.querySelector('[data-confirm-accept]'), dismiss = form.querySelector('[data-confirm-cancel]');
@@ -206,14 +202,20 @@ export function restoreOpener(record) {
   if(record?.selection && typeof target?.setSelectionRange === 'function')try{target.setSelectionRange(...record.selection);}catch{}
 }
 
-/** Whether focus is at rest: nowhere, or on the page's heading, where a page that comes puts it. */
+/**
+ * Whether focus is at rest: nowhere, on the page's heading, where a page that
+ * comes puts it, or on the page itself, where a click on an empty place does.
+ */
 export function focusRests() {
   const active = document.activeElement;
-  return !active || active === document.body || active.matches('.topbar h1');
+  return !active || active === document.body || active.matches('.topbar h1,#main,.knowledge-reader');
 }
 
 /** Put focus on the page's heading, from which what is on its way takes it. */
 export function restFocus() { document.querySelector('.topbar h1')?.focus({ preventScroll:true }); }
+
+/** Close the phone sidebar, which covers the page. */
+export function closeDrawer() { if (innerWidth <= 900 && state.sideOpen) App.toggleSidebar(false); }
 
 const overlayControls = panel => [...panel.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')]
   .filter(el => !el.closest('[hidden],[inert]') && el.getAttribute('tabindex') !== '-1');
@@ -314,13 +316,14 @@ Object.assign(App, {
     hideEpicTip(); closePop(); App.closeMentions(); App.closeTimelineList();
     picker?.focus({ preventScroll:true });
     if (state.menu) dismissMenu();
-    if (innerWidth <= 900 && state.sideOpen) App.toggleSidebar(false);
+    closeDrawer();
     const opener = rememberOpener(document.activeElement);
     return () => { if (opener) restoreOpener(opener); };
   },
   confirm: askConfirmation,
   askToDiscard,
   focusRests,
+  restFocus,
   showBlocked(title, text) { state.modal = { type:'confirm', title, text, blocked:true }; App.refreshOverlays(); },
   // With `wait`, a password that arrives while another dialog is open shows
   // when that dialog closes, so it neither replaces the dialog nor gets lost.

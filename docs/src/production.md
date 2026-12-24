@@ -344,8 +344,9 @@ oneloop also protects you by itself:
   use oneloop or anyone's session. In Chrome and Edge, from version 152 on, a
   file made for an attack can send out what someone types into it only in the
   address of a link that they open. oneloop shows them that address first, unless
-  they open the link with Alt, Ctrl or the right-click menu. Firefox, Safari and
-  all browsers on an iPhone or iPad leave more ways open, such as WebRTC.
+  it is written in the file or they open the link in the browser's own way, such
+  as Alt+click or the right-click menu. Firefox, Safari and all browsers on an
+  iPhone or iPad leave more ways open, such as WebRTC.
 
 Report security problems privately, as described in
 [SECURITY.md](https://github.com/code19m/oneloop/blob/main/SECURITY.md).

@@ -77,6 +77,29 @@ test('a file\'s address without its task opens the file over the task that the s
   }
 });
 
+test('a file\'s address waits for its task until the server refuses it, so a reload asks again only after another failure', async () => {
+  for (const [status, waits] of [[503, true], [404, false], [403, false]]) {
+    const t = bootApp({ route: 'file/v1', api: { attachment: async () => { throw new t.w.TestApiError('no answer', { status }); } } });
+    assert(t.A.awaitsTask());
+    await t.bridge.loadCurrentRoute().catch(failure => t.w.Recovery.handleRouteError(failure));
+    assert(t.d.querySelector('.page-error')); assert.equal(t.A.awaitsTask(), waits, String(status));
+  }
+});
+
+test('the address of a comment leads to it whatever was open or had the focus', async () => {
+  const comments = [{ id: 'c1', who: 'robin', ts: Date.now(), text: 'Agreed', revision: 1, mentions: [] }], drawer = t => { t.w.innerWidth = 390; t.A.toggleSidebar(true); };
+  for (const [name, route, before] of [
+    ['a control that stays', 'board', t => t.d.querySelector('.nav-item[title="Board"]').focus()], ['the phone sidebar', 'board', drawer],
+    ['a list on the page', 'task/BIR-079', t => t.d.querySelector('.task-page .sel-btn').click()], ['the sidebar over the page', 'task/BIR-079', drawer],
+    ['a form', 'task/BIR-079', t => t.A.openModal('block', 'BIR-079')], ['a question', 'task/BIR-079', t => t.A.confirm({ title: 'Delete BIR-079?', text: '', action: 'Delete', confirm() {} })],
+  ]) {
+    const t = bootApp({ route, actions: true, prepare: D => { D.tasks.find(item => item.id === 'BIR-079').comments = comments; } });
+    before(t); assert(!t.d.activeElement.matches('body,h1'), name);
+    t.w.location.hash = '#/task/BIR-079?comment=c1'; await waitFor(() => t.d.activeElement.dataset.comment === 'c1', `${name}: the address leads to the comment`);
+    assert.equal(t.d.querySelector('.pop,.modal,.confirm-dialog,#app.side-open'), null, name);
+  }
+});
+
 test('the answer about a file\'s task that comes after the person left leaves the page they went to', async () => {
   const answer = deferred(), t = bootApp({ route: 'file/v1', api: { attachment: () => answer.promise } }), loaded = t.bridge.loadCurrentRoute();
   t.A.nav('inbox'); answer.resolve({ id: 'v1', taskId: 'bir-079', name: 'plan.txt' });

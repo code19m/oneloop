@@ -171,7 +171,7 @@ test('a reload that brings what the address names opens its page, as after Retry
   const context={view:'notfound',projectId:'p1'},steps=[],added=[];
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const bootstrap={idle:async()=>{},load:async()=>{const next=projection('p1');hydrateLegacyData(data,{...next,projects:[...next.projects,...added]});return {stale:false};}};
-  const app={context:()=>({...context}),resolveRoute(){if(data.projects.some(item=>item.key==='NEW'))Object.assign(context,{view:'board',projectId:'p3'});},refreshCounts(){},refreshAfterDialog:()=>steps.push('page'),namePage(){}};
+  const app={context:()=>({...context}),awaitsTask:()=>false,resolveRoute(){if(data.projects.some(item=>item.key==='NEW'))Object.assign(context,{view:'board',projectId:'p3'});},refreshCounts(){},refreshAfterDialog:()=>steps.push('page'),namePage(){}};
   let failure=null;const bridge={readPanel:async()=>{steps.push('panel');return {stale:false};},loadCurrentRoute:async options=>{steps.push(options);if(failure)throw failure;return {stale:false};}};
   const reload=createProjectionReload({data,bootstrap,reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared'),handleRouteError:error=>steps.push(error)}),location:{hash:'#/board/NEW'}});
   await reload({background:true});assert.deepEqual(steps.splice(0),['panel'],'the project is still missing');
@@ -182,12 +182,12 @@ test('a reload that brings what the address names opens its page, as after Retry
   await assert.rejects(reload({background:true}),failure);assert.deepEqual(steps,['error cleared','page',{reuseBootstrap:true,background:true},failure]);
 });
 
-test('a reload asks once more for the task of a file\'s address, as after Retry, unless the server refused that file',async()=>{
-  for(const [pageError,loads] of [['503',1],['loading',1],[null,1],['404',0],['403',0]]){
+test('a reload asks once more for the task that an address names while the page still waits for it',async()=>{
+  for(const awaits of [true,false]){
     const steps=[],data=createLegacyData();hydrateLegacyData(data,projection('p1'));
-    const app={context:()=>({view:'notfound',projectId:'p1'}),resolveRoute(){},refreshCounts(){},refreshAfterDialog(){},namePage(){}};
-    const reload=createProjectionReload({data,bootstrap:{idle:async()=>{},load:async()=>({stale:false})},reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>({readPanel:async()=>({stale:false}),loadCurrentRoute:async()=>{steps.push('route');return {stale:false};}}),getRecovery:()=>({pageError,refreshSucceeded(){},clearPageError:()=>steps.push('error cleared')}),location:{hash:'#/file/v1'}});
-    await reload({background:pageError!=='loading'});assert.deepEqual(steps,loads?['error cleared','route']:[],String(pageError));
+    const app={context:()=>({view:'notfound',projectId:'p1'}),awaitsTask:()=>awaits,resolveRoute(){},refreshCounts(){},refreshAfterDialog(){},namePage(){}};
+    const reload=createProjectionReload({data,bootstrap:{idle:async()=>{},load:async()=>({stale:false})},reads:{idle:async()=>{}},getApp:()=>app,getBridge:()=>({readPanel:async()=>({stale:false}),loadCurrentRoute:async()=>{steps.push('route');return {stale:false};}}),getRecovery:()=>({refreshSucceeded(){},clearPageError:()=>steps.push('error cleared')}),location:{hash:'#/file/v1'}});
+    await reload({background:true});assert.deepEqual(steps,awaits?['error cleared','route']:[]);
   }
 });
 

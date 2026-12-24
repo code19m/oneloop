@@ -25,6 +25,13 @@ const frontend = path.resolve(__dirname, '../..');
 const fixtures = path.join(__dirname, 'fixtures');
 const open = new Set();
 
+/** jsdom doesn't know `inert`: say it in the attribute, and give what is in such an element no focus, as browsers do. */
+function reflectInert(w) {
+  const { prototype } = w.HTMLElement, { focus } = prototype;
+  Object.defineProperty(prototype, 'inert', { configurable: true, get() { return this.hasAttribute('inert'); }, set(value) { this.toggleAttribute('inert', !!value); } });
+  prototype.focus = function (options) { if (!this.closest('[inert]')) focus.call(this, options); };
+}
+
 class JSDOM extends jsdom.JSDOM {
   constructor(html, options = {}) {
     const virtualConsole = options.virtualConsole || new jsdom.VirtualConsole();
@@ -34,6 +41,7 @@ class JSDOM extends jsdom.JSDOM {
     super(html, { ...options, virtualConsole });
     this.errors = errors;
     this.window.TestApiError = ApiError;
+    reflectInert(this.window);
     open.add(this);
   }
 }

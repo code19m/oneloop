@@ -295,7 +295,7 @@ export function createAuthController({ api, data, refresh, loadBootstrap, report
       const submit=document.createElement('button');submit.className='btn primary';submit.type='submit';submit.textContent='Continue';
       actions.append(cancel,submit);form.append(heading,label,input,actions);
       // Escape belongs to this prompt only; the dialog behind it stays open.
-      const dialog=openDialog({form,className:'confirmation-layer reauth-layer',inert:[document.getElementById('app')],onEscape:()=>{if(!cancel.disabled)cancel.click();}});
+      const dialog=openDialog({form,className:'confirmation-layer reauth-layer',onEscape:()=>{if(!cancel.disabled)cancel.click();}});
       let closed=false,phase='password';
       const authController=new AbortController();
       const close=()=>{if(closed)return;closed=true;closePrompt=null;dialog.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});};

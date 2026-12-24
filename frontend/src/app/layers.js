@@ -1,6 +1,6 @@
 // @ts-check
 
-/** Helpers for layers above the page: modal dialogs, keeping focus in them, and placing a layer by its anchor. */
+/** Helpers for layers above the page: modal dialogs, keeping focus in them and giving it back, and placing a layer by its anchor. */
 
 /**
  * Keep Tab inside a layer: Tab on its last control moves to the first, and
@@ -17,20 +17,20 @@ export function trapFocus(event, controls) {
 
 /**
  * Show `form` as a modal dialog, in a layer with a scrim over the page. The
- * `inert` elements, such as #app, take no input while it shows. Tab stays
- * among the form's inputs and buttons that can take focus, and Escape runs
- * `onEscape`, except while text is being composed.
- * `close()` takes the layer away and gives the elements their input back,
- * except those that were inert already: these belong to the layer that made
- * them so. Focus is the caller's to return.
- * @param {{form:HTMLElement,className?:string,inert:(HTMLElement|null)[],onEscape:()=>void}} options
+ * page, a file that fills the window and the messages take no input while it
+ * shows. Tab stays among the form's inputs and buttons that can take focus,
+ * and Escape runs `onEscape`, except while text is being composed.
+ * `close()` takes the layer away and gives what is behind its input back,
+ * except what was inert already: that belongs to the layer that made it so.
+ * Focus is the caller's to return.
+ * @param {{form:HTMLElement,className?:string,onEscape:()=>void}} options
  */
-export function openDialog({ form, className = 'confirmation-layer', inert, onEscape }) {
+export function openDialog({ form, className = 'confirmation-layer', onEscape }) {
   const doc = globalThis.document;
   const layer = doc.createElement('div'), scrim = doc.createElement('div'), wrap = doc.createElement('div');
   layer.className = className; scrim.className = 'scrim'; wrap.className = 'confirmation-wrap';
   wrap.append(form); layer.append(scrim, wrap);
-  const inerted = /** @type {HTMLElement[]} */ (inert.filter((element) => element && !element.inert));
+  const inerted = [.../** @type {NodeListOf<HTMLElement>} */ (doc.querySelectorAll('#app,.file-overlay,#toast-region .toast-stack'))].filter((element) => !element.inert);
   for (const element of inerted) element.inert = true;
   /** @param {KeyboardEvent} event */
   const keydown = (event) => {
@@ -48,6 +48,20 @@ export function openDialog({ form, className = 'confirmation-layer', inert, onEs
       for (const element of inerted) element.inert = false;
     },
   });
+}
+
+/**
+ * Give focus back to `element` after a dialog. If it is gone, what shows takes
+ * the focus: a dialog or a panel, a file, or the page's heading.
+ * @param {Element|null} element
+ */
+export function returnFocus(element) {
+  const doc = globalThis.document, shows = (/** @type {Element} */ other) => !other.closest('[inert]') && !other.matches(':disabled');
+  const target = /** @type {HTMLElement|undefined} */ (element?.isConnected && element !== doc.body && shows(element) ? element
+    : [...doc.querySelectorAll('.modal button,.peek button,.file-overlay [data-file-close],.topbar h1')].find(shows));
+  target?.focus({ preventScroll: true });
+  // Firefox gives a frame no focus while it handles the key or the press that closed the dialog.
+  if (target?.localName === 'iframe') queueMicrotask(() => target.focus({ preventScroll: true }));
 }
 
 /**

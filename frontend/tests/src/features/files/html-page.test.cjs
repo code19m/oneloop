@@ -10,7 +10,8 @@ const DOCS = 'https://example.com/docs';
  * The server lists `links` as the addresses written in it, can't when `links`
  * is null, and is out of reach once `offline` settles. `say` gives the app a
  * message as the page does, and `ask` asks it to open an address a second later;
- * `opened` lists the tabs it opens, and `clock` is its time.
+ * `opened` lists the tabs it opens, `clock` is its time, and `show` brings
+ * another file in the page's place.
  */
 async function withPage(links = [], { starts = true, offline = null } = {}) {
   const opened = [], requests = [], notices = [];
@@ -27,7 +28,8 @@ async function withPage(links = [], { starts = true, offline = null } = {}) {
   const file = { id: 'report', name: 'report\u202e.html', size: 15, previewKind: 'html', url: '/source', sourceUrl: '/source', htmlPreviewUrl: '/api/attachments/report/preview/html', downloadUrl: '/download' };
   const previews = t.module('src/features/files/preview.js');
   let stays = true;
-  previews.previewFile({ file, address: '#/task/BIR-079?file=x', place: 'BIR-079', files: [file], details: '', stays: () => stays, session: () => t.D.session, open() {}, closed() {}, notify: text => notices.push(text) });
+  const show = shown => previews.previewFile({ file: shown, address: '#/task/BIR-079?file=x', place: 'BIR-079', files: [file], details: '', stays: () => stays, session: () => t.D.session, open() {}, closed() {}, notify: text => notices.push(text) });
+  show(file);
   const frame = () => t.d.querySelector('iframe');
   await waitFor(() => requests.length, 'the page is on its way');
   const clock = { now: 0 }; t.w.performance.now = () => clock.now;
@@ -35,7 +37,7 @@ async function withPage(links = [], { starts = true, offline = null } = {}) {
   const start = (source = frame().contentWindow, port = {}) => { t.w.dispatchEvent(Object.defineProperty(new t.w.MessageEvent('message', { data: { oneloop: 'start' }, source }), 'ports', { value: [port] })); return port; };
   let port = null;
   const page = {
-    ...t, clock, frame, opened, requests, notices, start,
+    ...t, clock, frame, opened, requests, notices, start, show,
     /** Go to another page of the app. */
     away() { stays = false; previews.checkPreview(); },
     begin() { port = start(); },
@@ -171,6 +173,13 @@ test('Escape closes the question, then the file, and the question goes with its 
   ask(DOCS); assert(question());
   away(); await settle();
   assert.deepEqual([question(), view(), d.getElementById('app').inert], [null, null, false], 'another page takes both away');
+});
+
+test('another file that takes the place of a page takes its question away and gets the focus', async () => {
+  const { d, ask, question, show, view } = await withPage();
+  ask(DOCS); assert(question());
+  show({ id: 'data', name: 'data.zip', size: 1, url: '/data' }); await settle();
+  assert.equal(question(), null); assert.equal(d.activeElement, view().querySelector('[data-file-close]'));
 });
 
 test('a page that leaves its frame shows again, unless it leaves as it opens', async () => {

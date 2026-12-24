@@ -182,7 +182,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
 
   // ---------- page ----------
 
-  /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=|?view=full]`; returns the ID of the project it names. */
+  /** Route `knowledge[/<project>/(tree|blob)/<path>][?view=full&section=]`; returns the ID of the project it names. */
   function route(/** @type {string} */ hashRoute, /** @type {string|null} */ currentProjectId) {
     const parsed = parseRoute(hashRoute);
     Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, reveal: !!parsed.section, full: parsed.full, valid: parsed.valid, finding: false, query: '', results: null });
@@ -691,7 +691,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     if (control && !control.matches(':disabled')) {
       const action = control.getAttribute('data-knowledge-action'), form = /** @type {HTMLFormElement|null} */ (control.closest('form[data-knowledge-form]'));
       if (action === 'home') { windowObject.location.hash = addressOf(String(S.projectId)); return; }
-      if (action === 'reload') { const projectId = context().projectId; if (projectId) { cache.delete(projectId); app()?.refresh(); void load(projectId); } return; }
+      if (action === 'reload') { const projectId = context().projectId; if (projectId) { cache.delete(projectId); app()?.restFocus(); app()?.refresh(); void load(projectId); } return; }
       if (action === 'retry') return retry();
       if (action === 'full-view') return fullView();
       if (action === 'copy-section') return void copy(windowObject.location.origin + windowObject.location.pathname + addressOf(String(S.projectId), S.mode, S.path, { section: control.getAttribute('data-section') ?? '' }), 'Link copied');
