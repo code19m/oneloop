@@ -7,6 +7,7 @@ use super::lanes::{
     REACH_SQL, SECTION_COUNTS_SQL, SECTION_DONE_SQL, SECTION_OPEN_SQL, SECTION_PLANS_SQL, timeline,
 };
 use super::roadmap::{EPIC_SUMMARY_SQL, epics_on, local_midnight};
+use super::search::{EPIC_MATCHES_SQL, ITEM_TEXTS_SQL, TASK_MATCHES_SQL};
 use super::*;
 use crate::db::{query_plan, query_plan_with};
 use jiff::{Timestamp, civil::date};
@@ -506,4 +507,89 @@ fn the_roadmap_read_runs_the_same_statements_for_any_number_of_tracks_and_tasks(
     assert!(large_read.open.len() <= 18);
     assert_eq!(marks(&large_read), 2);
     assert_eq!(small_count, large_count);
+}
+
+#[test]
+fn a_search_reads_only_what_it_found_whatever_the_statistics() {
+    let (_root, fresh) = crate::db::migrated_connection();
+    let (_root_too, analyzed) = analyzed_tracks();
+    for c in [&fresh, &analyzed] {
+        for (sql, item) in [(TASK_MATCHES_SQL, "t"), (EPIC_MATCHES_SQL, "e")] {
+            let plan = query_plan(c, sql);
+            assert!(
+                plan.starts_with("SCAN json_each") && plan.contains(&format!("\nSEARCH {item} ")),
+                "{plan}"
+            );
+        }
+        // The texts of a page of results, and of one task when it is written.
+        for sql in [
+            ITEM_TEXTS_SQL,
+            "SELECT source_id,place,item_id FROM search_texts WHERE source_id=?1",
+        ] {
+            let plan = query_plan(c, sql);
+            for table in ["tasks", "task_checklist_items", "comments"] {
+                assert!(
+                    plan.contains(&format!("SEARCH {table} "))
+                        && !plan.contains(&format!("SCAN {table}")),
+                    "{plan}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_persons_searches_take_turns() {
+    use crate::auth::ActorSource;
+    let (_root, db) = crate::db::migrated_db();
+    let now = crate::clock::unix_now().unwrap();
+    db.transaction(move |tx| {
+        for person in ["ann", "bob"] {
+            tx.execute(
+                "INSERT INTO users(id,username,display_name,password_hash,password_changed_at,created_at,updated_at)
+                 VALUES(?1,?1,?1,'hash',1,1,1)",
+                [person],
+            )?;
+            tx.execute(
+                "INSERT INTO sessions(id,user_id,token_hash,created_at,last_activity_at,authenticated_at,idle_expires_at,absolute_expires_at)
+                 VALUES(?1,?1,?1,1,1,1,?2,?2)",
+                params![person, now + 3600],
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let service = DomainService::new(db, TimeZone::built_in("UTC").unwrap());
+    let search = async |person: &str| {
+        let actor = Actor {
+            user_id: person.into(),
+            username: person.into(),
+            display_name: person.into(),
+            is_admin: false,
+            must_change_password: false,
+            authenticated_at: 1,
+            source: ActorSource::BrowserSession {
+                session_id: person.into(),
+            },
+        };
+        let query = SearchQuery {
+            query: "schedule".into(),
+            project_id: None,
+            cursor: None,
+            limit: None,
+        };
+        service.search(&actor, query).await
+    };
+    let running = service.searchers.claim("ann").ok().unwrap();
+    search("bob").await.unwrap();
+    tokio::time::pause();
+    let waited = search("ann").await;
+    assert!(
+        matches!(waited, Err(AppError::Unavailable(_))),
+        "{waited:?}"
+    );
+    tokio::time::resume();
+    drop(running);
+    search("ann").await.unwrap();
 }

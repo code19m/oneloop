@@ -7,7 +7,7 @@ use std::{cmp::Reverse, collections::HashMap};
 use super::*;
 use crate::{
     domain::{FoundIn, SearchGroup, SearchHit, SearchResults},
-    matching,
+    markdown, matching,
 };
 
 /// How many results a group has when the query doesn't say.
@@ -70,6 +70,8 @@ struct Found {
     place: i64,
     /// Whether one of the words is there only as a close one.
     close: bool,
+    /// Both of these for the word that the search looks for now, once found.
+    word: Option<(i64, bool)>,
 }
 
 /// A task or epic to show. The fields are in the order that ranks it.
@@ -134,6 +136,7 @@ pub(super) fn search_connection(
             let named = Found {
                 place: KEY,
                 close: false,
+                word: None,
             };
             found.insert(id, named);
         }
@@ -215,62 +218,63 @@ impl Search<'_> {
 
     /// The items that have every word, readable or not.
     fn find(&self, words: &[Word]) -> AppResult<HashMap<String, Found>> {
-        let mut found = None;
-        for word in words {
-            found = Some(self.find_word(word, found)?);
-        }
-        Ok(found.unwrap_or_default())
-    }
-
-    /// The items that have a word, among those that have the words before it.
-    fn find_word(
-        &self,
-        word: &Word,
-        before: Option<HashMap<String, Found>>,
-    ) -> AppResult<HashMap<String, Found>> {
-        // Words have only letters and digits, so quotes keep them whole.
-        let mut expressions = vec![(format!("\"{}\"*", word.start), false)];
-        if !word.close.is_empty() {
-            expressions.push((format!("\"{}\"", word.close.join("\" OR \"")), true));
-        }
         let mut found: HashMap<String, Found> = HashMap::new();
         let mut statement = self.connection.prepare_cached(WORD_HITS_SQL)?;
-        for (expression, close) in expressions {
-            let mut rows = statement.query([expression])?;
-            while let Some(row) = rows.next()? {
-                let id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
-                let place = row.get(1)?;
-                if let Some(item) = found.get_mut(id) {
-                    item.place = item.place.min(place);
-                    item.close &= close;
-                } else if before.as_ref().is_none_or(|before| before.contains_key(id)) {
-                    found.insert(id.to_owned(), Found { place, close });
+        for (number, word) in words.iter().enumerate() {
+            // Words have only letters and digits, so quotes keep them whole.
+            let mut expressions = vec![(format!("\"{}\"*", word.start), false)];
+            if !word.close.is_empty() {
+                expressions.push((format!("\"{}\"", word.close.join("\" OR \"")), true));
+            }
+            for (expression, close) in expressions {
+                let mut rows = statement.query([expression])?;
+                while let Some(row) = rows.next()? {
+                    let id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+                    let place: i64 = row.get(1)?;
+                    if let Some(item) = found.get_mut(id) {
+                        let (first, only_close) = item.word.unwrap_or((place, close));
+                        item.word = Some((first.min(place), only_close && close));
+                    } else if number == 0 {
+                        let item = Found {
+                            place: TITLE,
+                            close: false,
+                            word: Some((place, close)),
+                        };
+                        found.insert(id.to_owned(), item);
+                    }
                 }
             }
-        }
-        if let Some(before) = before {
-            for (id, item) in &mut found {
-                item.place = item.place.max(before[id].place);
-                item.close |= before[id].close;
-            }
+            found.retain(|_, item| {
+                let Some((place, close)) = item.word.take() else {
+                    return false;
+                };
+                item.place = item.place.max(place);
+                item.close |= close;
+                true
+            });
         }
         Ok(found)
     }
 
     /// The found tasks or epics that are live and in a project to search.
     fn matches(&self, sql: &str, found: &HashMap<String, Found>) -> AppResult<Vec<Match>> {
+        // In order, because new ids follow each other and so do their rows.
+        let mut ids: Vec<&String> = found.keys().collect();
+        ids.sort_unstable();
         let mut statement = self.connection.prepare_cached(sql)?;
-        let ids = json_ids(found.keys())?;
-        let matches = statement.query_map(params![ids, self.projects, self.project_id], |row| {
-            let id: String = row.get(0)?;
-            Ok(Match {
-                place: found[&id].place,
-                elsewhere: row.get(1)?,
-                done: row.get(2)?,
-                updated_at: Reverse(row.get(3)?),
-                id: Reverse(id),
-            })
-        })?;
+        let matches = statement.query_map(
+            params![json_ids(ids)?, self.projects, self.project_id],
+            |row| {
+                let id: String = row.get(0)?;
+                Ok(Match {
+                    place: found[&id].place,
+                    elsewhere: row.get(1)?,
+                    done: row.get(2)?,
+                    updated_at: Reverse(row.get(3)?),
+                    id: Reverse(id),
+                })
+            },
+        )?;
         Ok(matches.collect::<Result<_, _>>()?)
     }
 
@@ -401,12 +405,23 @@ impl Search<'_> {
         let mut statement = self.connection.prepare_cached(ITEM_TEXTS_SQL)?;
         let mut rows = statement.query(params![place, json_ids(ids)?])?;
         while let Some(row) = rows.next()? {
-            let (item, text): (String, String) = (row.get(0)?, row.get(2)?);
+            let (item, source): (String, String) = (row.get(0)?, row.get(1)?);
+            let mut text: String = row.get(2)?;
             let Some(hit) = hits.get(&item) else {
                 continue;
             };
             let (titled, _) = words_found(&matching::fold(&hit.title), words, &[]);
-            let (found, at) = words_found(&matching::fold(&text), words, &titled);
+            let (mut found, mut at) = words_found(&matching::fold(&text), words, &titled);
+            // A description shows as its reader sees it, unless the words are
+            // only where its marks hide them, such as in a link's target.
+            if source == item {
+                let plain = markdown::plain_text(&text);
+                let seen = words_found(&matching::fold(&plain), words, &titled);
+                if seen.0.contains(&true) {
+                    (found, at) = seen;
+                    text = plain;
+                }
+            }
             let count = |titled_too: bool| {
                 std::iter::zip(&found, &titled)
                     .filter(|(found, titled)| **found && (titled_too || !**titled))
@@ -414,7 +429,6 @@ impl Search<'_> {
             };
             let score = (count(false), count(true));
             if best.get(&item).is_none_or(|shown| score > shown.score) {
-                let source = row.get(1)?;
                 best.insert(
                     item,
                     Shown {
@@ -545,14 +559,17 @@ const WORD_HITS_SQL: &str = "SELECT e.item_id,e.place
     WHERE search_index MATCH ?1";
 
 /// What ranks the live tasks of the ids in `?1` and the projects in `?2`,
-/// where `?3` is the project that comes first.
-const TASK_MATCHES_SQL: &str = "SELECT t.id,t.project_id IS NOT ?3,t.status='done',t.updated_at
-    FROM json_each(?1) JOIN tasks t ON t.id=value
+/// where `?3` is the project that comes first. `CROSS JOIN` keeps the ids
+/// first: few rows in `tasks` would have SQLite read them all for each row.
+pub(super) const TASK_MATCHES_SQL: &str =
+    "SELECT t.id,t.project_id IS NOT ?3,t.status='done',t.updated_at
+    FROM json_each(?1) CROSS JOIN tasks t ON t.id=value
     WHERE t.deleted_at IS NULL AND t.project_id IN (SELECT value FROM json_each(?2))";
 
 /// The same for epics.
-const EPIC_MATCHES_SQL: &str = "SELECT e.id,e.project_id IS NOT ?3,e.state='done',e.updated_at
-    FROM json_each(?1) JOIN epics e ON e.id=value
+pub(super) const EPIC_MATCHES_SQL: &str =
+    "SELECT e.id,e.project_id IS NOT ?3,e.state='done',e.updated_at
+    FROM json_each(?1) CROSS JOIN epics e ON e.id=value
     WHERE e.deleted_at IS NULL AND e.project_id IN (SELECT value FROM json_each(?2))";
 
 /// The words of the index that start with a letter. No letter comes after
@@ -567,7 +584,7 @@ const HITS_SQL: &str = "SELECT 'task',id,task_key,title,status,project_id FROM t
 
 /// The texts of tasks and epics at one place: for each the description first,
 /// then the newest first.
-const ITEM_TEXTS_SQL: &str = "SELECT item_id,source_id,text FROM search_texts
+pub(super) const ITEM_TEXTS_SQL: &str = "SELECT item_id,source_id,text FROM search_texts
     WHERE place=?1 AND item_id IN (SELECT value FROM json_each(?2))
     ORDER BY item_id,source_id=item_id DESC,source_id DESC";
 

@@ -6,8 +6,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use super::markdown;
-use crate::matching::{self, fold};
+use crate::{
+    markdown,
+    matching::{self, fold},
+};
 
 const FILE_HITS_MAX: usize = 100;
 const DOCUMENTS_MAX: usize = 50;

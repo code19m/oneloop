@@ -1,42 +1,27 @@
 use super::*;
 
 #[tokio::test]
-async fn board_search_preserves_unicode_case_and_literal_punctuation() {
+async fn a_board_filter_finds_every_word_anywhere_in_a_key_or_title() {
     let f = fixture().await;
-    for (index, title) in ["ПРИВЕТ 100%_ready", "Other task"].iter().enumerate() {
-        f.service
-            .execute(
-                &f.manager,
-                command(
-                    DomainOperation::CreateTask,
-                    json!({"projectId":"p1","epicId":"e1","title":title}),
-                    &format!("unicode-search-{index}"),
-                    None,
-                ),
-            )
-            .await
-            .unwrap();
-    }
-    for term in ["привет", "%", "_", "100%_ready"] {
-        let page = f
-            .service
-            .board_page(
-                &f.member,
-                BoardQuery {
-                    project_id: "p1".into(),
-                    status: oneloop::domain::TaskStatus::Planning,
-                    cursor: None,
-                    limit: Some(50),
-                    filter: TaskFilter {
-                        search: Some(term.into()),
-                        ..Default::default()
-                    },
-                },
-            )
-            .await
-            .unwrap();
-        assert_eq!(page.total, 1, "literal search {term}");
-        assert_eq!(page.items[0].title, "ПРИВЕТ 100%_ready");
+    let shared: Value = serde_json::from_str(include_str!("../../fixtures/matching.json")).unwrap();
+    for case in shared["filter"].as_array().unwrap() {
+        let text = |at: usize| case[at].as_str().unwrap().to_owned();
+        let (key, title) = (text(1), text(2));
+        f.db.transaction(move |tx| {
+            tx.execute("DELETE FROM tasks", [])?;
+            tx.execute(
+                "INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,position,created_at,updated_at)
+                 VALUES('task','p1','tr1',1,?1,?2,0,1,1)",
+                [key, title],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let mut query = board_query("planning", None);
+        query.filter.search = Some(text(0));
+        let page = f.service.board_page(&f.member, query).await.unwrap();
+        assert_eq!(page.total == 1, case[3], "{case}");
     }
 }
 

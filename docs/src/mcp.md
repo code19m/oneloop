@@ -266,7 +266,8 @@ and deleting needs `destructive` too.
 | `list_projects` | Lists the selected projects, what you may manage there, and the instance time zone | Read |
 | `list_project_members` | Lists a project's members and their permissions | Read |
 | `read_roadmap` | Reads a project's tracks, epics and milestones | Read |
-| `search_tasks` | Searches a project's tasks by status, track, epic or no epic, assignee or blocked state | Read |
+| `search_work` | Finds tasks and epics in every selected project by words in their titles, descriptions, checklists and comments, or a task by its key | Read |
+| `search_tasks` | Lists a project's tasks by words in their key and title, status, track, epic or no epic, assignee or blocked state | Read |
 | `read_task` | Reads one task and its checklist by ID or task key, such as `WEB-042` | Read |
 | `read_epic` | Reads an epic's tasks and activity | Read |
 | `read_pool` | Reads the Team Pool, or your My Pool | Read |

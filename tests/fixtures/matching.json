@@ -26,6 +26,9 @@
     ["one 31 smart", "ONE-031", "There should be smart search", true],
     ["smart zebra", "ONE-031", "There should be smart search", false],
     ["qo'ng'iroq", "DK-7", "Qoʻngʻiroq jadvali", true],
-    ["cafe", "DK-8", "Café menu", true]
+    ["cafe", "DK-8", "Café menu", true],
+    ["100%_ready привет", "DK-9", "ПРИВЕТ 100%_ready", true],
+    ["%", "DK-9", "ПРИВЕТ 100 ready", false],
+    ["_", "DK-9", "ПРИВЕТ 100 ready", false]
   ]
 }

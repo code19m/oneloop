@@ -77,7 +77,7 @@ async fn searchable() -> Fixture {
              VALUES('c1','p1','talk','u1','c1','They confirmed the refund limit.',1,NULL),
                    ('c2','p1','talk','u2','c2','The bank asked again.',2,NULL),
                    ('c3','p1','talk','u1','c3','A deleted refund note.',3,3);
-             UPDATE epics SET title='Payments',description='Refund rules for the bank' WHERE id='e1';",
+             UPDATE epics SET title='Payments',description='**Refund** rules for the [bank](https://example.com/limits)' WHERE id='e1';",
         )?;
         Ok(())
     })
@@ -89,7 +89,7 @@ async fn searchable() -> Fixture {
 #[tokio::test]
 async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_come_first() {
     let f = searchable().await;
-    let cases: [(&str, &[&str], &[&str]); 17] = [
+    let cases: [(&str, &[&str], &[&str]); 18] = [
         // Words start with what is typed, in any order, case and spelling.
         ("SCHED pay cafe", &["cafe title"], &[]),
         ("qo'ng'iroq", &["bell title"], &[]),
@@ -114,6 +114,12 @@ async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_c
             "bank refund",
             &["talk comment Manager They confirmed the refund limit."],
             &["e1 description Refund rules for the bank"],
+        ),
+        // A description shows its Markdown only when nothing else matched.
+        (
+            "limits",
+            &[],
+            &["e1 description **Refund** rules for the [bank](https://example.com/limits)"],
         ),
         (
             "release form",

@@ -183,7 +183,7 @@ function renderDiagrams(article){
     followTheme();drawDiagram(figure,source,fallback);
   }
 }
-// Heading anchors follow src/knowledge/markdown.rs (inline_text, slug and
+// Heading anchors follow src/markdown.rs (inline_text, slug and
 // the headings of sections), so search hits and MCP sections name the
 // headings shown here. tests/support/fixtures/heading-anchors.json checks
 // both sides; change them together.

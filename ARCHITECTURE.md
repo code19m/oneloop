@@ -66,7 +66,8 @@ small hints over SSE, and clients then fetch what changed.
   checklists, blocking and the Pool. `DomainService::execute` is the single
   write entry point; it takes a `Command` whose `DomainOperation` names the
   change, and `service/` groups the handlers by kind of record. `reads` builds
-  Board, Roadmap, task and Pool views with cursor paging.
+  Board, Roadmap, task and Pool views with cursor paging, and `reads/search`
+  finds tasks and epics across projects.
 - `collaboration/`: comments, mentions, the consolidated activity feed,
   notifications and the Inbox. `CollaborationRuntime` runs the outbox worker
   and the live-update streams.
@@ -87,10 +88,10 @@ small hints over SSE, and clients then fetch what changed.
   and configuration, only over HTTPS and SSH, without prompts or hooks, within
   time and size limits, and in its own process group, so a stop also ends
   Git's helpers. `source` checks repository URLs, branches and folders before
-  any of them reach `git`. `search` indexes file names, paths and text,
-  `markdown` reads headings and sections, and `service/catalog` keeps both for
-  the newest commits; `service/mcp` answers MCP reads. `content` streams a
-  stored file in chunks, and `secrets` encrypts access tokens and deploy keys.
+  any of them reach `git`. `search` indexes file names, paths and text, and
+  `service/catalog` keeps the index of the newest commits; `service/mcp`
+  answers MCP reads. `content` streams a stored file in chunks, and `secrets`
+  encrypts access tokens and deploy keys.
 - `http/`: thin axum adapters. `commands` is `POST /api/commands`, the one
   endpoint for domain, comment, Inbox and Knowledge writes. `auth` (accounts
   and sessions) and `files` (uploads, file changes, previews and storage) have
@@ -119,6 +120,11 @@ small hints over SSE, and clients then fetch what changed.
   with errors that name the field. `text.rs`: validation for display text such
   as titles and comments. `paging.rs`: page sizes and the opaque cursors that
   continue a page.
+- `matching.rs`: how every search and filter compares text: words, case,
+  accents and apostrophes. The browser's copy is
+  `frontend/src/data/matching.js`, and both pass the cases in
+  `tests/fixtures/matching.json`. `markdown.rs`: a document's headings,
+  sections and plain text, for searches and MCP.
 - `legacy_values.rs`: maps values stored under an old name, such as the task
   status `planned`, when they are read. See the audit trail rule below.
 - `runtime.rs`: background maintenance and the supervision of every worker.
