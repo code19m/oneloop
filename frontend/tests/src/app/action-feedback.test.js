@@ -41,6 +41,8 @@ test('server validation becomes concise field feedback with structured and legac
   assert.deepEqual(actionErrorFeedback(structured),{silent:false,field:'title',message:'Use 1–140 characters for the title.'});
   const legacy=new ApiError('invalid endDate: cannot be before startDate',{code:'validation_failed'});
   assert.deepEqual(actionErrorFeedback(legacy),{silent:false,field:'endDate',message:'End date cannot be before the start date.'});
+  const logged=new ApiError("invalid at: is in Unix seconds and can't be in the future",{code:'validation_failed'});
+  assert.deepEqual(actionErrorFeedback(logged),{silent:false,field:'at',message:'Check the time and try again.'});
   assert.equal(formFieldName('taskPrefix'),'key');
 });
 

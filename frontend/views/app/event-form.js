@@ -21,10 +21,10 @@ import { announce } from './toasts.js';
  */
 let draft = null;
 /**
- * An event that waits for its writer on its task's page: they signed out as
- * they wrote it, or left while it was on its way and it couldn't be logged.
+ * Events that wait for their writer on their task's page: they signed out as
+ * they wrote one, or left while it was on its way and it couldn't be logged.
  */
-let kept = null;
+let kept = [];
 let interactions = 0;
 const isFor = (event, task) => !!event && event.taskId === task?.internalId && event.userId === me()?.id;
 
@@ -36,6 +36,8 @@ function readNames() {
   reading = runtime().transport.api.eventNames().then((groups) => { readyNames = groups; }, () => { readFailed = true; }).finally(() => { reading = null; redraw(); });
 }
 const readyName = (name) => readyNames?.flatMap(({ names }) => names).find((ready) => ready.name.toLowerCase() === oneLine(name).toLowerCase());
+/** While the list is open, a text that isn't a ready name may still become one. */
+const isUnfinished = () => draft.panel === 'names' && !readyName(draft.name);
 
 // ---------- the time ----------
 
@@ -95,7 +97,7 @@ function whenHtml(task) {
   const day = { name: 'day', value: draft.day ?? instanceDateKey(), min: () => instanceDateKey(task.created), max: () => instanceDateKey(), minError: TOO_EARLY, maxError: TOO_LATE, pick: (value) => { setTime({ day: value }); App.checkEventTime(); } };
   return `<div class="field-row"><div class="field"><label for="event-day-input">Date</label>${dateHtml('event-day', day)}</div>
     <div class="field"><label for="event-time">Time</label><input class="ctl" id="event-time" name="time" value="${esc(draft.time ?? clockTime(instanceNow()))}" placeholder="HH:MM" maxlength="5" inputmode="numeric" autocomplete="off" spellcheck="false" ${UIAction.on('input', 'eventTimeInput', UIAction.value)} ${UIAction.on('blur', 'checkEventTime')}></div></div>
-    <button type="button" class="event-now"${draft.time === null ? ' hidden' : ''} ${UIAction('setEventToNow')}>Now</button>`;
+    <button type="button" class="event-now" ${UIAction('setEventToNow')}>Now</button>`;
 }
 
 /** Whether the form has the place of `task`'s comment box. */
@@ -105,14 +107,13 @@ export const eventFormIsOpen = (task) => isFor(draft, task) && draft.open && can
 export function eventFormHtml(task) {
   if (!eventFormIsOpen(task)) return '';
   const { name, note, panel, sending } = draft, choosing = panel === 'names', held = sending ? ' readonly' : '';
-  // While the list is open, the text may still become any name.
   const chosen = !choosing && oneLine(name) ? readyName(name) ?? { starts: draft.starts, own: true } : null;
   const effect = !chosen || !movesClock(task) ? '' : chosen.own
     ? selectHtml('event-starts', { label: 'Effect', value: draft.starts, options: STARTS, disabled: sending, pick: (value) => { draft.starts = value; redraw(); } }) : esc(chosen.effect ?? '');
   return `<form class="cmt-new collaboration-composer event-form" novalidate aria-label="Log event" ${UIAction.on('submit', 'logEvent', UIAction.event)} ${UIAction.on('keydown', 'eventKey', UIAction.event)}>
     <div class="event-box"><div class="event-line">${chosen ? markHtml(chosen) : `<span class="event-mark" aria-hidden="true">${activityIcon('event')}</span>`}<input id="event-name" name="event" value="${esc(name)}" placeholder="Choose or type an event" aria-label="Event" maxlength="60" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="event-names" aria-expanded="${choosing}"${choosing && offered().length ? ` aria-activedescendant="event-option-${draft.active}"` : ''}${held} ${UIAction('openEventNames')} ${UIAction.on('input', 'eventNameInput', UIAction.value)}><button type="button" class="event-chip${timeError(task) ? ' is-wrong' : ''}" aria-controls="event-when" aria-expanded="${panel === 'when'}"${sending ? ' disabled' : ''} ${UIAction('toggleEventTime')}>${I.clock}<span class="sr-only">Time: </span><span>${esc(timeText())}</span>${I.chev}</button></div>
       <div class="event-line"><input id="event-note" name="note" value="${esc(note)}" placeholder="Add a note" aria-label="Note" maxlength="500" autocomplete="off"${held} ${UIAction.on('input', 'eventNoteInput', UIAction.value)}><span class="event-effect">${effect}</span></div></div>
-    <div class="comment-composer-actions"><button type="button" class="btn quiet event-switch" ${UIAction('cancelEvent', UIAction.event)}>Cancel</button><button type="submit" class="btn primary"${sending ? ' aria-disabled="true"' : oneLine(name) ? '' : ' disabled'}>Log event</button></div>
+    <div class="comment-composer-actions"><button type="button" class="btn quiet event-switch" ${UIAction('cancelEvent', UIAction.event)}>Cancel</button><button type="submit" class="btn primary"${!oneLine(name) ? ' disabled' : sending || isUnfinished() ? ' aria-disabled="true"' : ''}>Log event</button></div>
     <div class="pop event-names"${choosing ? '' : ' hidden'}>${choosing ? namesHtml(task) : ''}</div>
     <div class="pop event-when" id="event-when" role="group" aria-label="Time of the event"${panel === 'when' ? '' : ' hidden'}>${draft.time === null && panel !== 'when' ? '' : whenHtml(task)}</div>
   </form>`;
@@ -137,7 +138,6 @@ function redraw() {
   const next = elementFrom(eventFormHtml(task));
   for (const part of ['.event-box', '.comment-composer-actions', '.event-names']) patchInPlace(form.querySelector(part), next.querySelector(part));
   form.querySelector('.event-when').hidden = draft.panel !== 'when';
-  form.querySelector('.event-now')?.toggleAttribute('hidden', draft.time === null);
   fitPanel(); form.querySelector('.event-option.focus')?.scrollIntoView?.({ block: 'nearest' });
 }
 
@@ -151,7 +151,6 @@ function fitPanel() {
 
 /** Offer the names with `query` in them. The stage that comes first stays first while the list is open, so no name moves away under a key. */
 function offer(query) {
-  readNames();
   const current = taskById(draft.taskId)?.activity?.at(-1)?.place;
   if (draft.panel !== 'names') draft.stage = { queue: 'plan', done: 'ship' }[current] ?? current;
   Object.assign(draft, { panel: 'names', query, active: 0 });
@@ -184,7 +183,7 @@ function open(task, typed) {
 /** Give the comment box its place back, as for a reply. The form keeps its text. */
 export function closeEventForm() { if (draft?.open) { draft.open = false; place(); } }
 /** Drop the event with the page it was written on. One on its way waits, in case it can't be logged. */
-export function forgetEvent() { if (draft?.sending) kept = draft; draft = null; }
+export function forgetEvent() { if (draft?.sending) kept.push(draft); draft = null; }
 
 /** What the person typed in the form and hasn't logged. `sending` says that it is on its way. */
 export function eventDraft() {
@@ -192,37 +191,40 @@ export function eventDraft() {
   const { userId, taskId, interactionId, name, note, starts, day, time, sending } = draft;
   return { userId, taskId, interactionId, name, note, starts, day, time, sending };
 }
-/** Keep `event`, if there is one, for its writer's next sign-in. */
-export function restoreEventDraft(event) { if (event) kept = { ...event, sending: false }; }
+/** Keep `event`, if there is one, for its writer's next sign-in. One on its way waits already. */
+export function restoreEventDraft(event) { if (event && !event.sending) kept.push(event); }
 /**
  * Open the form of `task`, whose page shows, with the event that waits for it,
- * but not over what the person types there. Returns whether it did.
+ * but not while the person types. Returns whether it did.
  */
 export function resumeEvent(task) {
-  if (kept && me() && kept.userId !== me().id) kept = null;
-  if (!isFor(kept, task) || kept.sending || !canBoard() || eventDraft() || document.activeElement?.matches('.comment-composer-home :is(input,textarea)')) return false;
-  const event = kept; kept = null; open(task, event); return true;
+  if (me()) kept = kept.filter(({ userId }) => userId === me().id);
+  const event = kept.find((item) => isFor(item, task) && !item.sending);
+  if (!event || !canBoard() || eventDraft() || document.activeElement?.matches('input,textarea')) return false;
+  kept = kept.filter((item) => item !== event); open(task, event); return true;
 }
-// Leaving oneloop would lose the event that waits. While no one is signed in, that is anyone's.
-recovery.trackUnsaved(() => !!kept && (!me() || kept.userId === me().id), () => { draft = kept = null; });
+// Leaving oneloop would lose the events that wait. While no one is signed in, those are anyone's.
+recovery.trackUnsaved(() => kept.some(({ userId }) => !me() || userId === me().id), () => { draft = null; kept = []; });
 
 Object.assign(App, {
   // Log event and Cancel stand in the same place, so the second press of a double-click lands on the other one.
   openEventForm(ev, taskId) { const task = taskById(taskId); if (task && canBoard() && !(ev?.detail > 1) && !resumeEvent(task)) open(task); },
   cancelEvent(ev) {
     if (ev?.detail > 1) { write(); return; }
-    // Safari leaves the focus to the page when a button is pressed.
-    const { activeElement } = document, here = activeElement === document.body || formOnPage()?.contains(activeElement);
+    const here = formOnPage()?.contains(document.activeElement);
     draft = null; place(); if (here) focus('.comment-box .event-switch');
   },
   async logEvent(ev) {
     ev.preventDefault();
     const event = draft, task = taskById(event?.taskId), name = oneLine(event?.name ?? '');
-    if (!task || !name || event.sending || !recovery.ensureOnline()) return;
-    if (event.time !== null && !(App.validateFormDates(ev.currentTarget) && App.checkEventTime())) {
+    if (!task || !name || event.sending) return;
+    // A press picks what the list offers for it, as Enter does.
+    if (isUnfinished()) { document.querySelector('.event-option.focus')?.click(); return; }
+    if (!recovery.ensureOnline()) return;
+    if (!App.validateFormDates(ev.currentTarget) || event.time !== null && !App.checkEventTime()) {
       event.panel = 'when'; redraw(); focus('.event-when [aria-invalid]'); return;
     }
-    // With focus in it, the form keeps its place on screen as the activity above it changes.
+    // Safari leaves the focus to the page when a button is pressed. With focus in it, the form keeps its place on screen as the activity above it changes.
     if (document.activeElement === document.body) focus('.event-form [type=submit]');
     Object.assign(event, { sending: true, panel: null }); redraw();
     const saved = await collaborationController.logEvent({
@@ -230,7 +232,7 @@ Object.assign(App, {
       at: event.time === null ? null : instantAt(event.day, parseTime(event.time)) / 1000,
     });
     event.sending = false;
-    if (saved && kept === event) kept = null;
+    if (saved) kept = kept.filter((item) => item !== event);
     // The person left the page meanwhile, and maybe writes another event by now.
     if (draft !== event) { if (saved) App.toast('Event logged'); else resumeEvent(state.view === 'task' ? taskById(state.taskId) : null); return; }
     if (!saved) { redraw(); return; }
@@ -268,7 +270,11 @@ Object.assign(App, {
     if (draft.time !== null && !error) { draft.time = field.value = parseTime(draft.time); redraw(); }
     return !error;
   },
-  setEventToNow() { Object.assign(draft, { day: null, time: null }); closePanel(); focus('.event-chip'); },
+  setEventToNow() {
+    Object.assign(draft, { day: null, time: null });
+    // A wrong date goes with its field.
+    setHTML(document.getElementById('event-when'), ''); closePanel(); focus('.event-chip');
+  },
   eventKey(ev) {
     if (!draft || ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return;
     const { key, target } = ev, naming = target.id === 'event-name', choosing = naming && draft.panel === 'names', step = naming && { ArrowDown: 1, ArrowUp: -1 }[key];
@@ -285,8 +291,8 @@ Object.assign(App, {
   },
 });
 
-/** A press or focus elsewhere closes what stands open over the form. The calendar of its date belongs to it. */
-const leavePanel = ({ target }) => { if (draft?.panel && !target.closest?.(`.pop,[aria-controls="event-${draft.panel}"]`)) closePanel(); };
+/** A press or focus elsewhere closes what stands open over the form. The calendar of its date belongs to it, and Log event uses it. */
+const leavePanel = ({ target }) => { if (draft?.panel && !target.closest?.(`.pop,[aria-controls="event-${draft.panel}"],.event-form [type=submit]`)) closePanel(); };
 document.addEventListener('mousedown', (event) => {
   // The name keeps focus while its list is used.
   if (event.target.closest?.('.event-names')) event.preventDefault();

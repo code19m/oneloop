@@ -733,7 +733,7 @@ impl OneloopMcp {
     #[tool(
         output_schema = object_output_schema(),
         name = "read_activity",
-        description = "Read consolidated project or task activity with cursor pagination. A task's first page also says where its time went: `queuedMinutes` before anyone started it, `stages` with the visits to each stage and their minutes of work, of waiting and without activity, and the newest 100 `events` that people and agents logged, oldest first. Supply blockId and taskId for a bounded blocking episode referenced by an Inbox item.",
+        description = "Read consolidated project or task activity with cursor pagination. A task's first page also says where its time went: `queuedMinutes` in the queue, `stages` with how many `visits` each stage had and its minutes of work, of waiting and without activity, and the newest 100 `events` that people and agents logged, oldest first. Supply blockId and taskId for a bounded blocking episode referenced by an Inbox item.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

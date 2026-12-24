@@ -119,6 +119,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
     if(!task?.internalId)return {stale:true};
     const id=task.internalId,key=`${currentSession()}:${id}`,generation=++taskGeneration,expectedRoute=routeKey;
     taskController?.abort();taskController=new AbortController();
+    // A read that failed may have left either part out of date.
+    if(taskPages.get(id)?.error)readComments=readActivity=true;
     const page={commentsCursor:null,loaded:false,...taskPages.get(id),loading:true,error:false},{signal}=taskController;taskPages.set(id,page);
     const show=()=>facade?.taskPage?.(task.id,{loaded:page.loaded,loading:page.loading,error:page.error,commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
     const readPage=(cursor)=>transport.api.comments(id,{cursor,limit:50,signal,background});
@@ -338,8 +340,9 @@ export function installCollaborationController({ transport, recovery, eventSourc
   async function changeEvent(task,operation,payload,{expectedRevision=/** @type {number|undefined} */(undefined),interaction,done=/** @type {((task:any,event:any)=>void)|undefined} */(undefined),failed=(error)=>report(error,false)}){
     try{
       const response=await execute(operation,payload,{expectedRevision,interactionKey:`${operation}:${interaction}`});
-      const event=response.stale?null:(response.result.entities??[]).find((item)=>item?.entityType==='taskEvent');
-      if(!event)return null;
+      const event=(response.result.entities??[]).find((item)=>item?.entityType==='taskEvent')??null;
+      // After a new sign-in the change still stands, but its page is gone.
+      if(!event||response.stale)return event;
       await readActivityAgain(task);done?.(task,event);return event;
     }catch(error){failed(error);return null;}
   }

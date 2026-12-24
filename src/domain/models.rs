@@ -202,9 +202,8 @@ pub enum ActivityItem {
     Change(ActivityEvent),
 }
 
-/// Where a task's time went, for agents: the minutes before anyone started
-/// it, the time of each stage it was in, and its newest logged events, oldest
-/// first.
+/// Where a task's time went, for agents: the minutes in the queue, the time of
+/// each stage it was in, and its newest logged events, oldest first.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskTimes {

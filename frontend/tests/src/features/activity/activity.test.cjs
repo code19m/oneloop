@@ -22,6 +22,17 @@ const reviewed = () => [
   { place: 'review', entries: [event('result', '2026-12-23 16:40', 'Result ready', {}, { ...AGENT, running: 'waiting' })] },
 ];
 
+/** Each row of the list is 40 pixels tall. The list starts 100 pixels down the page, whose view is 200 tall. */
+const ROW = 40, layout = w => {
+  w.Element.prototype.getBoundingClientRect = function () {
+    const feed = w.document.querySelector('.activity-feed'), start = 100 - (feed?.closest('.task-page').scrollTop ?? 0), end = start + (feed?.children.length ?? 0) * ROW;
+    const [top, bottom] = this.matches('.task-page') ? [0, 200] : this === feed ? [start, end] : this.matches('.comment-composer-home') ? [end, end + 100]
+      : this.parentElement === feed ? [0, 1].map(edge => start + ([...feed.children].indexOf(this) + edge) * ROW) : [0, 0];
+    return { top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top };
+  };
+  Object.defineProperties(w.Element.prototype, { clientHeight: { get: () => 200 }, scrollHeight: { get: () => 2000 }, scrollTo: { value({ top }) { this.scrollTop = top; } } });
+};
+
 /** The page of a task with `activity`, on 23 December 2026 at 16:47:30, in UTC. */
 function activityPage(activity, { comments = [], prepare, ...options } = {}) {
   const clock = { now: at('2026-12-23 16:47') + 30_000 };
@@ -83,6 +94,7 @@ test('a press on a row shows what happened in it, with the time of each event, w
   alone.toggle('planning').click();
   assert.deepEqual(alone.lines(), ['Today', 'Plan | Taylor Wu | Work 5m', '09:00 | Planning started', 'Build | Work 3m', '09:05 | Implementation started']);
   assert.equal(alone.d.querySelector('.activity-feed').classList.contains('has-waiting'), false);
+  alone.change(reviewed()); assert.equal(alone.d.querySelector('.activity-feed').classList.contains('has-waiting'), true, 'also once the first one comes');
 });
 
 test('Expand all opens every row, and Collapse all closes them', () => {
@@ -119,7 +131,11 @@ test('a row with more than 12 events shows the last 10 until the person asks for
   t.change(events(18)); assert.equal(earlier(), 'Show 7 earlier events', 'an event that arrives pushes none away');
   t.row('earlier-e0').querySelector('button').click();
   assert.equal(earlier(), undefined); assert.equal(t.keys().filter(key => key.startsWith('event-')).length, 18);
-  assert.equal(activityPage(events(12)).row('earlier-e0'), undefined);
+  t.toggle('e0').click(); t.toggle('e0').click(); assert.equal(earlier(), 'Show 8 earlier events', 'a row that opens again shows the last ones');
+  t.change([...events(18), { place: 'test', entries: [event('testing', '2026-12-23 10:40', 'Tests started')] }]); assert.equal(earlier(), 'Show 8 earlier events');
+  t.foldAll().click(); assert.equal(earlier(), undefined, 'Expand all shows all of them');
+  t.toggle('e0').click(); t.toggle('e0').click(); t.toggle('e0').click(); t.change(events(12)); t.toggle('e0').click();
+  assert.equal(earlier(), undefined, 'and 12 always show');
 });
 
 test('comments stand where they were written, among the open rows and between the closed ones', () => {
@@ -138,6 +154,8 @@ test('rows stand in the order of their seconds: a comment comes before an event 
     ['a comment right after a move', [card('move', '2026-12-23 11:00:20', 'Moved to In Progress')], [['reply', '2026-12-23 11:00:21']], ['event-move', 'comment-reply']],
     ['a comment right before an event of the same minute', [event('now', '2026-12-23 11:00:20', 'Tests passed', {}, late('2026-12-23 11:00:20'))], [['ready', '2026-12-23 11:00:19']], ['comment-ready', 'event-now']],
     ['a comment within the minute that an event was given', [event('given', '2026-12-23 11:00', 'Tests passed', {}, late('2026-12-23 11:09:05'))], [['within', '2026-12-23 11:00:40'], ['after', '2026-12-23 11:01']], ['comment-within', 'event-given', 'comment-after']],
+    ['a comment written after an event was logged within its own minute', [event('given', '2026-12-23 11:00', 'Tests passed', {}, late('2026-12-23 11:00:10'))], [['before', '2026-12-23 11:00:05'], ['after', '2026-12-23 11:00:20']], ['comment-before', 'event-given', 'comment-after']],
+    ['also one with a second still to come', [event('given', '2026-12-23 11:00:30', 'Tests passed', {}, late('2026-12-23 11:00:10'))], [['after', '2026-12-23 11:00:20']], ['event-given', 'comment-after']],
     ['a change before the silence of the event before it', [
       event('coding', '2026-12-22 23:10', 'Implementation started', { work: 120, noActivity: 30 }, { silentAt: at('2026-12-23 01:10') }),
       card('file', '2026-12-22 23:40', 'Attached plan.html', {}, { kind: 'change' }), event('passed', '2026-12-23 01:40', 'Tests passed', { work: 5 }),
@@ -181,18 +199,21 @@ test('the strip compares the stages on one scale, and the legend adds up all of 
   ]);
   assert.equal(t.d.querySelector('.activity-legend').textContent, 'Work 3h 15m Waiting 8h 17m No activity 1h');
   const cell = name => t.stage(name), text = name => cell(name).textContent.replace(/\s+/g, ' ').trim(), bar = name => [...cell(name).querySelectorAll('.stage-bar i')].map(part => [part.className, parseFloat(part.style.flexBasis)]);
-  assert.equal(text('Plan'), 'Plan 2× Work 1h Waiting 50m'); assert.equal(cell('Plan').dataset.tip, 'Work 1h · Waiting 50m · 2 times');
-  assert.equal(text('Build'), 'Build Work 2h 15m No activity 1h'); assert.equal(text('Review'), 'Review Current stage – Waiting 7h 27m');
+  assert.equal(text('Plan'), 'Plan 2× 1h Waiting 50m'); assert.equal(cell('Plan').dataset.tip, 'Work 1h · Waiting 50m · 2 times');
+  // A screen reader hears all of a stage at once, also what only its color or its tip says.
+  assert.deepEqual(['Plan', 'Build', 'Review'].map(name => cell(name).getAttribute('aria-label')), ['Plan, Work 1h · Waiting 50m · 2 times', 'Build, Work 2h 15m · No activity 1h', 'Review, current stage, Waiting 7h 27m']);
   // Review is the longest, with 447 minutes.
   assert.deepEqual(bar('Review'), [['is-waiting', 100]]); assert.deepEqual(bar('Build'), [['is-work', 30.2], ['is-silent', 13.42]]);
   assert.deepEqual(['Test', 'Ship'].map(name => [cell(name).tagName, text(name)]), [['DIV', 'Test'], ['DIV', 'Ship']], 'a stage that the task was never in opens nothing');
   assert.equal(activityPage(reviewed().slice(0, 1)).d.querySelector('.activity-stages'), null, 'a task that only waited in the queue has no strip');
 });
 
-test('a press on a stage opens every time in it, marks them and goes to the first', () => {
+test('a press on a stage opens every time in it, marks them and goes to the first, with its events', () => {
   const [queue, plan, build, review] = reviewed();
-  const t = activityPage([queue, plan, build, { place: 'plan', entries: [event('again', '2026-12-23 09:00', 'Plan changes requested', { work: 20 })] }, review]);
+  const t = activityPage([queue, plan, build, { place: 'plan', entries: [event('again', '2026-12-23 09:00', 'Plan changes requested', { work: 20 })] }, review], { setup: layout });
   t.stage('Plan').click();
+  // Its row is the third of the list, and its two events after it end 300 pixels down the page.
+  assert.equal(t.d.querySelector('.task-page').scrollTop, 100);
   for (const id of ['planning', 'again']) { assert.equal(t.toggle(id).getAttribute('aria-expanded'), 'true'); assert(t.row(`visit-${id}`).classList.contains('is-found')); }
   assert.equal(t.d.activeElement, t.toggle('planning')); assert.equal(t.toggle('progress').getAttribute('aria-expanded'), 'false');
 });
@@ -209,6 +230,8 @@ test('while the page is open, the time of what runs goes on each minute, until i
   minute(); assert.deepEqual(state(), ['Build | Taylor Wu | Work 2h', 'Work 2h', 'is-work']);
   minute(); assert.deepEqual(state(), ['Build | Taylor Wu No activity 1m | Work 2h', 'Work 2h No activity 1m', 'is-silent']);
   assert.equal(t.lines().at(-1), '16:48 | No activity | 1m'); assert.equal(t.row('visit-coding'), row, 'its row stays');
+  t.change([{ place: 'done', entries: [card('done', '2026-12-23 16:49', 'Moved to Done')] }]);
+  assert.equal(timers.filter(([, delay]) => delay === 30_000).length, 0, 'once nothing runs, nothing counts on');
 });
 
 test('people remove events only where they may: their own, or any as an admin, and never the card\'s own changes', () => {
@@ -225,29 +248,23 @@ test('focus stays on what the person uses while the list changes, and goes to th
   const [queue, plan, build, review] = reviewed();
   build.entries[1].minutes.work = 60; t.change([queue, plan, build, review]);
   assert.equal(t.d.activeElement, button); assert.equal(remove('passed'), button);
-  // The event is gone: the one above it stands nearest.
+  // The event is gone: its row takes the focus. On the × of the event above, the next press would remove that one too.
   build.entries.pop(); t.change([queue, plan, { ...build, entries: [...build.entries] }, review]);
-  assert.equal(t.d.activeElement, remove('coding'));
+  assert.equal(t.d.activeElement, t.toggle('progress'));
+  const held = new t.w.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }); t.d.activeElement.dispatchEvent(held);
+  assert(held.defaultPrevented, 'the Enter that removed it, still held, presses nothing');
   // Its whole row goes, and with it everything that stood there.
   remove('ready').focus(); t.change([queue, { place: 'build', entries: [card('progress', '2026-12-22 09:30', 'Moved to In Progress')] }]);
   assert.equal(t.d.activeElement, t.toggle('created'));
 });
 
 test('what the person looks at stays where it is on screen as the list above it changes', () => {
-  // Each row of the list is 40 pixels tall. The list starts 100 pixels down the page, whose view is 200 tall.
-  const ROW = 40, layout = w => {
-    w.Element.prototype.getBoundingClientRect = function () {
-      const feed = w.document.querySelector('.activity-feed'), start = 100 - (feed?.closest('.task-page').scrollTop ?? 0), end = start + (feed?.children.length ?? 0) * ROW;
-      const [top, bottom] = this.matches('.task-page') ? [0, 200] : this === feed ? [start, end] : this.matches('.comment-composer-home') ? [end, end + 100]
-        : this.parentElement === feed ? [0, 1].map(edge => start + ([...feed.children].indexOf(this) + edge) * ROW) : [0, 0];
-      return { top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top };
-    };
-  };
   const [queue, plan, build, review] = reviewed(), early = event('early', '2026-12-22 09:35', 'Spike started', { work: 5 });
   for (const [label, scrollTop, writes, change, moved] of [
     ['reading further down, with an event more above', 300, false, () => [queue, { ...plan, entries: [plan.entries[0], early, plan.entries[1]] }, build, review], ROW],
     ['reading further down, with an event more below', 180, false, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], 0],
-    ['at the start of the list', 60, false, () => [queue, { ...plan, entries: [plan.entries[0], early, plan.entries[1]] }, build, review], 0],
+    ['reading further down, where the first event in view goes', 300, false, () => [queue, { ...plan, entries: [plan.entries[0]] }, build, review], -ROW],
+    ['at the start of the list, with a day more above', 60, false, () => [{ place: 'queue', entries: [card('created', '2026-12-21 09:00', 'Created')] }, plan, build, review], 0],
     ['writing in the comment box', 500, true, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], ROW],
     ['writing in a comment box that is out of view', 60, true, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], 0],
   ]) {
@@ -296,10 +313,13 @@ test('Retry reads the activity again and hands its focus to what came', async ()
 test('a link to a block that is resolved opens the row that it happened in and gives it focus', () => {
   let facade;
   const [queue, , build] = reviewed(); build.entries.splice(1, 0, card('blocked', '2026-12-22 11:02', 'Blocked', {}, { blockId: 'block-1', note: 'Waiting for keys' }));
+  // So many events that the block would wait behind "Show earlier events".
+  build.entries.push(...Array.from({ length: 12 }, (_, index) => event(`step${index}`, `2026-12-22 14:${10 + index}`, 'Commit pushed', { work: 1 })));
   const t = activityPage([queue, build, { place: 'done', entries: [card('done', '2026-12-22 15:00', 'Moved to Done')] }], {
     prepare: (_D, w) => { const { bind } = w.OneloopCollaboration; w.OneloopCollaboration.bind = (app, value) => { facade = value; return bind(app, value); }; },
   });
   assert.equal(t.row('event-blocked'), undefined);
   facade.target({ blockId: 'block-1' }); t.A.refresh();
   assert.equal(t.d.activeElement, t.row('event-blocked')); assert(t.d.activeElement.classList.contains('is-found'));
+  assert.equal(t.row('earlier-progress').textContent, 'Show 1 earlier event');
 });

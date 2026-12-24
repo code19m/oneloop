@@ -17,8 +17,8 @@ const TASK_EVENTS_MAX: i64 = 500;
 const EVENT_NOTE_MAX: usize = 500;
 
 /// Deleted events that the Undo window no longer needs, a batch at a time.
-const PURGE_SQL: &str = "DELETE FROM task_events WHERE id IN
-    (SELECT id FROM task_events WHERE deleted_at<=?1 ORDER BY deleted_at LIMIT ?2)";
+const PURGE_SQL: &str = "DELETE FROM task_events WHERE rowid IN
+    (SELECT rowid FROM task_events WHERE deleted_at<=?1 ORDER BY deleted_at LIMIT ?2)";
 const PURGE_BATCH: usize = 500;
 
 /// A logged event, deleted or not, with the project of its task.
@@ -80,6 +80,21 @@ fn record(
     )
 }
 
+/// Refuses another event on a task that has as many as it holds.
+fn require_room(tx: &Transaction<'_>, task_id: &str) -> AppResult<()> {
+    let events: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM task_events WHERE task_id=?1 AND deleted_at IS NULL",
+        [task_id],
+        |row| row.get(0),
+    )?;
+    if events >= TASK_EVENTS_MAX {
+        return Err(AppError::PreconditionFailed(format!(
+            "a task can have at most {TASK_EVENTS_MAX} logged events"
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn log_task_event(
     tx: &Transaction<'_>,
     actor: &Actor,
@@ -100,16 +115,17 @@ pub(super) fn log_task_event(
         (None, starts) => (name, starts.map(Effect::from)),
     };
     let note = text::optional(&input.note, "note", EVENT_NOTE_MAX)?;
-    let (created_at, events): (i64, i64) = tx.query_row(
-        "SELECT created_at,
-                (SELECT COUNT(*) FROM task_events WHERE task_id=tasks.id AND deleted_at IS NULL)
-         FROM tasks WHERE id=?1",
+    let created_at: i64 = tx.query_row(
+        "SELECT created_at FROM tasks WHERE id=?1",
         [&task_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| row.get(0),
     )?;
     let at = input.at.unwrap_or(now);
     if minute(at) > minute(now) {
-        return Err(AppError::validation("at", "can't be in the future"));
+        return Err(AppError::validation(
+            "at",
+            "is in Unix seconds and can't be in the future",
+        ));
     }
     if minute(at) < minute(created_at) {
         return Err(AppError::validation(
@@ -117,11 +133,7 @@ pub(super) fn log_task_event(
             "can't be before the task was created",
         ));
     }
-    if events >= TASK_EVENTS_MAX {
-        return Err(AppError::PreconditionFailed(format!(
-            "a task can have at most {TASK_EVENTS_MAX} logged events"
-        )));
-    }
+    require_room(tx, &task_id)?;
     let id = Uuid::now_v7().to_string();
     let activity = record(
         tx,
@@ -205,6 +217,7 @@ pub(super) fn restore_task_event(
     };
     check_revision(expected, before.revision)?;
     require_undo_window("event", deleted_at, now)?;
+    require_room(tx, &before.task_id)?;
     let revision = expected + 1;
     tx.execute(
         "UPDATE task_events SET deleted_at=NULL,revision=?1 WHERE id=?2 AND revision=?3",
@@ -243,7 +256,10 @@ mod tests {
     fn the_purge_reads_only_deleted_events() {
         let (_root, connection) = migrated_connection();
         let plan = query_plan(&connection, PURGE_SQL);
-        assert!(plan.contains("task_events_deleted_idx"), "{plan}");
+        assert!(
+            plan.contains("task_events_deleted_idx") && !plan.contains("SCAN"),
+            "{plan}"
+        );
     }
 
     #[tokio::test]

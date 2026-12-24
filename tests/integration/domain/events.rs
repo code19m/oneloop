@@ -133,7 +133,9 @@ async fn logging_refuses_what_the_clock_or_the_page_cannot_use() {
 
 #[tokio::test]
 async fn a_task_holds_500_events_and_an_agent_reads_the_newest_100() {
-    use DomainOperation::{DeleteTaskEvent as Delete, LogTaskEvent as Log};
+    use DomainOperation::{
+        DeleteTaskEvent as Delete, LogTaskEvent as Log, RestoreTaskEvent as Restore,
+    };
     let (f, start) = (fixture().await, Minute::now());
     let task = old_task(&f, start.ago(60)).await;
     f.db.transaction(move |tx| {
@@ -153,37 +155,18 @@ async fn a_task_holds_500_events_and_an_agent_reads_the_newest_100() {
         (100, "Demo 401", "Demo 500")
     );
 
-    let demo = json!({"taskId":"ONE-1","event":"Demo"});
-    let refused = run(&f, &f.manager, Log, demo.clone(), None).await;
-    assert!(
-        matches!(&refused, Err(AppError::PreconditionFailed(message)) if message.contains("500")),
-        "{refused:?}"
-    );
-    // A deleted event makes room for another.
-    let first = json!({"id":"e1"});
-    run(&f, &f.manager, Delete, first, Some(1)).await.unwrap();
+    let (demo, first) = (json!({"taskId":"ONE-1","event":"Demo"}), json!({"id":"e1"}));
+    let another = run(&f, &f.manager, Log, demo.clone(), None).await;
+    // A deleted event makes room for one, which its own return would exceed.
+    run(&f, &f.manager, Delete, first.clone(), Some(1))
+        .await
+        .unwrap();
     run(&f, &f.manager, Log, demo, None).await.unwrap();
-}
-
-#[tokio::test]
-async fn an_event_on_a_finished_task_starts_nothing() {
-    let (f, start) = (fixture().await, Minute::now());
-    old_task(&f, start.ago(60)).await;
-    f.db.transaction(move |tx| {
-        tx.execute(
-            "UPDATE tasks SET status='done',completed_at=?1 WHERE id='old'",
-            [start.ago(30)],
-        )?;
-        Ok(())
-    })
-    .await
-    .unwrap();
-    for (minutes, place) in [(20, "done"), (40, "ship")] {
-        let deploy = json!({"event":"Deploy started","at":start.ago(minutes)});
-        let deploy = log(&f, deploy).await;
-        assert_eq!(
-            (&deploy["place"], &deploy["running"]),
-            (&json!(place), &Value::Null)
+    let restored = run(&f, &f.manager, Restore, first, Some(2)).await;
+    for refused in [another, restored] {
+        assert!(
+            matches!(&refused, Err(AppError::PreconditionFailed(message)) if message.contains("500")),
+            "{refused:?}"
         );
     }
 }

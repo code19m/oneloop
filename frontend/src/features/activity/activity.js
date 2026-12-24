@@ -186,11 +186,12 @@ function eventRow(view, entry, { timed, said }) {
 const silenceRow = (view, entry, at, minutes) => `<div class="feed-row feed-event is-silent" data-feed-key="silence-${esc(entry.id)}">${timeHtml(view, at)}<span class="feed-dot">${activityIcon('queue', 10)}</span><span class="feed-main"><span class="feed-what" data-tip="${esc(SILENCE_TIP)}">No activity</span></span><span class="feed-work">${duration(minutes)}</span><span class="waiting-time"></span></div>`;
 
 /**
- * Until when a comment stands before `entry`. A time that someone gave to the
- * minute leaves room for what was written within it, as on the server.
+ * Until when a comment stands before `entry`, as on the server: a time that
+ * someone gave to the minute leaves room for what was written within it, but
+ * nothing happened after it was logged.
  * @param {ActivityEntry} entry
  */
-const commentsUntil = ({ at, loggedAt }) => at % MINUTE || loggedAt === null || loggedAt === at ? at : at + MINUTE - 1;
+const commentsUntil = ({ at, loggedAt }) => loggedAt === null ? at : Math.min(at % MINUTE ? at : at + MINUTE - 1, loggedAt);
 
 /** The rows of the list. @param {ActivityView} view @param {ShownVisit[]} visits @returns {Row[]} */
 function feedRows(view, visits) {
@@ -265,10 +266,9 @@ function summaryHtml(view, visits) {
     if (!count) return `<div class="stage-cell"><span class="stage-label">${label}</span></div>`;
     const tip = [...kinds.filter((kind) => time[kind]).map((kind) => `${KINDS[kind][0]} ${duration(time[kind])}`), ...(count > 1 ? [`${count} times`] : [])].join(' · ');
     const bar = kinds.filter((kind) => time[kind]).map((kind) => `<i class="${KINDS[kind][1]}" style="flex-basis:${(time[kind] * 100 / longest).toFixed(2)}%"></i>`);
-    return `<button type="button" class="stage-cell" data-stage="${esc(stage)}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span class="stage-label">${label}${count > 1 ? ` <small>${count}×</small>` : ''}${
-      latest?.place === stage && pace ? ` <span class="stage-now is-${pace}"><span class="sr-only">Current stage</span></span>` : ''
-    }</span> <b>${time.work ? `<span class="sr-only">Work </span>${duration(time.work)}` : '<span aria-hidden="true">–</span>'}</b> ${total.waiting ? waitingHtml(time.waiting) : ''}${
-      time.noActivity ? `<span class="sr-only"> No activity ${duration(time.noActivity)}</span>` : ''}<span class="stage-bar" aria-hidden="true">${bar.join('')}</span></button>`;
+    const now = latest?.place === stage ? pace : null, name = [STAGES[stage], now && 'current stage', tip].filter(Boolean).join(', ');
+    return `<button type="button" class="stage-cell" data-stage="${esc(stage)}" aria-label="${esc(name)}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span class="stage-label">${label}${count > 1 ? ` <small>${count}×</small>` : ''}${
+      now ? ` <span class="stage-now is-${now}"></span>` : ''}</span> <b>${time.work ? duration(time.work) : '–'}</b> ${total.waiting ? waitingHtml(time.waiting) : ''}<span class="stage-bar">${bar.join('')}</span></button>`;
   });
   const retry = `<button type="button" class="btn quiet" ${UIAction('retryTaskActivity', view.taskId)}>Retry</button>`;
   const notice = view.error ? `<div class="access-note" role="alert">Could not ${visits.length ? 'refresh' : 'load'} activity. ${retry}</div>` : view.loaded ? '' : '<div class="access-note" role="status">Loading activity…</div>';
@@ -351,7 +351,8 @@ export function refreshActivity(view, { comments = false } = {}) {
   if (active && focusedRow) keepFocus(active, focusedRow, before);
   // At the end of the page, a list that got shorter moved the page at once. It moves along with the list instead.
   if (Math.abs(moved) < 1) UIMotion.height(feed, listRect.height);
-  page.scrollTop = scrollTop + moved;
+  // Any write ends a scroll that is still on its way, such as to what an Inbox item leads to.
+  if (page.scrollTop !== scrollTop + moved) page.scrollTop = scrollTop + moved;
   if (gone.length <= 20) fadeOutRows(feed, gone, { listRect: feed.getBoundingClientRect(), viewport: feed.closest('.content')?.getBoundingClientRect(), height: listRect.height });
   UIMotion.reflow(feed, '[data-feed-key]', 'data-feed-key', places);
   runClock(view);
@@ -362,8 +363,8 @@ const alike = (row, control) => /** @type {HTMLElement[]} */ ([...row?.querySele
 
 /**
  * Give focus back to `active`, which was in `row`: to it, to its like in the
- * row drawn anew, or once that is gone, to the nearest button above, else to
- * the first thing in the list that takes it.
+ * row drawn anew, or once that is gone, to the nearest button above that takes
+ * nothing away, else to the first thing in the list that takes focus.
  * @param {HTMLElement} active @param {HTMLElement} row @param {HTMLElement[]} before the rows as they were
  */
 function keepFocus(active, row, before) {
@@ -371,7 +372,7 @@ function keepFocus(active, row, before) {
   if (!active.isConnected) {
     const above = before.slice(0, before.indexOf(row) + 1).map((item) => activityRow(item.dataset.feedKey)), again = above.at(-1);
     target = active.matches('[data-comment]') ? again?.querySelector('[data-comment]') : alike(again, active)[alike(row, active).indexOf(active)];
-    target ??= above.map((item) => item?.querySelector('button')).findLast(Boolean) ?? feedOnPage()?.querySelector('button,[data-comment]');
+    target ??= above.map((item) => /** @type {HTMLElement|null|undefined} */ (item?.querySelector('button:not(.feed-remove)'))).findLast(Boolean) ?? feedOnPage()?.querySelector('button,[data-comment]');
   }
   target?.focus({ preventScroll: true });
 }
@@ -397,9 +398,11 @@ export function installActivityControls(doc, page) {
     else pressed.forEach(openVisit);
     page.refresh();
     if (!stage) return;
-    // Every time in the stage shows for a moment, and the page goes to the first.
-    const rows = pressed.map(({ entries: [first] }) => activityRow(`visit-${first.id}`));
-    rows.forEach((row) => row && UIMotion.flash(row)); UIMotion.scrollInTask(rows[0]);
+    // Every time in the stage shows for a moment, and the page goes to the first, with its events.
+    const rows = pressed.map(({ entries: [first] }) => activityRow(`visit-${first.id}`)), last = pressed[0]?.inside.at(-1);
+    rows.forEach((row) => row && UIMotion.flash(row)); UIMotion.scrollInTask(rows[0], { end: last && activityRow(`event-${last.id}`) });
     /** @type {HTMLElement|null|undefined} */ (rows[0]?.querySelector('.feed-toggle'))?.focus({ preventScroll: true });
   });
+  // A held Enter would go on to press what has the focus by then.
+  doc.addEventListener('keydown', (event) => { if (event.repeat && event.key === 'Enter' && /** @type {Element} */ (event.target).closest?.('.activity-feed button')) event.preventDefault(); });
 }

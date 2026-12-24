@@ -69,6 +69,29 @@ test('large lists skip per-row layout measurement and motion', () => {
   assert.equal(measured, 0); assert.equal(animated, 0);
 });
 
+test('the page of a task scrolls until an element shows, with what follows it as far as that fits', () => {
+  const { d, state, UIMotion } = motion('<div class="task-page"><div class="activity-feed"><div data-feed-key="row"><b></b></div><i></i></div></div>');
+  const page = d.querySelector('.task-page'), feed = page.firstChild, row = feed.firstChild, place = (element, top, bottom) => { element.getBoundingClientRect = () => ({ top, bottom, height: bottom - top }); };
+  // The page shows 200 pixels from 500 on.
+  let to; Object.defineProperties(page, { clientHeight: { value: 200 }, scrollHeight: { value: 2000 }, scrollTo: { value: ({ top }) => { to = top; } } }); page.scrollTop = 500; place(page, 0, 200);
+  for (const [label, [top, bottom], end, options, expected] of [
+    ['it shows already', [50, 90], null, {}, undefined],
+    ['it is above', [-60, -20], null, {}, 440],
+    ['it is below', [250, 290], null, {}, 590],
+    ['the end of what follows is below', [100, 140], 260, {}, 560],
+    ['more follows than fits', [100, 140], 500, {}, 600],
+    ['it goes to the middle', [50, 90], null, { center: true }, 470],
+  ]) {
+    to = undefined; place(row.firstChild, top, bottom); if (end) place(feed.lastChild, 0, end);
+    UIMotion.scrollInTask(row.firstChild, { ...options, end: end && feed.lastChild }); assert.equal(to, expected, label);
+  }
+  // The list still grows, and the row still moves to its place.
+  for (const [moving, name] of [[feed, 'list'], [row, 'row']]) {
+    UIMotion.animate(moving, []); place(row.firstChild, 0, 40); state.animations.at(-1).cancel = () => place(row.firstChild, 300, 340);
+    UIMotion.scrollInTask(row.firstChild); assert.equal(to, 640, `where the ${name} puts it in the end`);
+  }
+});
+
 test('a ghost keeps the look of its element but takes no input and has no IDs, names, data or handlers', () => {
   const { d, UIMotion } = motion('<div id="card" class="card" data-task="T-1" data-action="openTask" data-args="[1]" draggable="true"><button id="move" name="move" onclick="App.logout()" data-tip="Move" aria-label="Move T-1">Move</button></div>');
   const ghost = UIMotion.ghost(d.getElementById('card'));

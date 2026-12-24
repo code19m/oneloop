@@ -17,8 +17,7 @@ CREATE TABLE task_events (
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0)
 ) STRICT;
 
--- A task's events in the order they happened.
-CREATE INDEX task_events_task_idx ON task_events(task_id, happened_at, id);
+CREATE INDEX task_events_task_idx ON task_events(task_id);
 
 -- A removed event stays for its Undo, until the purge finds it here.
 CREATE INDEX task_events_deleted_idx ON task_events(deleted_at) WHERE deleted_at IS NOT NULL;

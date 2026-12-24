@@ -45,11 +45,12 @@ function eventPage(values = {}, { prepare, api, ...options } = {}) {
     key(key, values = {}) { const press = new t.w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...values }); t.d.activeElement.dispatchEvent(press); return press.defaultPrevented; },
     /** Open the form once the page has loaded, and with `name` choose it. */
     async open(name) { await settle(); $('.comment-box .event-switch').click(); await settle(); if (name) { page.type(field('name'), name); page.key('Enter'); } },
-    submit: () => $('.event-form [type=submit]').click(),
+    /** Press Log event with the mouse, which first presses its button down. */
+    submit: () => ['mousedown', 'click'].forEach(type => $('.event-form [type=submit]').dispatchEvent(new t.w.MouseEvent(type, { bubbles: true, cancelable: true }))),
     /** Press Log event or Cancel, which stand in the same place. A double-click ends with a press whose `detail` is 2. */
     turn(detail = 1) { const button = $('.comment-composer-home > :not([hidden]) .event-switch'); button.focus(); button.dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, detail })); },
-    /** Give the last command an answer that never came. */
-    async fail() { t.commands.at(-1).reject(new t.w.TestApiError('Unable to reach oneloop', { code: 'network_error', uncertain: true })); await settle(); },
+    /** Give a command, or the last one, an answer that never came. */
+    async fail(command = t.commands.at(-1)) { command.reject(new t.w.TestApiError('Unable to reach oneloop', { code: 'network_error', uncertain: true })); await settle(); },
     /** What a screen reader says now. */
     async said() { await new Promise(resolve => t.w.requestAnimationFrame(resolve)); return $('[data-announce=polite]').textContent; },
     /** The server logs the event of the last command. */
@@ -94,6 +95,15 @@ test('the list offers the ready names with the typed text in them, and the text 
   assert.equal(t.form().querySelector('b'), null);
 });
 
+test('Log event picks what the list offers for an unfinished name, as Enter does, and logs a finished one', async () => {
+  const t = eventPage(); await t.open(); const send = t.$('.event-form [type=submit]'), isGray = () => send.getAttribute('aria-disabled') === 'true';
+  t.type(t.field('name'), 'passed'); assert(isGray()); t.submit();
+  assert.equal(t.commands.length, 0); assert.equal(t.field('name').value, 'Tests passed'); assert.equal(t.offered(), null); assert.equal(t.d.activeElement, t.field('note')); assert(!isGray());
+  t.type(t.field('name'), 'Soak test'); assert(isGray()); t.submit(); assert.equal(t.effect(), 'EffectStarts nothing'); assert.equal(t.commands.length, 0);
+  t.type(t.field('name'), 'tests failed'); assert(t.offered()); assert(!isGray(), 'the whole of a ready name'); t.submit();
+  assert.equal(t.commands[0].payload.event, 'tests failed');
+});
+
 test('arrow keys move through the names, Enter picks one, and a held or composing Enter does nothing', async () => {
   const t = eventPage(); await t.open();
   const active = () => t.d.getElementById(t.field('name').getAttribute('aria-activedescendant')), names = t.offered().length;
@@ -116,7 +126,11 @@ test('an event is sent once, and then shows in the list, marked, while the comme
   assert.deepEqual([t.commands[0].operation, t.commands[0].payload], ['task.event.log', { taskId: 'bir-079', event: 'Tests passed', note: '214 tests' }]);
   assert(t.field('name').readOnly && t.field('note').readOnly && t.$('.event-chip').disabled); assert.deepEqual([t.d.activeElement, send.disabled, send.getAttribute('aria-disabled')], [send, false, 'true']);
   send.click(); assert.equal(t.commands.length, 1);
-  await t.accept(); assert.equal(await t.said(), 'Event logged');
+  // Its row comes below what shows of the page, which goes there.
+  let shows; const box = (top, height) => ({ top, height, bottom: top + height, left: 0, right: 0, width: 0 }), { prototype } = t.w.Element;
+  prototype.getBoundingClientRect = function () { return this.matches('.task-page') ? box(0, 200) : this.matches('[data-feed-key="event-new"]') ? box(300, 40) : box(0, 0); };
+  Object.defineProperties(prototype, { clientHeight: { get: () => 200 }, scrollHeight: { get: () => 1000 }, scrollTo: { value: ({ top }) => { shows = top; } } });
+  await t.accept(); assert.equal(await t.said(), 'Event logged'); assert.equal(shows, 140);
   const row = t.$('[data-feed-key="event-new"]'); assert.match(row.textContent, /Tests passed 214 tests/); assert(row.classList.contains('is-found'));
   assert.equal(t.form(), null); assert.equal(t.$('.comment-box').hidden, false); assert.equal(t.d.activeElement, t.$('.comment-box .event-switch'));
   await t.open(); assert.equal(t.field('name').value, '', 'the next event starts empty');
@@ -139,9 +153,9 @@ test('a name of one\'s own can start a stage or a wait, which a ready name decid
 });
 
 test('an event happens now unless the person sets its time, from the task\'s creation until now', async () => {
-  const now = { time: '', chip: 'Now', at: undefined };
-  for (const { day, time, chip = time, at: instant, error } of [
-    now,
+  const t = eventPage(), wrong = () => t.$('.event-when [aria-invalid=true]');
+  for (const { day, time, chip = time ?? 'Now', at: instant, error } of [
+    {},
     { time: '16:00', at: '2026-12-23 16:00' },
     { time: '0905', chip: '09:05', at: '2026-12-23 09:05' },
     { time: '8:05', chip: '08:05', at: '2026-12-23 08:05' },
@@ -150,21 +164,22 @@ test('an event happens now unless the person sets its time, from the task\'s cre
     { day: '2026-12-22', time: '09:00', chip: 'Dec 22, 09:00', at: '2026-12-22 09:00' },
     { day: '2026-12-22', time: '08:59', chip: 'Dec 22, 08:59', error: 'Time can’t be before the task was created.' },
     { time: '24:00', error: 'Enter a time such as 14:30.' },
+    { day: '2026-12-24', error: 'Time can’t be in the future.' },
+    { day: '2026-12-21', error: 'Time can’t be before the task was created.' },
+    { day: '2026-13-40', error: 'Enter a valid date in YYYY-MM-DD format.' },
   ]) {
-    const t = eventPage(), label = `${day ?? ''} ${time}`; await t.open('Tests passed');
-    if (time) {
-      t.$('.event-chip').click(); assert.equal(t.d.activeElement, t.field('time')); assert.equal(t.field('time').value, '16:47');
-      if (day) { const date = t.$('#event-day-input'); t.type(date, day); date.blur(); }
-      t.type(t.field('time'), time);
-    }
+    const label = `${day ?? ''} ${time ?? ''}`, sent = t.commands.length; await t.open('Tests passed');
+    if (day || time) { t.$('.event-chip').click(); assert.equal(t.d.activeElement, t.field('time')); assert.equal(t.field('time').value, '16:47'); }
+    if (day) { const date = t.$('#event-day-input'); t.type(date, day); date.blur(); }
+    if (time) t.type(t.field('time'), time);
     t.submit();
     assert.equal(t.chip(), chip, label);
     if (error) {
-      assert.equal(t.commands.length, 0, label); assert.equal(t.$('.event-when').hidden, false);
-      assert.equal(t.$('.event-when .ferr').textContent, error); assert.equal(t.d.activeElement, t.field('time')); assert.equal(t.field('time').getAttribute('aria-invalid'), 'true');
+      assert.equal(t.commands.length, sent, label); assert.equal(t.$('.event-when').hidden, false);
+      assert.equal(t.$('.event-when .ferr').textContent, error); assert(wrong(), label); assert.equal(t.d.activeElement, wrong());
       t.$('.event-now').click(); assert.equal(t.chip(), 'Now'); t.submit();
     }
-    assert.equal(t.commands[0].payload.at, instant && at(instant), label);
+    assert.equal(t.commands.length, sent + 1, label); assert.equal(t.commands.at(-1).payload.at, instant && at(instant), label); await t.accept(`logged-${sent}`);
   }
 });
 
@@ -172,7 +187,8 @@ test('Enter and Escape close the time, and a press elsewhere closes what is open
   const t = eventPage(); await t.open('Tests passed'); t.$('.event-chip').click();
   t.type(t.field('time'), '1500'); t.key('Enter');
   assert.equal(t.$('.event-when').hidden, true); assert.equal(t.chip(), '15:00'); assert.equal(t.d.activeElement, t.$('.event-chip')); assert.equal(t.commands.length, 0);
-  t.$('.event-chip').click(); t.key('Escape'); assert.equal(t.$('.event-when').hidden, true); assert(t.form());
+  t.$('.event-chip').click(); t.type(t.field('time'), '25:00'); t.field('time').blur(); assert.equal(t.$('.event-when .ferr').textContent, 'Enter a time such as 14:30.', 'the field says what is wrong once it is left');
+  t.field('time').focus(); t.key('Escape'); assert.equal(t.$('.event-when').hidden, true); assert(t.form());
   t.$('.event-chip').click(); t.$('.tp-title').dispatchEvent(new t.w.MouseEvent('mousedown', { bubbles: true })); assert.equal(t.$('.event-when').hidden, true);
   t.field('name').click(); assert(t.offered());
   const inside = new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true }); t.$('.event-option').dispatchEvent(inside); assert(inside.defaultPrevented, 'the name keeps focus'); assert(t.offered());
@@ -189,10 +205,10 @@ test('on a finished task an event starts nothing, unless it happened before the 
 });
 
 test('names that can\'t load say so and load on Retry, and a name typed meanwhile can still be logged', async () => {
-  let fails = true;
-  const t = eventPage({}, { api: { eventNames: async () => { if (fails) throw new Error('Unavailable'); return NAMES; } } }); await t.open();
+  let fails = true, reads = 0;
+  const t = eventPage({}, { api: { eventNames: async () => { reads++; if (fails) throw new Error('Unavailable'); return NAMES; } } }); await t.open();
   assert.match(t.$('.event-names-state').textContent, /Could not load events/);
-  t.type(t.field('name'), 'tests passed'); await settle(); assert.deepEqual(t.offered(), ['Use “tests passed”']);
+  t.type(t.field('name'), 'tests passed'); await settle(); assert.deepEqual(t.offered(), ['Use “tests passed”']); assert.equal(reads, 1, 'typing doesn\'t ask again');
   fails = false; t.$('.event-names-state button').click(); await settle();
   assert.equal(t.$('.event-names-state'), null); assert.deepEqual(t.offered(), ['Tests passed']); assert.equal(t.d.activeElement, t.field('name'));
 });
@@ -215,12 +231,16 @@ test('an event whose writer leaves the page while it is on its way is logged, or
   assert.equal(unsaved(), true, 'leaving oneloop would lose it');
   await back(); assert.deepEqual(waits(), ['Tests failed', '3 of 214']); assert.equal(t.d.activeElement, t.field('note'));
   // Back before it fails, they already write something else, which it doesn't push aside.
-  await leave(); await back(); t.type(t.$('#cmtIn'), 'Three tests fail.'); await t.fail();
-  assert.equal(t.form(), null); assert.equal(t.d.activeElement, t.$('#cmtIn'));
-  t.type(t.$('#cmtIn'), ''); t.turn(); assert.deepEqual(waits(), ['Tests failed', '3 of 214']);
-  await leave(); await back(); await t.open('Tests started'); await t.fail(); assert.deepEqual(waits(), ['Tests started', '']); assert.equal(unsaved(), true);
+  for (const selector of ['.tp-title', '#cmtIn']) {
+    await leave(); await back(); t.$(selector).focus(); await t.fail();
+    assert.equal(t.form(), null); assert.equal(t.d.activeElement, t.$(selector)); t.turn(); assert.deepEqual(waits(), ['Tests failed', '3 of 214']);
+  }
+  await leave(); await back(); await t.open('Tests started'); t.d.activeElement.blur(); await t.fail(); assert.deepEqual(waits(), ['Tests started', '']); assert.equal(unsaved(), true);
   t.turn(); t.turn(); assert.deepEqual(waits(), ['Tests failed', '3 of 214']);
-  t.turn(); assert.equal(unsaved(), false, 'Cancel drops it');
+  // One of another task waits beside it.
+  await leave(); t.A.openTask('BIR-064'); await t.open('Tests passed'); await leave(); await t.fail(t.commands.at(-2)); await t.fail();
+  await back(); assert.deepEqual(waits(), ['Tests failed', '3 of 214']); t.turn(); assert.equal(unsaved(), true, 'Cancel drops only this one');
+  t.A.openTask('BIR-064'); await settle(); assert.deepEqual(waits(), ['Tests passed', '']); t.turn(); assert.equal(unsaved(), false);
 });
 
 test('offline, an event stays in the form and none is removed', async () => {
@@ -234,6 +254,10 @@ test('the second press of a double-click on Log event or Cancel leaves what took
   const t = eventPage(); await settle();
   t.turn(); t.turn(2); assert(t.form()); assert.equal(t.d.activeElement, t.field('name')); assert(t.offered(), 'the list that the press closed is open again');
   t.turn(); t.turn(2); assert.equal(t.form(), null);
+  // Once the event is logged, Comment stands where its Log event was.
+  t.type(t.$('#cmtIn'), 'Half a comment'); await t.open('Tests passed'); t.submit(); await t.accept();
+  t.$('.comment-box [data-action=addComment]').dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, detail: 2 }));
+  assert.equal(t.commands.length, 1); assert.equal(t.$('#cmtIn').value, 'Half a comment');
 });
 
 test('a comment saved while its writer logs an event leaves them there', async () => {
@@ -271,9 +295,15 @@ test('an event typed but not logged asks before it is lost, and comes back after
   signIn({ ...session, id: 'again' }); await settle();
   assert.deepEqual([t.field('name').value, t.field('note').value, t.effect(), t.chip()], ['Load test started', 'k6', 'EffectStarts Test', '15:00']);
   assert.equal(t.d.activeElement, t.field('note')); assert.equal(t.$('#cmtIn').value, 'Half a comment', 'the comment that it stands in for is back too');
-  endSession(); signIn({ ...session, id: 'other', userId: 'robin' }); await settle(); assert.equal(t.form(), null, 'someone else never sees it');
-  signIn(session); await settle(); assert.equal(t.form(), null, 'and it is gone then');
-  // On its way, it is no longer only here. Another page asks first, and then drops it.
-  await t.open('Tests passed'); t.submit(); assert.equal(t.w.Recovery.hasUnsavedInput({ leaving: false }), false); await t.accept();
+  // Someone else never sees it, nor one that failed as the session ended, and both are gone then.
+  for (const end of [endSession, async () => { await t.open('Tests failed'); t.submit(); endSession(); await t.fail(); }]) {
+    await end(); signIn({ ...session, id: 'other', userId: 'robin' }); await settle(); assert.equal(t.form(), null);
+    signIn(session); await settle(); assert.equal(t.form(), null);
+  }
+  // On its way, it is no longer only here. It isn't offered again as the session ends, unless it fails.
+  await t.open('Tests passed'); t.submit(); assert.equal(t.w.Recovery.hasUnsavedInput({ leaving: false }), false);
+  endSession(); signIn({ ...session, id: 'later' }); await settle(); assert.equal(t.form(), null); await t.accept(); assert.equal(unsaved(), false);
+  await t.open('Tests passed'); t.submit(); endSession(); signIn(session); await settle(); await t.fail(); assert.equal(t.field('name').value, 'Tests passed'); t.turn();
+  // Another page asks first, and then drops it.
   await t.open('Tests failed'); t.A.nav('board'); t.$('[data-confirm-accept]').click(); t.A.openTask('BIR-079'); await t.open(); assert.equal(t.field('name').value, '');
 });

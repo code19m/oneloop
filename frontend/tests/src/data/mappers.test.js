@@ -50,7 +50,7 @@ test('a change of a task\'s track or epic names where the task went, and a gone 
 test('an entry keeps who did it and through which app, when, how long it took and which block it was about', () => {
   const visits = [{place:'build',entries:[
     {card:{id:'c1',eventType:'task.blocked',actorUserId:'u1',actorName:'Ann',actorAppName:'Planning Assistant',createdAt:5,metadata:{blockId:'b1'}},minutes:{work:0,waiting:3,noActivity:0}},
-    {event:{id:'e1',name:'Tests failed',effect:'build',failed:true,note:'3 of 214',at:200,loggedAt:260,authorId:'u2',authorName:'Bob',revision:2},minutes:{work:120,waiting:0,noActivity:5},silentAt:7400,running:'work'},
+    {event:{id:'e1',name:'Tests failed',failed:true,note:'3 of 214',at:200,loggedAt:260,authorId:'u2',authorName:'Bob',revision:2},minutes:{work:120,waiting:0,noActivity:5},silentAt:7400,running:'work'},
   ]}];
   assert.deepEqual(mapTaskActivity(visits), [{place:'build',entries:[
     {id:'c1',kind:'card',text:'Blocked',note:'',failed:false,at:5000,loggedAt:null,who:'u1',name:'Ann',app:'Planning Assistant',revision:null,blockId:'b1',minutes:{work:0,waiting:3,noActivity:0,queued:0},silentAt:null,running:null},

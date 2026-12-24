@@ -128,14 +128,20 @@ function flash(el) {
   // Taken off and put back, so it shows again when the same element is chosen twice.
   el.classList.remove('is-found'); void /** @type {HTMLElement} */ (el).offsetWidth; el.classList.add('is-found');
 }
-/** Scroll the task's page until `el` shows, or with `center` until it is in the middle. @param {Element|null|undefined} el */
-function scrollInTask(el, center = false) {
+/**
+ * Scroll the task's page until `el` shows, with what follows it down to `end`
+ * as far as that fits, or with `center` until it is in the middle.
+ * @param {Element|null|undefined} el @param {{center?:boolean,end?:Element|null}} [options]
+ */
+function scrollInTask(el, { center = false, end = null } = {}) {
   const panel = el?.closest('.task-page'); if (!el || !panel) return;
-  const item = el.getBoundingClientRect(), viewport = panel.getBoundingClientRect();
-  const offset = center ? (panel.clientHeight - item.height) / 2 : item.top < viewport.top ? 0 : item.bottom > viewport.bottom ? panel.clientHeight - item.height : null;
+  // The page scrolls to where things end up, not to where their motion has them now.
+  for (const moving of [panel.querySelector('.activity-feed'), el.closest('[data-feed-key]')]) if (moving) cancel(moving);
+  const { top, height } = el.getBoundingClientRect(), { bottom } = (end ?? el).getBoundingClientRect(), viewport = panel.getBoundingClientRect();
+  const offset = center ? (panel.clientHeight - height) / 2 : top < viewport.top ? 0 : bottom > viewport.bottom ? Math.max(0, panel.clientHeight - (bottom - top)) : null;
   if (offset === null) return;
-  const top = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + item.top - viewport.top - offset));
-  panel.scrollTo?.({ top, behavior: reduced() ? 'auto' : 'smooth' });
+  const target = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + top - viewport.top - offset));
+  panel.scrollTo?.({ top: target, behavior: reduced() ? 'auto' : 'smooth' });
 }
 
 /** The motion engine the views and previews share. */

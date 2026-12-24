@@ -11,6 +11,7 @@ const page = `<main>
     <div class="epic" id="epic" data-tip="Payment integration" data-tip-overflow>Payment integration</div>
   </div>
   <button type="button" id="due" aria-describedby="card-context" data-tip="Deadline 2026-12-24">Dec 24</button>
+  <button type="button" id="stage" aria-label="Build, current stage, Work 2h" data-tip="Work 2h">Build 2h</button>
   <time id="time" aria-label="2026-10-05 14:03:22" data-tip="2026-10-05 14:03:22">5m ago</time>
   <b id="name" data-tip="Olivia Owner" data-tip-overflow>Olivia Owner</b>
   <button type="button" id="manage" aria-label="Manage Olivia Owner" data-tip="Olivia Owner" data-tip-overflow="name" data-tip-keyboard>⋮</button>
@@ -50,11 +51,13 @@ test('keyboard focus shows the tip and describes the element; Escape hides it an
   due.blur();
 });
 
-test('a tip that repeats the label or shows a cut-off text adds no description', ctx => {
+test('a tip that the label has already or that shows a cut-off text adds no description', ctx => {
   ctx.mock.timers.enable({ apis: ['setTimeout'] });
-  const t = tips(), time = t.d.getElementById('time'), name = t.d.getElementById('name');
+  const t = tips(), time = t.d.getElementById('time'), name = t.d.getElementById('name'), stage = t.d.getElementById('stage');
   t.pointer('pointerover', time); ctx.mock.timers.tick(300);
   assert.equal(t.tip().textContent, '2026-10-05 14:03:22'); assert.equal(time.hasAttribute('aria-describedby'), false);
+  t.pointer('pointerover', stage); ctx.mock.timers.tick(300);
+  assert.equal(t.tip().textContent, 'Work 2h'); assert.equal(stage.hasAttribute('aria-describedby'), false);
   t.layout(name, true);
   t.pointer('pointerover', name); ctx.mock.timers.tick(300);
   assert.equal(t.tip().textContent, 'Olivia Owner'); assert.equal(name.hasAttribute('aria-describedby'), false);

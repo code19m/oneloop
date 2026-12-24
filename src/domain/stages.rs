@@ -66,9 +66,10 @@ pub(crate) enum Effect {
     Rework,
     /// The task waits, in the stage it is in.
     Wait,
-    /// What the task waited for came.
+    /// What the task waited for came, so work goes on, also when no agent said
+    /// that it is back.
     Resume,
-    /// The agent stopped, and is away until `Return`.
+    /// The agent stopped, and is away until it is back or work goes on.
     Leave,
     /// The agent is back. A question it asked can still be open.
     Return,
@@ -194,7 +195,7 @@ pub struct Minutes {
     pub waiting: i64,
     /// Time after a work event without another for more than two hours.
     pub no_activity: i64,
-    /// Time before work on the task starts, which belongs to no stage.
+    /// Time in the queue, which belongs to no stage.
     #[serde(skip_serializing_if = "is_zero")]
     pub queued: i64,
 }
@@ -605,6 +606,18 @@ mod tests {
                     ("01 09:00", "Build started"),
                     ("01 10:00", "Session ended"),
                     ("02 09:00", "Session started"),
+                ],
+                "02 09:30",
+                "queue[] build[work 1:30, waiting 23:00]",
+            ),
+            (
+                "an answer means that work goes on, also without a new session",
+                &[
+                    ("01 09:00", "created"),
+                    ("01 09:00", "Build started"),
+                    ("01 10:00", "Question asked"),
+                    ("01 10:05", "Session ended"),
+                    ("02 09:00", "Question answered"),
                 ],
                 "02 09:30",
                 "queue[] build[work 1:30, waiting 23:00]",

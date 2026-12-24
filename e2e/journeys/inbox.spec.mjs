@@ -28,6 +28,16 @@ test('two signed-in clients receive Inbox creation and read updates over live ev
   }
 });
 
+test('a notification opens its task at the comment that it is about', async ({ page, instance }) => {
+  const { task } = instance.projects[0], comment = content => command(instance.writer, 'discussion.comment.create', { taskId: task.id, content, mentions: content.startsWith('@') ? [{ kind: 'user', userId: instance.identity.user.id, startOffset: 0, endOffset: 12, label: '@Smoke Owner' }] : [] });
+  const others = 'A comment of several lines\n'.repeat(6);
+  for (const content of [others, others, '@Smoke Owner Please look', others, others, others]) await comment(content);
+  await openApp(page, instance, 'inbox');
+  await page.locator('.inbox-row').click();
+  // The page scrolls there with motion, which nothing that loads meanwhile may stop.
+  await expect(page.locator('.comment-row').filter({ hasText: 'Please look' })).toBeInViewport({ ratio: 1 });
+});
+
 test('a fresh page load shows unread notifications on the Inbox button', async ({ page, instance }) => {
   const userId = instance.identity.user.id;
   await command(instance.writer, 'discussion.comment.create', {

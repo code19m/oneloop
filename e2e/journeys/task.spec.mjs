@@ -1,5 +1,5 @@
 // The task page: editing, blocks, comments and the activity.
-import { test, expect, openApp, waitForLiveChannel, holdResponses, command, useTheme } from '../support/test.mjs';
+import { test, expect, openApp, waitForLiveChannel, holdResponses, fulfillChanged, command, useTheme } from '../support/test.mjs';
 
 test('the task page integrates comments and attachments', { tag: '@smoke' }, async ({ page, instance }) => {
   await useTheme(page, 'dark');
@@ -390,9 +390,16 @@ test('a logged event starts its stage, others\' events arrive by themselves, and
   await expect(feed.locator('.feed-event')).toHaveText(/Build started From the approved plan/);
   await expect(stages.getByRole('button', { name: 'Build' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log event' })).toBeFocused();
-  await command(instance.writer, 'task.event.log', { taskId: task.id, event: 'Tests started' });
+  // As if each event had taken a while: its time stands beside its Remove button.
+  await page.route('**/api/tasks/*/activity', route => fulfillChanged(route, async response => {
+    const { visits } = await response.json();
+    for (const { entries } of visits) for (const entry of entries) if (entry.event) entry.minutes = { work: 90, waiting: 0, noActivity: 0 };
+    return { response, json: { visits } };
+  }));
+  for (const event of ['Commit pushed', 'Tests started']) await command(instance.writer, 'task.event.log', { taskId: task.id, event });
   await expect(stages.getByRole('button', { name: 'Test' })).toBeVisible();
   // What someone reads doesn't close when another stage starts.
+  await expect(feed.locator('.feed-event').first()).toHaveText(/Build started.*1h 30m/);
   await feed.getByRole('button', { name: 'Remove Build started' }).click();
   await expect(stages.getByRole('button', { name: 'Build' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();

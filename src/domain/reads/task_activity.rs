@@ -16,7 +16,7 @@ const TASK_EVENTS_SQL: &str =
     "SELECT e.id,e.name,e.effect,e.note,e.happened_at,e.created_at,e.author_id,
             u.display_name,e.app_name,e.revision
      FROM task_events e JOIN users u ON u.id=e.author_id
-     WHERE e.task_id=?1 AND e.deleted_at IS NULL ORDER BY e.happened_at,e.id";
+     WHERE e.task_id=?1 AND e.deleted_at IS NULL";
 
 /// The most logged events that an agent reads of a task: the newest.
 const AGENT_EVENTS_MAX: usize = 100;
@@ -62,10 +62,11 @@ impl Happened {
             at,
             // A time given to the minute, as the form asks for it, counts from
             // the minute's end: what it follows may have happened within it.
-            order: if at % 60 == 0 && at != event.logged_at {
-                (last_second(at), TO_THE_MINUTE)
-            } else {
-                (at, EXACT)
+            // Nothing happened after it was logged, though.
+            order: match at % 60 {
+                0 if last_second(at) < event.logged_at => (last_second(at), TO_THE_MINUTE),
+                0 => (event.logged_at, EXACT),
+                _ => (at.min(event.logged_at), EXACT),
             },
             signal: Some(Signal::Logged(effect)),
             item: ActivityItem::Event(event),
@@ -331,8 +332,9 @@ mod tests {
     /// Adds a task whose card is in `column`, with what happened to it: the
     /// second, the person, and a move such as `moved planning in_progress`,
     /// another card event or the name of a logged one. The events are logged
-    /// afterwards, so one on a full minute has its time to the minute. Returns
-    /// the task's visits, such as `queue: created | build: moved in_progress`.
+    /// afterwards, unless the name says when, as in `Released, logged at 130`.
+    /// Returns the task's visits, such as
+    /// `queue: created | build: moved in_progress`.
     fn story(
         connection: &rusqlite::Connection,
         number: usize,
@@ -367,12 +369,15 @@ mod tests {
                     Some(json!(to)),
                 ),
                 _ => {
-                    let effect = names::find(what).unwrap().effect.map(Effect::code);
+                    let (name, logged_at) = what
+                        .split_once(", logged at ")
+                        .map_or((*what, 599), |(name, at)| (name, at.parse().unwrap()));
+                    let effect = names::find(name).unwrap().effect.map(Effect::code);
                     connection
                         .execute(
                             "INSERT INTO task_events(id,task_id,name,effect,happened_at,author_id,created_at)
-                             VALUES(?1,?2,?3,?4,?5,?6,599)",
-                            params![id, task, what, effect, at, who],
+                             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                            params![id, task, name, effect, at, who, logged_at],
                         )
                         .unwrap();
                     continue;
@@ -518,7 +523,31 @@ mod tests {
                 "queue: created | build: moved in_progress | test: Tests started",
             ),
             (
-                "and still before the move to Done",
+                "but nothing happened after it was logged",
+                "in_review",
+                &[
+                    created,
+                    started,
+                    (120, "maya", "Question answered, logged at 130"),
+                    (140, "maya", "moved in_progress in_review"),
+                ],
+                "queue: created | build: moved in_progress, Question answered | \
+                 review: moved in_review",
+            ),
+            (
+                "whatever second it was given",
+                "in_review",
+                &[
+                    created,
+                    started,
+                    (150, "maya", "Question answered, logged at 130"),
+                    (140, "maya", "moved in_progress in_review"),
+                ],
+                "queue: created | build: moved in_progress, Question answered | \
+                 review: moved in_review",
+            ),
+            (
+                "a time to the minute still comes before the move to Done",
                 "done",
                 &[
                     created,

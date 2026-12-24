@@ -589,6 +589,26 @@ test('a hint of an event reads the activity again unless the page has that chang
   t.controller.dispose();
 });
 
+test('after a read that failed, the next one reads the comments and the activity, whichever changed',async()=>{
+  useMockedClock();
+  let fails=false;const read=[],answer=kind=>async()=>{read.push(kind);if(fails)throw new Error('Unavailable');return {items:[],nextCursor:null,visits:[]};};
+  const t=fixture({api:{comments:answer('comments'),taskActivity:answer('activity')}});t.controller.beforeRender(t.app.context());
+  const hint=async()=>{read.length=0;t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',entityType:'task_event',entityId:'e1',entityRevision:1})});await delay(90);return read;};
+  await t.controller.loadTaskPage('ONE-101');assert.deepEqual(await hint(),['activity']);
+  fails=true;await t.controller.loadTaskPage('ONE-101');
+  fails=false;assert.deepEqual(await hint(),['comments','activity']);assert.equal(t.pages.at(-1)[1].error,false);
+  assert.deepEqual(await hint(),['activity']);
+  t.controller.dispose();
+});
+
+test('an event that is logged as the session changes is logged all the same, but its page hears nothing',async()=>{
+  const heard=[],t=fixture({facade:{eventRemoved:()=>heard.push('removed')}}),[task]=t.data.tasks;
+  t.transport.commands.execute=async()=>{t.data.session={id:'s2',userId:'u1'};return {entities:[{entityType:'taskEvent',id:'e1',revision:1}],events:[]};};
+  assert.equal((await t.controller.logEvent({task,interactionId:1,event:'Tests passed',starts:'',note:'',at:null})).id,'e1');
+  t.data.session={id:'s1',userId:'u1'};await t.controller.removeEvent({task,event:{id:'e1',revision:1}});
+  assert.deepEqual([heard,t.apiCalls],[[],[]]);
+});
+
 test('a change made here reads the activity once, together with its own hint',async()=>{
   useMockedClock();
   const t=fixture({api:{comment:async()=>({items:[]})}}),[task]=t.data.tasks,comment={id:'c1',revision:1};
@@ -599,6 +619,7 @@ test('a change made here reads the activity once, together with its own hint',as
     ['a removed event',()=>t.controller.removeEvent({task,event:comment}),{entityType:'task_event',entityId:'c1',entityRevision:2}],
     ['an edited comment',()=>t.controller.saveComment({task,mode:'edit',commentId:'c1',revision:1,text:'Edited',mentions:[],interactionId:'i1'}),{entityType:'comment',entityId:'c1',entityRevision:2}],
     ['a deleted comment',()=>t.controller.deleteComment({task,comment}),{entityType:'comment',entityId:'c1',entityRevision:2}],
+    ['a restored comment',()=>t.controller.restoreComment({task,comment}),{entityType:'comment',entityId:'c1',entityRevision:2}],
   ]){
     t.apiCalls.length=0;void change();await settle();
     t.events.listeners.hint({data:JSON.stringify({kind:'activity.changed',projectId:'p1',taskId:'opaque-task',...hint})});await delay(150);
