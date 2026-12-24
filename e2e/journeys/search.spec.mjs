@@ -20,7 +20,7 @@ test('Search finds work of every project and Knowledge of this one, and opens it
   await expect(field).toBeFocused();
   // The beginnings of words, in any order.
   await field.fill('dock load');
-  await expect(search.getByRole('group')).toHaveText([/^Tasks 2/, /^Epics 1/, /^Knowledge Browser primary 1/]);
+  await expect(search.getByRole('group')).toHaveText([/^Tasks 2/, /^Epics 1/, /^Knowledge 1 Browser primary/]);
   await expect(results).toHaveText([/Repaint the loading dock/, /UIB seeded task.*Browser secondary.*Smoke Writer The courier waits at the loading dock/, /A second loading dock/, /deliveries\.md.*Loading dock Ring the bell twice/]);
 
   // The project's own work comes first, and Enter opens it.

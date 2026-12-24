@@ -47,7 +47,7 @@ const row = ({ href, icon, key = '', title, marked = esc(title), done = false, w
   href,
   html: [
     `<span class="search-hit-icon" aria-hidden="true">${icon}</span>`,
-    `<span class="search-hit-title${done ? ' done' : ''}">${key} <b data-tip="${esc(title)}" data-tip-overflow>${marked}</b></span>`,
+    `<span class="search-hit-title${done ? ' done' : ''}">${key && `${key} `}<b data-tip="${esc(title)}" data-tip-overflow>${marked}</b></span>`,
     where && `<span class="search-hit-where" data-tip="${esc(where)}" data-tip-overflow>${esc(where)}</span>`,
     excerpt && `<span class="search-hit-text">${label ? `<i>${esc(label)}</i> ` : ''}<bdi>${excerpt}</bdi></span>`,
     `<span class="sr-only">${esc(kind)}</span>`,
