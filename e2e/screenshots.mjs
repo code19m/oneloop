@@ -335,6 +335,8 @@ async function backdate(log) {
   const shifts = log.slice(0, -1).map((entry, i) => ({ from: entry.start, to: log[i + 1].start, by: entry.start - (now - phases[entry.name]) }));
   const shifted = column => `CASE ${shifts.map(({ from, to, by }) => `WHEN ${column} >= ${from} AND ${column} < ${to} THEN ${column} - ${by}`).join(' ')} ELSE ${column} END`;
   const db = new DatabaseSync(join(dataDir, 'oneloop.sqlite3'));
+  // The triggers that index texts name this function of the server. No text changes here, so they never call it.
+  db.function('oneloop_fold', text => text);
   try {
     db.exec('BEGIN');
     for (const { name: table } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {

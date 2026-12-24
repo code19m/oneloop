@@ -6,6 +6,7 @@
    action. */
 
 import { pageOf, projectAddress, readAddress, rememberSwitch } from '../src/app/address.js';
+import { shortcut } from '../src/app/keys.js';
 import { UIMotion } from '../src/app/motion.js';
 import { checkPreviewAccess } from '../src/features/files/preview.js';
 import { routeHash } from '../src/features/knowledge/model.js';
@@ -41,6 +42,7 @@ import { clearStaleTaskSave, mountTaskPage, renderTask, taskTopbarHtml } from '.
 import { ensureToastRegion } from './app/toasts.js';
 
 const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+const SEARCH_KEY = shortcut('K');
 
 // ---------- render motion ----------
 const boardScrollMemory=new Map();
@@ -271,6 +273,7 @@ function renderContent() {
       <div class="switcher"><button class="switcher-btn btn" ${!project()&&!isAdmin()?'disabled':''} ${UIAction('projectMenu', UIAction.event)} title="${esc(p.name)}" aria-label="Project: ${esc(p.name)}" aria-expanded="${!!state.menu?.projectMenu}" aria-controls="project-switcher-menu">
         <span class="project-identity"><span class="avatar">${esc(p.name[0].toUpperCase())}</span><span class="lbl project-name">${esc(p.name)}</span></span><span class="lbl project-chevron">${I.chev}</span></button></div>
       <div class="nav">
+        <button class="nav-item" ${UIAction('openSearch')} title="Search ${SEARCH_KEY.label}" aria-haspopup="dialog" aria-keyshortcuts="${SEARCH_KEY.aria}">${I.search}<span class="lbl">Search</span><kbd class="end lbl nav-key" aria-hidden="true">${SEARCH_KEY.label}</kbd></button>
         <button class="nav-item ${state.view === 'roadmap' ? 'on' : ''}" ${state.view === 'roadmap' ? 'aria-current="page"' : ''} ${UIAction('nav', 'roadmap')} title="Roadmap">${I.roadmap}<span class="lbl">Roadmap</span></button>
         <button class="nav-item ${state.view === 'board' || state.view === 'task' ? 'on' : ''}" ${state.view === 'board' || state.view === 'task' ? 'aria-current="page"' : ''} ${UIAction('nav', 'board')} title="Board">${I.board}<span class="lbl">Board</span><span class="end lbl mono subtle">${c.open}</span></button>
         <button class="nav-item ${state.view === 'knowledge' ? 'on' : ''}" ${state.view === 'knowledge' ? 'aria-current="page"' : ''} ${UIAction('nav', 'knowledge')} title="Knowledge">${I.knowledge}<span class="lbl">Knowledge</span></button>

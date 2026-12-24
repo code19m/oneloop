@@ -88,6 +88,12 @@ export function projectAddress(page, projectId, { filters = null, scale = null }
   return query.length ? `${address}?${query.join('&')}` : address;
 }
 
+/** The address of a task, and of one of its comments. @param {string} taskId @param {string|null} [commentId] */
+export const taskAddress = (taskId, commentId) => `#/task/${encodeURIComponent(taskId)}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ''}`;
+
+/** The address of a project's Roadmap with an epic open. @param {string} projectId @param {string} epicId */
+export const epicAddress = (projectId, epicId) => `${projectAddress('roadmap', projectId)}?epic=${encodeURIComponent(epicId)}`;
+
 /**
  * The address without its query: it changes when someone goes to another
  * page, but not when they filter the Board, change the Roadmap's scale or open

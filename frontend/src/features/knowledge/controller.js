@@ -507,7 +507,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     if (current.projectId && ['knowledge', 'settings'].includes(current.view) && (entry?.stale || !entry?.data && !entry?.error)) void load(current.projectId, { invalidate: !!entry?.stale });
     if (current.view !== 'knowledge') { schedulePoll(); return; }
     for (const host of documentObject.querySelectorAll('[data-knowledge-preview]')) mountPreview(host);
-    if (!documentObject.querySelector('[data-knowledge-preview]')) revealSection();
+    // A preview that has yet to render reveals its section itself; one that stayed on screen can show another now.
+    if (S.section || !documentObject.querySelector('[data-knowledge-preview]')) revealSection();
     schedulePoll();
   }
 

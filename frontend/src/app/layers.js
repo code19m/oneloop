@@ -18,7 +18,8 @@ export function trapFocus(event, controls) {
 /**
  * Show `form` as a modal dialog, in a layer with a scrim over the page. The
  * `inert` elements, such as #app, take no input while it shows. Tab stays
- * among the form's enabled inputs and buttons, and Escape runs `onEscape`.
+ * among the form's inputs and buttons that can take focus, and Escape runs
+ * `onEscape`, except while text is being composed.
  * `close()` takes the layer away and gives each element back the inert state
  * it had; focus is the caller's to return.
  * @param {{form:HTMLElement,className?:string,inert:(HTMLElement|null)[],onEscape:()=>void}} options
@@ -33,8 +34,9 @@ export function openDialog({ form, className = 'confirmation-layer', inert, onEs
   for (const [element] of inerted) element.inert = true;
   /** @param {KeyboardEvent} event */
   const keydown = (event) => {
+    if (event.isComposing) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); onEscape(); }
-    else trapFocus(event, /** @type {HTMLElement[]} */ ([...form.querySelectorAll('input,button')]).filter((control) => !/** @type {HTMLButtonElement} */ (control).disabled));
+    else trapFocus(event, /** @type {HTMLElement[]} */ ([...form.querySelectorAll('input,button')]).filter((control) => !/** @type {HTMLButtonElement} */ (control).disabled && (control.checkVisibility?.() ?? true)));
   };
   doc.addEventListener('keydown', keydown, true);
   doc.body.append(layer);

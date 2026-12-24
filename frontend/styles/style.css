@@ -192,6 +192,8 @@ a { color: var(--accent); text-decoration: none; }
 .nav-item:hover { background: var(--fill-hover); color: var(--ink); }
 .nav-item.on { background: var(--fill-selected); color: var(--ink); font-weight: 500; }
 .nav-item .end { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.nav-key { font: inherit; font-size: var(--text-xs); color: var(--ink-ghost); }
+@media (hover: none) { .nav-item .nav-key { display: none; } }
 
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-left: var(--sb-w); transition: margin-left var(--speed-regular) var(--ease-shell);  background: var(--surface-canvas);}

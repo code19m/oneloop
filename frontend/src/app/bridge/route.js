@@ -97,6 +97,13 @@ export function installRoute(ctx, account) {
   }
 
   return {
+    /** Go to `address`, as a click on a link to it does: a page with typed text asks first. @param {string} address */
+    async followLink(address){
+      if(!await mayLeavePage())return;
+      // The page that comes takes focus from nothing, not from a control that stays.
+      /** @type {HTMLElement|null} */(document.activeElement)?.blur();
+      app.followAddress(address);
+    },
     /** @param {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} filters */
     filterBoard(filters){return whileBusy(reads.board(context().projectId,filters,{skipUnchanged:true}));},
     /** @param {string} status */

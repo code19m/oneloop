@@ -35,6 +35,19 @@ test('a dialog keeps Tab among its enabled controls, answers Escape and gives th
   d.getElementById('behind').focus(); key(w, 'Escape'); assert.equal(escapes, 1, 'a closed dialog hears no keys');
 });
 
+test('a dialog leaves out controls that do not show, and Escape first ends the text being composed', (t) => {
+  const w = page(t), d = w.document, form = d.createElement('div');
+  form.innerHTML = '<input id="field"><button id="hidden">Cancel</button>';
+  form.querySelector('#hidden').checkVisibility = () => false;
+  let escapes = 0;
+  const dialog = openDialog({ form, inert: [], onEscape: () => escapes++ });
+  d.getElementById('field').focus();
+  assert(key(w, 'Tab').defaultPrevented); assert.equal(d.activeElement.id, 'field', 'the field is the only control');
+  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+  assert.equal(escapes, 0);
+  dialog.close();
+});
+
 test('a layer goes below its anchor when it fits, above when it does not, and stays inside the view', (t) => {
   const w = page(t), d = w.document;
   Object.assign(w, { innerWidth: 400, innerHeight: 300 });

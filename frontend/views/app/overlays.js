@@ -293,6 +293,20 @@ document.addEventListener('keydown', (e) => {
 export function openMenu(items, x, y, options = {}) { items.forEach((it, i) => { it.i = i; });const trigger=options.trigger||document.activeElement;hideEpicTip();dismissMenu(false);state.menu = { items, x: Math.max(x, 8), y, trigger, ...options };const template=document.createElement('template');setHTML(template,renderMenu());document.getElementById('overlay-root').append(template.content);trigger?.setAttribute('aria-expanded','true');trigger?.setAttribute('aria-controls',options.projectMenu?'project-switcher-menu':'action-menu');placeMenu();document.querySelector('#overlay-root > .menu button')?.focus({preventScroll:true}); }
 
 Object.assign(App, {
+  /**
+   * Close the picker, menu, phone sidebar and Roadmap tooltip that show, for
+   * a window that opens over the page. Returns what gives focus back to where
+   * it was, or to what opened the layer it was in.
+   */
+  makeWay() {
+    const picker = POP.el?.contains(document.activeElement) ? POP.anchor : null;
+    hideEpicTip(); closePop();
+    picker?.focus({ preventScroll:true });
+    if (state.menu) dismissMenu();
+    if (innerWidth <= 900 && state.sideOpen) App.toggleSidebar(false);
+    const opener = rememberOpener(document.activeElement);
+    return () => { if (opener) restoreOpener(opener); };
+  },
   confirm: askConfirmation,
   askToDiscard,
   showBlocked(title, text) { state.modal = { type:'confirm', title, text, blocked:true }; App.refreshOverlays(); },

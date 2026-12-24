@@ -238,6 +238,7 @@ function wire(dom, { api: answers = {}, reads: readAnswers = {}, reloadBootstrap
       const bridge = installViewBridge({ app: w.App, data, gateway, auth, api, reads, recovery: w.Recovery, reloadBootstrap });
       w.OneloopRuntime = Object.freeze({ ...bridge, transport: runtime, now: api.serverNow });
       importModule(dom, 'src/features/checklist/checklist.js').installChecklistControls(w.document, bridge);
+      importModule(dom, 'src/features/search/controller.js').installSearch({ app: w.App, bridge, runtime });
       w.App.refresh();
       return bridge;
     },
