@@ -699,6 +699,7 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/api/tasks/missing/attachments", false),
     ("POST", "/api/tasks/missing/attachments", false),
     ("POST", "/api/tasks/missing/attachments/reorder", false),
+    ("GET", "/api/attachments/missing", false),
     ("PATCH", "/api/attachments/missing", false),
     ("DELETE", "/api/attachments/missing", false),
     ("POST", "/api/attachments/missing/restore", false),

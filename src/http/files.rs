@@ -11,7 +11,7 @@ use axum::{
     extract::{DefaultBodyLimit, Extension, Multipart, Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, patch, post, put},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 
@@ -51,7 +51,9 @@ pub(crate) fn router() -> Router<AppState> {
         )
         .route(
             "/api/attachments/{attachment_id}",
-            patch(update_attachment).delete(delete_attachment),
+            get(read_attachment)
+                .patch(update_attachment)
+                .delete(delete_attachment),
         )
         .route(
             "/api/attachments/{attachment_id}/restore",
@@ -172,6 +174,18 @@ async fn list_attachments(
     state
         .files
         .list_attachments(&actor, &task_id)
+        .await
+        .map(Json)
+}
+
+async fn read_attachment(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(attachment_id): Path<String>,
+) -> AppResult<Json<AttachmentView>> {
+    state
+        .files
+        .attachment(&actor, &attachment_id)
         .await
         .map(Json)
 }

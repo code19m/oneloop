@@ -338,6 +338,23 @@ async fn only_the_app_shows_a_preview_and_its_address_leads_there() {
 }
 
 #[tokio::test]
+async fn the_app_finds_the_task_and_name_of_a_file_by_its_id() {
+    let f = Fixture::new().await;
+    let (page, _) = f.upload_page("<p>Report</p>").await;
+    let read = |cookie: &str| {
+        let request = Request::builder()
+            .uri(format!("/api/attachments/{}", page.id))
+            .header(header::COOKIE, cookie);
+        f.app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let found = read(&f.manager_cookie).await.unwrap();
+    let found: AttachmentView = serde_json::from_value(body_json(found).await).unwrap();
+    assert_eq!(found, page);
+    let hidden = read(&f.outsider_cookie).await.unwrap();
+    assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn the_app_learns_which_addresses_an_html_page_holds() {
     let f = Fixture::new().await;
     let (page, _) = f
