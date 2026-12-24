@@ -486,7 +486,7 @@ pub enum EventStart {
     Waiting,
 }
 
-/// Logs an event in a task's Activity, which shows how long each stage worked and waited: Plan, Build, Test, Review and Ship. Log the turning points of the work, about ten on a big task, not its small steps. Each event lasts until the next one, so log what starts or comes back, never what ends; its work counts for at most 2 hours. The card's moves and blocks count without an event.
+/// Logs an event in a task's Activity, which shows how long each stage worked and waited: Plan, Build, Test, Review and Ship. Log the turning points of the work, about ten on a big task, not its small steps: what starts, what waits for someone, what came back, and how tests and reviews came out. Each event lasts until the next one, so the end of a stage needs no event; work counts for at most 2 hours after an event. The card's moves and blocks count without an event. The answer has the `place` the event put the task in and, while its time runs, whether it is `running` as work or waiting.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TaskEventLog {
@@ -500,7 +500,7 @@ pub struct TaskEventLog {
     /// What came out, or a link: at most 500 characters.
     #[serde(default)]
     pub note: String,
-    /// When it happened, in Unix seconds; omit it for now.
+    /// When it happened, in Unix seconds. Without it, the event happens now.
     #[serde(default)]
     pub at: Option<i64>,
 }

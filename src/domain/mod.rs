@@ -25,4 +25,4 @@ pub use stages::{
 pub use types::*;
 
 pub(crate) use reads::resolve_task_id;
-pub(crate) use service::purge_removed_events;
+pub(crate) use service::purge_deleted_events;

@@ -168,13 +168,7 @@ pub struct ChecklistItemView {
 #[serde(rename_all = "camelCase")]
 pub struct TaskEventView {
     pub id: String,
-    pub project_id: String,
-    pub task_id: String,
     pub name: String,
-    /// What it does to the task's clock, such as `Starts Build`. An event
-    /// without an effect marks a moment.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub effect: Option<String>,
     /// A ready name that says something failed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub failed: bool,
@@ -208,10 +202,13 @@ pub enum ActivityItem {
     Change(ActivityEvent),
 }
 
-/// Where a task's time went, for agents: the time of each stage it was in,
-/// and its logged events, oldest first.
+/// Where a task's time went, for agents: the minutes before anyone started
+/// it, the time of each stage it was in, and its newest logged events, oldest
+/// first.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskTimes {
+    pub queued_minutes: i64,
     pub stages: Vec<StageTime>,
     pub events: Vec<PlacedEvent>,
 }

@@ -733,7 +733,7 @@ impl OneloopMcp {
     #[tool(
         output_schema = object_output_schema(),
         name = "read_activity",
-        description = "Read consolidated project or task activity with cursor pagination. A task's first page also has `stages`, its minutes of work, of waiting and without activity in each stage, and `events`, what people and agents logged on it, oldest first. Supply blockId and taskId for a bounded blocking episode referenced by an Inbox item.",
+        description = "Read consolidated project or task activity with cursor pagination. A task's first page also says where its time went: `queuedMinutes` before anyone started it, `stages` with the visits to each stage and their minutes of work, of waiting and without activity, and the newest 100 `events` that people and agents logged, oldest first. Supply blockId and taskId for a bounded blocking episode referenced by an Inbox item.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -1255,7 +1255,7 @@ fn command_description(tool: McpTool) -> String {
     let (summary, note) = match tool {
         McpTool::Work => (
             "Create or update ordinary roadmap, task and Pool work through oneloop's shared command contract. Deletion and administration are excluded.",
-            " task.event.log records a step of the work on a task as it happens, such as the start of a stage, a question or a test result, so the task's Activity shows where its time went.",
+            " task.event.log records a turning point of the work on a task as it happens, such as the start of a stage, a question or a test result, so the task's Activity shows where its time went.",
         ),
         McpTool::Discussion => (
             "Create or edit a comment/reply, or update Inbox items. Comment deletion is not available through this tool. Mention tokens must carry explicit member IDs and text offsets.",

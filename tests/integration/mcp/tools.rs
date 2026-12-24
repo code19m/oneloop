@@ -2329,8 +2329,8 @@ async fn an_agent_logs_its_work_and_reads_where_the_time_went() {
     };
     let started = log("Build started", minute - 50).await;
     assert_eq!(
-        (&started["effect"], &started["appName"]),
-        (&json!("Starts Build"), &json!("MCP Test"))
+        ["appName", "place", "running"].map(|key| &started[key]),
+        ["MCP Test", "build", "work"]
     );
     log("Tests started", minute - 20).await;
 
@@ -2339,9 +2339,10 @@ async fn an_agent_logs_its_work_and_reads_where_the_time_went() {
     assert_eq!(first["items"].as_array().map(Vec::len), Some(1));
     assert_eq!(
         first["stages"][0],
-        json!({"stage": "build", "times": 1, "minutes": {"work": 30, "waiting": 0, "noActivity": 0}})
+        json!({"stage": "build", "visits": 1, "minutes": {"work": 30, "waiting": 0, "noActivity": 0}})
     );
     assert_eq!(first["stages"][1]["stage"], "test");
+    assert_eq!(first["queuedMinutes"], 10);
     let events: Vec<_> = first["events"]
         .as_array()
         .unwrap()

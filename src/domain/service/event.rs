@@ -7,7 +7,7 @@ use crate::{
     command::rewrite_receipts,
     domain::{
         UNDO_WINDOW_SECONDS,
-        reads::task_event,
+        reads::placed_event,
         stages::{Effect, minute, names},
     },
 };
@@ -16,12 +16,12 @@ use crate::{
 const TASK_EVENTS_MAX: i64 = 500;
 const EVENT_NOTE_MAX: usize = 500;
 
-/// Removed events that the Undo window no longer needs, a batch at a time.
+/// Deleted events that the Undo window no longer needs, a batch at a time.
 const PURGE_SQL: &str = "DELETE FROM task_events WHERE id IN
     (SELECT id FROM task_events WHERE deleted_at<=?1 ORDER BY deleted_at LIMIT ?2)";
 const PURGE_BATCH: usize = 500;
 
-/// A logged event, removed or not, with the project of its task.
+/// A logged event, deleted or not, with the project of its task.
 struct EventRow {
     task_id: String,
     project_id: String,
@@ -52,7 +52,7 @@ fn event_row(tx: &Transaction<'_>, id: &str) -> AppResult<EventRow> {
 
 /// Records a change to an event for the audit trail, which the feeds don't
 /// show, and tells open pages of the task to read its activity again. The
-/// audit trail keeps no text of the event, so nothing of a removed one stays.
+/// audit trail keeps no text of the event, so nothing of a deleted one stays.
 fn record(
     tx: &Transaction<'_>,
     actor: &Actor,
@@ -100,12 +100,12 @@ pub(super) fn log_task_event(
         (None, starts) => (name, starts.map(Effect::from)),
     };
     let note = text::optional(&input.note, "note", EVENT_NOTE_MAX)?;
-    let (created_at, done_at, events): (i64, Option<i64>, i64) = tx.query_row(
-        "SELECT created_at,CASE status WHEN 'done' THEN completed_at END,
+    let (created_at, events): (i64, i64) = tx.query_row(
+        "SELECT created_at,
                 (SELECT COUNT(*) FROM task_events WHERE task_id=tasks.id AND deleted_at IS NULL)
          FROM tasks WHERE id=?1",
         [&task_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let at = input.at.unwrap_or(now);
     if minute(at) > minute(now) {
@@ -118,7 +118,7 @@ pub(super) fn log_task_event(
         ));
     }
     if events >= TASK_EVENTS_MAX {
-        return Err(AppError::Conflict(format!(
+        return Err(AppError::PreconditionFailed(format!(
             "a task can have at most {TASK_EVENTS_MAX} logged events"
         )));
     }
@@ -146,11 +146,7 @@ pub(super) fn log_task_event(
             now
         ],
     )?;
-    let mut event = task_event(tx, &id)?;
-    // The clock of a finished task stands still, so the event started nothing.
-    if done_at.is_some_and(|done_at| minute(at) > minute(done_at)) {
-        event.effect = None;
-    }
+    let event = placed_event(tx, &task_id, &id, now)?;
     Ok(Mutation::one(
         Entity::TaskEvent(event).value()?,
         activity,
@@ -173,7 +169,7 @@ pub(super) fn delete_task_event(
         return Err(AppError::Conflict("the event is already deleted".into()));
     }
     check_revision(expected, before.revision)?;
-    // Hidden for the Undo window; `purge_removed_events` removes it after it.
+    // Hidden for the Undo window; `purge_deleted_events` removes it after it.
     let revision = expected + 1;
     tx.execute(
         "UPDATE task_events SET deleted_at=?1,revision=?2 WHERE id=?3 AND revision=?4",
@@ -214,7 +210,8 @@ pub(super) fn restore_task_event(
         "UPDATE task_events SET deleted_at=NULL,revision=?1 WHERE id=?2 AND revision=?3",
         params![revision, input.id, expected],
     )?;
-    let entity = Entity::TaskEvent(task_event(tx, &input.id)?).value()?;
+    let event = placed_event(tx, &before.task_id, &input.id, now)?;
+    let entity = Entity::TaskEvent(event).value()?;
     rewrite_receipts(tx, "taskEvent", &input.id, &entity)?;
     let activity = record(
         tx,
@@ -229,7 +226,7 @@ pub(super) fn restore_task_event(
 
 /// Removes the events deleted longer ago than the Undo window, a batch at a
 /// time. Returns whether the batch was full, so more may be waiting.
-pub(crate) async fn purge_removed_events(db: &Db, now: i64) -> AppResult<bool> {
+pub(crate) async fn purge_deleted_events(db: &Db, now: i64) -> AppResult<bool> {
     db.delivery_transaction(move |tx| {
         let cutoff = now.saturating_sub(UNDO_WINDOW_SECONDS);
         Ok(tx.execute(PURGE_SQL, params![cutoff, PURGE_BATCH as i64])? == PURGE_BATCH)
@@ -243,7 +240,7 @@ mod tests {
     use crate::db::{migrated_connection, migrated_db, query_plan};
 
     #[test]
-    fn the_purge_reads_only_removed_events() {
+    fn the_purge_reads_only_deleted_events() {
         let (_root, connection) = migrated_connection();
         let plan = query_plan(&connection, PURGE_SQL);
         assert!(plan.contains("task_events_deleted_idx"), "{plan}");
@@ -270,7 +267,7 @@ mod tests {
         .await
         .unwrap();
         assert!(
-            !purge_removed_events(&db, 700 + UNDO_WINDOW_SECONDS)
+            !purge_deleted_events(&db, 700 + UNDO_WINDOW_SECONDS)
                 .await
                 .unwrap()
         );

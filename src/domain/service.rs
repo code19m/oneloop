@@ -28,7 +28,7 @@ use roadmap::{
 };
 use task::{create_task, delete_task, move_task, restore_task, update_task};
 
-pub(crate) use event::purge_removed_events;
+pub(crate) use event::purge_deleted_events;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -57,9 +57,9 @@ use super::{
     Access, BlockReasonUpdate, ChecklistItemAdd, ChecklistItemMove, ChecklistItemUpdate,
     ChecklistItemView, DomainOperation, EntityId, EpicCreate, EpicSummary, EpicUpdate, EpicView,
     MembershipCreate, MembershipDelete, MembershipUpdate, MembershipView, MilestoneCreate,
-    MilestoneUpdate, MilestoneView, PoolItemCreate, PoolItemPromote, PoolItemUpdate, PoolItemView,
-    PoolScope, ProjectCreate, ProjectDelete, ProjectUpdate, TaskBlock, TaskCreate, TaskEventLog,
-    TaskEventView, TaskMove, TaskStatus, TaskUnblock, TaskUpdate, TaskView, TrackCreate,
+    MilestoneUpdate, MilestoneView, PlacedEvent, PoolItemCreate, PoolItemPromote, PoolItemUpdate,
+    PoolItemView, PoolScope, ProjectCreate, ProjectDelete, ProjectUpdate, TaskBlock, TaskCreate,
+    TaskEventLog, TaskMove, TaskStatus, TaskUnblock, TaskUpdate, TaskView, TrackCreate,
     TrackReorder, TrackUpdate, TrackView, require_undo_window, resolve_task_id,
 };
 
@@ -366,7 +366,7 @@ enum Entity {
     // A task is much larger than the others.
     Task(Box<TaskView>),
     ChecklistItem(ChecklistItemView),
-    TaskEvent(TaskEventView),
+    TaskEvent(PlacedEvent),
     PoolItem(PoolItemView),
 }
 

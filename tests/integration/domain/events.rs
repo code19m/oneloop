@@ -1,14 +1,23 @@
 use super::*;
 use oneloop::{command::CommandResult, domain::UNDO_WINDOW_SECONDS};
 
-/// Whole minutes before now, so the times between two of them are exact.
-fn ago(minutes: i64) -> i64 {
-    now() / 60 * 60 - minutes * 60
+/// The minute a test starts in. Its times count back from there, so the
+/// minutes between two of them are exact.
+#[derive(Clone, Copy)]
+struct Minute(i64);
+
+impl Minute {
+    fn now() -> Self {
+        Self(now() / 60)
+    }
+
+    fn ago(self, minutes: i64) -> i64 {
+        (self.0 - minutes) * 60
+    }
 }
 
-/// Adds task `ONE-1` in `p1`, created `minutes` ago, and returns its ID.
-async fn old_task(f: &Fixture, minutes: i64) -> String {
-    let created_at = ago(minutes);
+/// Adds task `ONE-1` in `p1`, and returns its ID.
+async fn old_task(f: &Fixture, created_at: i64) -> String {
     f.db.transaction(move |tx| {
         tx.execute(
             "INSERT INTO tasks(id,project_id,track_id,epic_id,task_number,task_key,title,status,position,created_at,updated_at)
@@ -59,27 +68,22 @@ async fn events(f: &Fixture, task: &str) -> Vec<String> {
 
 #[tokio::test]
 async fn a_logged_event_starts_the_time_of_a_stage() {
-    let f = fixture().await;
-    let task = old_task(&f, 100).await;
-    let note = "Branch one-1";
-    let started = log(
-        &f,
-        json!({"event":"build STARTED","note":note,"at":ago(90)}),
-    )
-    .await;
+    let (f, start) = (fixture().await, Minute::now());
+    old_task(&f, start.ago(100)).await;
+    let (note, at) = ("Branch one-1", start.ago(90));
+    let started = log(&f, json!({"event":"build STARTED","note":note,"at":at})).await;
     assert_eq!(
         started,
-        json!({"entityType":"taskEvent","id":started["id"],"projectId":"p1","taskId":task,
-               "name":"Build started","effect":"Starts Build","note":note,"at":ago(90),
-               "loggedAt":started["loggedAt"],"authorId":"u1","authorName":"Manager","revision":1})
+        json!({"entityType":"taskEvent","id":started["id"],"name":"Build started","note":note,
+               "at":at,"loggedAt":started["loggedAt"],"authorId":"u1","authorName":"Manager",
+               "revision":1,"place":"build","minutes":started["minutes"],"silentAt":at + 7200,
+               "running":"work"})
     );
-    let own = json!({"event":"Design sync","starts":"waiting","at":ago(60)});
-    assert_eq!(log(&f, own).await["effect"], "Starts waiting");
-    let failed = log(&f, json!({"event":"Tests failed","at":ago(50)})).await;
-    assert_eq!(
-        (&failed["effect"], &failed["failed"]),
-        (&Value::Null, &json!(true))
-    );
+    let own = json!({"event":"Design sync","starts":"waiting","at":start.ago(60)});
+    let own = log(&f, own).await;
+    assert_eq!([&own["place"], &own["running"]], ["build", "waiting"]);
+    let failed = json!({"event":"Tests failed","at":start.ago(50)});
+    assert_eq!(log(&f, failed).await["failed"], true);
 
     let read = f.service.task_activity(&f.member, "ONE-1".into()).await;
     let read = serde_json::to_value(read.unwrap()).unwrap();
@@ -105,8 +109,8 @@ async fn a_logged_event_starts_the_time_of_a_stage() {
 
 #[tokio::test]
 async fn logging_refuses_what_the_clock_or_the_page_cannot_use() {
-    let f = fixture().await;
-    old_task(&f, 60).await;
+    let (f, start) = (fixture().await, Minute::now());
+    old_task(&f, start.ago(60)).await;
     for (event, field) in [
         (json!({"event":"  "}), "event"),
         (json!({"event":"Two\nlines"}), "event"),
@@ -114,8 +118,8 @@ async fn logging_refuses_what_the_clock_or_the_page_cannot_use() {
         (json!({"event":"plan ready","starts":"build"}), "starts"),
         (json!({"event":"Demo","starts":"nap"}), "starts"),
         (json!({"event":"Demo","note":"x".repeat(501)}), "note"),
-        (json!({"event":"Demo","at":now() + 120}), "at"),
-        (json!({"event":"Demo","at":ago(61)}), "at"),
+        (json!({"event":"Demo","at":now() + 3600}), "at"),
+        (json!({"event":"Demo","at":start.ago(61)}), "at"),
     ] {
         let mut payload = event.clone();
         payload["taskId"] = json!("ONE-1");
@@ -125,64 +129,69 @@ async fn logging_refuses_what_the_clock_or_the_page_cannot_use() {
             "{event}: {refused:?}"
         );
     }
-    f.db.transaction(|tx| {
-        tx.execute_batch(
+}
+
+#[tokio::test]
+async fn a_task_holds_500_events_and_an_agent_reads_the_newest_100() {
+    use DomainOperation::{DeleteTaskEvent as Delete, LogTaskEvent as Log};
+    let (f, start) = (fixture().await, Minute::now());
+    let task = old_task(&f, start.ago(60)).await;
+    f.db.transaction(move |tx| {
+        tx.execute(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<500)
              INSERT INTO task_events(id,task_id,name,happened_at,author_id,created_at)
-             SELECT 'e'||i,'old','Demo',1,'u1',1 FROM n",
+             SELECT 'e'||i,'old','Demo '||i,?1+i,'u1',?1+i FROM n",
+            [start.ago(60)],
         )?;
         Ok(())
     })
     .await
     .unwrap();
-    let payload = json!({"taskId":"ONE-1","event":"Demo"});
-    let refused = run(
-        &f,
-        &f.manager,
-        DomainOperation::LogTaskEvent,
-        payload.clone(),
-        None,
-    )
-    .await;
-    assert!(matches!(refused, Err(AppError::Conflict(_))), "{refused:?}");
-    // A removed event makes room for another.
-    let one = json!({"id":"e1"});
-    run(
-        &f,
-        &f.manager,
-        DomainOperation::DeleteTaskEvent,
-        one,
-        Some(1),
-    )
-    .await
-    .unwrap();
-    run(&f, &f.manager, DomainOperation::LogTaskEvent, payload, None)
-        .await
-        .unwrap();
+    let read = events(&f, &task).await;
+    assert_eq!(
+        (read.len(), &*read[0], &*read[99]),
+        (100, "Demo 401", "Demo 500")
+    );
+
+    let demo = json!({"taskId":"ONE-1","event":"Demo"});
+    let refused = run(&f, &f.manager, Log, demo.clone(), None).await;
+    assert!(
+        matches!(&refused, Err(AppError::PreconditionFailed(message)) if message.contains("500")),
+        "{refused:?}"
+    );
+    // A deleted event makes room for another.
+    let first = json!({"id":"e1"});
+    run(&f, &f.manager, Delete, first, Some(1)).await.unwrap();
+    run(&f, &f.manager, Log, demo, None).await.unwrap();
 }
 
 #[tokio::test]
 async fn an_event_on_a_finished_task_starts_nothing() {
-    let f = fixture().await;
-    old_task(&f, 60).await;
-    f.db.transaction(|tx| {
+    let (f, start) = (fixture().await, Minute::now());
+    old_task(&f, start.ago(60)).await;
+    f.db.transaction(move |tx| {
         tx.execute(
             "UPDATE tasks SET status='done',completed_at=?1 WHERE id='old'",
-            [ago(30)],
+            [start.ago(30)],
         )?;
         Ok(())
     })
     .await
     .unwrap();
-    let deploy = |minutes| json!({"event":"Deploy started","at":ago(minutes)});
-    assert_eq!(log(&f, deploy(20)).await["effect"], Value::Null);
-    assert_eq!(log(&f, deploy(40)).await["effect"], "Starts Ship");
+    for (minutes, place) in [(20, "done"), (40, "ship")] {
+        let deploy = json!({"event":"Deploy started","at":start.ago(minutes)});
+        let deploy = log(&f, deploy).await;
+        assert_eq!(
+            (&deploy["place"], &deploy["running"]),
+            (&json!(place), &Value::Null)
+        );
+    }
 }
 
 #[tokio::test]
-async fn an_event_is_its_authors_and_an_admins_to_remove_and_to_restore() {
+async fn an_event_is_its_authors_and_an_admins_to_delete_and_to_restore() {
     let f = fixture().await;
-    let task = old_task(&f, 60).await;
+    let task = old_task(&f, now()).await;
     f.db.run(|connection| {
         connection.execute(
             "UPDATE project_memberships SET manage_board=1 WHERE user_id='u3'",
@@ -245,9 +254,9 @@ async fn an_event_is_its_authors_and_an_admins_to_remove_and_to_restore() {
 }
 
 #[tokio::test]
-async fn a_removed_event_leaves_its_text_nowhere_but_in_its_row() {
+async fn a_deleted_event_leaves_its_text_nowhere_but_in_its_row() {
     let f = fixture().await;
-    old_task(&f, 60).await;
+    old_task(&f, now()).await;
     let payload = json!({"taskId":"ONE-1","event":"Secret name","note":"Secret note"});
     let send = async || {
         let log = command(DomainOperation::LogTaskEvent, payload.clone(), "log", None);
@@ -255,17 +264,11 @@ async fn a_removed_event_leaves_its_text_nowhere_but_in_its_row() {
     };
     let event = send().await.entities[0].clone();
     let id = json!({"id":event["id"]});
-    let removed = run(
-        &f,
-        &f.manager,
-        DomainOperation::DeleteTaskEvent,
-        id,
-        Some(1),
-    )
-    .await;
+    let delete = DomainOperation::DeleteTaskEvent;
+    let deleted = run(&f, &f.manager, delete, id, Some(1)).await.unwrap();
     let retried = send().await;
     assert!(retried.replayed);
-    assert_eq!(retried.entities, removed.unwrap().entities);
+    assert_eq!(retried.entities, deleted.entities);
     let texts: (i64, i64, i64) = query_one(
         &f.db,
         "SELECT (SELECT COUNT(*) FROM task_events WHERE note='Secret note'),
@@ -281,7 +284,7 @@ async fn a_removed_event_leaves_its_text_nowhere_but_in_its_row() {
 #[tokio::test]
 async fn logged_events_stay_out_of_the_feeds_and_name_their_task_to_open_pages() {
     let f = fixture().await;
-    let task = old_task(&f, 60).await;
+    let task = old_task(&f, now()).await;
     let event = log(&f, json!({"event":"Demo"})).await;
     let feed = CollaborationService::new(f.db.clone())
         .activity(&f.member, "p1", Some(&task), None, Some(100))

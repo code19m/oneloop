@@ -116,7 +116,8 @@ impl Effect {
             // A plan is ready while the task is in Plan, so only the wait is new.
             Self::Verdict(Stage::Plan) | Self::Wait | Self::Leave => "Starts waiting".into(),
             Self::Verdict(stage) => format!("Starts {}, waiting", stage.title()),
-            Self::Rework | Self::Resume | Self::Return => "Ends the wait".into(),
+            Self::Rework | Self::Resume => "Ends the wait".into(),
+            Self::Return => "Ends the wait for a session".into(),
         }
     }
 
@@ -237,7 +238,7 @@ pub struct Visit<T> {
 pub struct StageTime {
     pub stage: Stage,
     /// How many times the task was in the stage.
-    pub times: usize,
+    pub visits: usize,
     pub minutes: Minutes,
 }
 
@@ -303,21 +304,21 @@ pub(crate) fn stage_times<T>(visits: &[Visit<T>]) -> Vec<StageTime> {
         .filter_map(|stage| {
             let mut time = StageTime {
                 stage,
-                times: 0,
+                visits: 0,
                 minutes: Minutes::default(),
             };
             for visit in visits
                 .iter()
                 .filter(|visit| visit.place == Place::Stage(stage))
             {
-                time.times += 1;
+                time.visits += 1;
                 for entry in &visit.entries {
                     time.minutes.work += entry.minutes.work;
                     time.minutes.waiting += entry.minutes.waiting;
                     time.minutes.no_activity += entry.minutes.no_activity;
                 }
             }
-            (time.times > 0).then_some(time)
+            (time.visits > 0).then_some(time)
         })
         .collect()
 }
@@ -705,9 +706,9 @@ mod tests {
             ],
             "01 12:06",
         );
-        let times = |stage, times, work, waiting| StageTime {
+        let time = |stage, visits, work, waiting| StageTime {
             stage,
-            times,
+            visits,
             minutes: Minutes {
                 work,
                 waiting,
@@ -717,9 +718,9 @@ mod tests {
         assert_eq!(
             stage_times(&visits),
             [
-                times(Stage::Build, 2, 2, 0),
-                times(Stage::Test, 2, 4, 0),
-                times(Stage::Review, 1, 0, 180),
+                time(Stage::Build, 2, 2, 0),
+                time(Stage::Test, 2, 4, 0),
+                time(Stage::Review, 1, 0, 180),
             ]
         );
     }

@@ -12,32 +12,27 @@ use crate::{
     },
 };
 
-/// Selects logged events in the columns that `event_row` reads.
-macro_rules! select_events {
-    ($rest:literal) => {
-        concat!(
-            "SELECT e.id,t.project_id,e.task_id,e.name,e.effect,e.note,e.happened_at,e.created_at,
-                    e.author_id,u.display_name,e.app_name,e.revision
-             FROM task_events e JOIN tasks t ON t.id=e.task_id JOIN users u ON u.id=e.author_id
-             WHERE e.deleted_at IS NULL AND ",
-            $rest
-        )
-    };
-}
+const TASK_EVENTS_SQL: &str =
+    "SELECT e.id,e.name,e.effect,e.note,e.happened_at,e.created_at,e.author_id,
+            u.display_name,e.app_name,e.revision
+     FROM task_events e JOIN users u ON u.id=e.author_id
+     WHERE e.task_id=?1 AND e.deleted_at IS NULL ORDER BY e.happened_at,e.id";
 
-const TASK_EVENTS_SQL: &str = select_events!("e.task_id=?1 ORDER BY e.happened_at,e.id");
+/// The most logged events that an agent reads of a task: the newest.
+const AGENT_EVENTS_MAX: usize = 100;
 
-/// Where things stand within one minute. The card comes first, so an event
-/// that an agent logs as it moves the card counts after the move.
-const CARD: u8 = 0;
-const OTHERS: u8 = 1;
-const DONE: u8 = 2;
+/// Where things stand within one second.
+const CREATED: u8 = 0;
+const EXACT: u8 = 1;
+const TO_THE_MINUTE: u8 = 2;
+const DONE: u8 = 3;
 
 /// Something that happened to a task, before the clock reads it.
 struct Happened {
     id: String,
     at: i64,
-    rank: u8,
+    /// The second it counts from, and its place within that second.
+    order: (i64, u8),
     /// None for a change that takes no time.
     signal: Option<Signal>,
     item: ActivityItem,
@@ -45,20 +40,33 @@ struct Happened {
 
 impl Happened {
     fn card(event: ActivityEvent) -> Self {
+        let at = event.created_at;
         Self {
             id: event.id.clone(),
-            at: event.created_at,
-            rank: CARD,
+            at,
+            // Nothing of its minute comes before the creation.
+            order: if event.event_type == "task.created" {
+                (minute(at) * 60, CREATED)
+            } else {
+                (at, EXACT)
+            },
             signal: signal(&event),
             item: ActivityItem::Card(event),
         }
     }
 
     fn logged((event, effect): (TaskEventView, Option<Effect>)) -> Self {
+        let at = event.at;
         Self {
             id: event.id.clone(),
-            at: event.at,
-            rank: OTHERS,
+            at,
+            // A time given to the minute, as the form asks for it, counts from
+            // the minute's end: what it follows may have happened within it.
+            order: if at % 60 == 0 && at != event.logged_at {
+                (last_second(at), TO_THE_MINUTE)
+            } else {
+                (at, EXACT)
+            },
             signal: Some(Signal::Logged(effect)),
             item: ActivityItem::Event(event),
         }
@@ -68,7 +76,7 @@ impl Happened {
         Self {
             id: event.id.clone(),
             at: event.created_at,
-            rank: OTHERS,
+            order: (event.created_at, EXACT),
             signal: None,
             item: ActivityItem::Change(event),
         }
@@ -102,13 +110,34 @@ impl DomainService {
             let task_id = resolve_task_id(connection, &task_id)?;
             access::require_task(connection, actor, &task_id, Need::Read, false)?;
             let visits = task_visits(connection, &task_id, Vec::new(), unix_now()?)?;
+            let entries = visits.iter().flat_map(|visit| &visit.entries);
+            let queued_minutes = entries.map(|entry| entry.minutes.queued).sum();
+            let stages = stage_times(&visits);
+            let mut events: Vec<_> = visits.into_iter().flat_map(placed_events).collect();
+            events.drain(..events.len().saturating_sub(AGENT_EVENTS_MAX));
             Ok(TaskTimes {
-                stages: stage_times(&visits),
-                events: visits.into_iter().flat_map(placed_events).collect(),
+                queued_minutes,
+                stages,
+                events,
             })
         })
         .await
     }
+}
+
+/// The logged event `id` as the clock has it now, which is what the command
+/// that logged or restored it returns.
+pub(in crate::domain) fn placed_event(
+    connection: &rusqlite::Connection,
+    task_id: &str,
+    id: &str,
+    now: i64,
+) -> AppResult<PlacedEvent> {
+    task_visits(connection, task_id, Vec::new(), now)?
+        .into_iter()
+        .flat_map(placed_events)
+        .find(|event| event.entry.item.id == id)
+        .ok_or(AppError::NotFound { resource: "event" })
 }
 
 fn placed_events(visit: Visit<ActivityItem>) -> impl Iterator<Item = PlacedEvent> {
@@ -129,40 +158,22 @@ fn placed_events(visit: Visit<ActivityItem>) -> impl Iterator<Item = PlacedEvent
     })
 }
 
-/// One logged event, as the command that logged or restored it returns it.
-pub(in crate::domain) fn task_event(
-    connection: &rusqlite::Connection,
-    id: &str,
-) -> AppResult<TaskEventView> {
-    connection
-        .prepare_cached(select_events!("e.id=?1"))?
-        .query_row([id], event_row)
-        .optional()?
-        .map(|(event, _)| event)
-        .ok_or(AppError::NotFound { resource: "event" })
-}
-
 fn event_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(TaskEventView, Option<Effect>)> {
-    let name: String = row.get(3)?;
-    let effect = row
-        .get::<_, Option<String>>(4)?
-        .and_then(|code| Effect::from_code(&code));
+    let name: String = row.get(1)?;
+    let effect: Option<String> = row.get(2)?;
     let event = TaskEventView {
         id: row.get(0)?,
-        project_id: row.get(1)?,
-        task_id: row.get(2)?,
-        effect: effect.map(Effect::phrase),
         failed: names::find(&name).is_some_and(|ready| ready.failed),
         name,
-        note: row.get(5)?,
-        at: row.get(6)?,
-        logged_at: row.get(7)?,
-        author_id: row.get(8)?,
-        author_name: row.get(9)?,
-        app_name: row.get(10)?,
-        revision: row.get(11)?,
+        note: row.get(3)?,
+        at: row.get(4)?,
+        logged_at: row.get(5)?,
+        author_id: row.get(6)?,
+        author_name: row.get(7)?,
+        app_name: row.get(8)?,
+        revision: row.get(9)?,
     };
-    Ok((event, effect))
+    Ok((event, effect.and_then(|code| Effect::from_code(&code))))
 }
 
 /// The visits of a task until `now`, with `changes` among them.
@@ -177,17 +188,23 @@ fn task_visits(
     for event in statement.query_map([task_id], event_row)? {
         happened.push(Happened::logged(event?));
     }
-    happened.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
+    sort(&mut happened);
     let mut happened = without_passing_moves(happened);
-    rank_done(&mut happened);
+    put_done_last(&mut happened);
     happened.extend(changes.into_iter().map(Happened::change));
-    happened.sort_by(|a, b| {
-        (minute(a.at), a.rank, a.at, &a.id).cmp(&(minute(b.at), b.rank, b.at, &b.id))
-    });
+    sort(&mut happened);
     let items = happened
         .into_iter()
         .map(|happened| (happened.item, happened.at, happened.signal));
     Ok(visits(items, now))
+}
+
+fn sort(happened: &mut [Happened]) {
+    happened.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+}
+
+fn last_second(at: i64) -> i64 {
+    minute(at) * 60 + 59
 }
 
 /// Takes out the moves of a card that came back to its column within a few
@@ -218,13 +235,13 @@ fn without_passing_moves(happened: Vec<Happened>) -> Vec<Happened> {
 
 /// Puts a move to Done last in its minute, after what was logged as the task
 /// was finished, unless the card left Done within that minute.
-fn rank_done(happened: &mut [Happened]) {
+fn put_done_last(happened: &mut [Happened]) {
     let mut next_move = None;
     for item in happened.iter_mut().rev() {
         if let Some(Signal::Status(status)) = item.signal {
             let minute = minute(item.at);
             if status == TaskStatus::Done && next_move != Some(minute) {
-                item.rank = DONE;
+                item.order = (last_second(item.at), DONE);
             }
             next_move = Some(minute);
         }
@@ -257,7 +274,8 @@ fn card(connection: &rusqlite::Connection, task_id: &str) -> AppResult<Vec<Happe
     if let Some((status, since)) = last_move
         && Some(status) != self::status(&column)
     {
-        let at = moved_at.max(since);
+        // The task's own row may only know of the move before.
+        let at = moved_at.max(since + 1);
         events.push(filled_in(task_id, "task.moved", at, Some(column)));
     }
     Ok(events.into_iter().map(Happened::card).collect())
@@ -312,8 +330,9 @@ mod tests {
 
     /// Adds a task whose card is in `column`, with what happened to it: the
     /// second, the person, and a move such as `moved planning in_progress`,
-    /// another card event or the name of a logged one. Returns its visits,
-    /// such as `queue: created | build: moved in_progress, Commit pushed`.
+    /// another card event or the name of a logged one. The events are logged
+    /// afterwards, so one on a full minute has its time to the minute. Returns
+    /// the task's visits, such as `queue: created | build: moved in_progress`.
     fn story(
         connection: &rusqlite::Connection,
         number: usize,
@@ -330,7 +349,8 @@ mod tests {
             )
             .unwrap();
         for (index, (at, who, what)) in rows.iter().enumerate() {
-            let id = format!("{task}-{index}");
+            // Like real ones, it sorts after the task's own.
+            let id = format!("{task}~{index}");
             let words: Vec<&str> = what.split(' ').collect();
             let (event_type, field, before, after) = match words[..] {
                 ["created"] => (
@@ -351,7 +371,7 @@ mod tests {
                     connection
                         .execute(
                             "INSERT INTO task_events(id,task_id,name,effect,happened_at,author_id,created_at)
-                             VALUES(?1,?2,?3,?4,?5,?6,?5)",
+                             VALUES(?1,?2,?3,?4,?5,?6,599)",
                             params![id, task, what, effect, at, who],
                         )
                         .unwrap();
@@ -399,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn passing_moves_go_and_the_card_comes_first_in_its_minute() {
+    fn a_tasks_history_is_in_order_without_passing_moves() {
         let (_root, connection) = crate::db::migrated_connection();
         connection
             .execute_batch(
@@ -477,17 +497,45 @@ mod tests {
                 "queue: created | build: moved in_progress, blocked | queue: moved planning",
             ),
             (
-                "an event logged just before the move of its minute counts after it",
+                "an event counts where it was logged, also within the minute of a move",
                 "in_progress",
                 &[
                     created,
                     (50, "maya", "Commit pushed"),
                     (55, "maya", "moved planning in_progress"),
+                    (58, "maya", "Tests started"),
                 ],
-                "queue: created | build: moved in_progress, Commit pushed",
+                "queue: created, Commit pushed | build: moved in_progress | test: Tests started",
             ),
             (
-                "one logged just after the move to Done counts before it",
+                "one with a time to the minute counts from the minute's end",
+                "in_progress",
+                &[
+                    created,
+                    (120, "maya", "Tests started"),
+                    (150, "maya", "moved planning in_progress"),
+                ],
+                "queue: created | build: moved in_progress | test: Tests started",
+            ),
+            (
+                "and still before the move to Done",
+                "done",
+                &[
+                    created,
+                    started,
+                    (120, "maya", "Released"),
+                    (130, "maya", "moved in_progress done"),
+                ],
+                "queue: created | build: moved in_progress, Released | done: moved done",
+            ),
+            (
+                "nothing comes before the creation, which has seconds too",
+                "planning",
+                &[(30, "maya", "created"), (10, "maya", "Commit pushed")],
+                "queue: created, Commit pushed",
+            ),
+            (
+                "what was logged just after the move to Done counts before it",
                 "done",
                 &[
                     created,
@@ -507,8 +555,8 @@ mod tests {
                     (140, "maya", "Released"),
                     (150, "jonas", "moved done in_review"),
                 ],
-                "queue: created | build: moved in_progress | done: moved done | \
-                 review: moved in_review, Released",
+                "queue: created | build: moved in_progress | done: moved done, Released | \
+                 review: moved in_review",
             ),
             (
                 "the task's own row fills in what the audit trail lacks",
@@ -517,9 +565,9 @@ mod tests {
                 "queue: created | done: moved done",
             ),
             (
-                "also the last move only",
+                "also the last move only, which comes after those it has",
                 "in_review",
-                &[created, (60, "maya", "moved planned in_progress")],
+                &[created, (500, "maya", "moved planned in_progress")],
                 "queue: created | build: moved in_progress | review: moved in_review",
             ),
         ];

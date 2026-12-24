@@ -34,7 +34,7 @@ use super::{
 };
 
 pub(super) use board::{checklist_item, task_view};
-pub(super) use task_activity::task_event;
+pub(super) use task_activity::placed_event;
 
 /// How many tasks and epics a track has, not counting deleted ones. Reads of
 /// a track's tasks name its index, as the Board's track filter does: each

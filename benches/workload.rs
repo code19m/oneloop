@@ -46,9 +46,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return outbox_burst(small).await;
     }
     let (tasks, events, clients, rounds) = if small {
-        (1_000, 10_000, 10, 12)
+        (1_000, 10_000, 10, 13)
     } else {
-        (100_000, 1_000_000, 100, 12)
+        (100_000, 1_000_000, 100, 13)
     };
     // Cargo's scratch folder inside the target directory, wherever that is.
     let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))?;
@@ -478,6 +478,11 @@ async fn seed(db: &Db, tasks: usize, events: usize, clients: usize) -> oneloop::
                 raw.execute(params![id,task,at])?;projection.execute(params![id,task,at])?;
             }
         }
+        // What was logged on the tasks that the clients read.
+        tx.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<15)
+            INSERT INTO task_events(id,task_id,name,effect,happened_at,author_id,created_at)
+            SELECT id||'-event-'||i,id,'Build started','start:build',?1,'user-0',?1 FROM tasks,n
+            WHERE project_id='project' AND task_number<=?2", params![now, clients as i64])?;
         // Production planner maintenance; do not precondition the fixture with ANALYZE.
         tx.execute("INSERT INTO projects(id,name,task_prefix,created_by,created_at,updated_at) VALUES('delete-project','Delete workload','DEL','user-0',?1,?1)", [now])?;
         tx.execute("INSERT INTO tracks(id,project_id,name,position,created_at,updated_at) VALUES('delete-track','delete-project','Work',0,?1,?1)", [now])?;
@@ -509,7 +514,10 @@ async fn exercise(
                 "/api/projects/project/board?status=planning&limit=50".to_owned(),
             ),
             2 => ("task", format!("/api/tasks/task-{client}")),
-            3 => ("activity", format!("/api/tasks/task-{client}/activity")),
+            3 => (
+                "activity",
+                "/api/activity/projects/project?limit=50".to_owned(),
+            ),
             4 => ("roadmap", "/api/projects/project/roadmap".to_owned()),
             5 => (
                 "search",
@@ -525,7 +533,11 @@ async fn exercise(
                 "/api/attachments/workload-file/download".to_owned(),
             ),
             9 => ("avatar", "/api/users/user-0/avatar".to_owned()),
-            10 => ("delete", "/api/commands".to_owned()),
+            10 => (
+                "task_activity",
+                format!("/api/tasks/task-{client}/activity"),
+            ),
+            11 => ("delete", "/api/commands".to_owned()),
             _ => ("board_view", "/api/projects/project/board-view".to_owned()),
         };
         let ordering_permit = if matches!(kind, "move" | "delete") {

@@ -45,7 +45,7 @@ enum Job {
     TransientState,
     QueryPlanner,
     DeletedComments,
-    RemovedEvents,
+    DeletedEvents,
     ArchivedInbox,
 }
 
@@ -55,7 +55,7 @@ impl Job {
         Self::TransientState,
         Self::QueryPlanner,
         Self::DeletedComments,
-        Self::RemovedEvents,
+        Self::DeletedEvents,
         Self::ArchivedInbox,
     ];
 
@@ -65,7 +65,7 @@ impl Job {
             Self::TransientState => "transient state cleanup",
             Self::QueryPlanner => "query planner maintenance",
             Self::DeletedComments => "deleted comment purge",
-            Self::RemovedEvents => "removed event purge",
+            Self::DeletedEvents => "deleted event purge",
             Self::ArchivedInbox => "archive purge",
         }
     }
@@ -73,7 +73,7 @@ impl Job {
     /// The wait after a pass that left nothing to do.
     fn every(self) -> Duration {
         match self {
-            Self::LoginThrottles | Self::DeletedComments | Self::RemovedEvents => MINUTE,
+            Self::LoginThrottles | Self::DeletedComments | Self::DeletedEvents => MINUTE,
             Self::TransientState | Self::QueryPlanner | Self::ArchivedInbox => HOUR,
         }
     }
@@ -81,7 +81,7 @@ impl Job {
     /// The wait after a pass that filled its batch, so more is waiting.
     fn again(self) -> Duration {
         match self {
-            Self::DeletedComments | Self::RemovedEvents => Duration::ZERO,
+            Self::DeletedComments | Self::DeletedEvents => Duration::ZERO,
             _ => MINUTE,
         }
     }
@@ -99,7 +99,7 @@ impl Job {
                 .await
             }
             Self::DeletedComments => collaboration.purge_deleted_comments(now).await,
-            Self::RemovedEvents => domain::purge_removed_events(db, now).await,
+            Self::DeletedEvents => domain::purge_deleted_events(db, now).await,
             Self::ArchivedInbox => collaboration.purge_archived(now).await.map(|_| false),
         }
     }
