@@ -34,7 +34,14 @@ export function installRoadmap(ctx) {
     const kept=count===0?'':` Its ${count===1?'task stays':count?`${count} tasks stay`:'tasks stay'} on ${where} without an epic.`;
     app.confirm({title:'Delete epic?',text:`“${item.title}” will be deleted.${kept} You can undo this right after.`,action:'Delete epic',confirm:()=>fire(execute('epic.delete',{id:item.id},item,null,{form:document.querySelector('.modal,.peek'),closeForm:true,reload:true}).then((result)=>ifCurrent(result,()=>offerRestore(result,{id:item.id,item,deleted:'Epic deleted',restored:'Epic restored',operation:'epic.restore'}))))});
   };
-  app.openPeek=(id)=>{if(!epic(id))return app.toast('This epic is no longer available','info');openPeek(id);return fire(reads.epic(id).catch(report));};
+  const epicGone=()=>{app.closePeek();app.toast('This epic is no longer available','info');};
+  /** Read an epic's tasks and activity. Its panel closes when the epic turns out to be gone. @param {string} id @param {{background?:boolean}} [options] */
+  const readEpic=(id,options)=>reads.epic(id,options).catch((/** @type {any} */ error)=>{
+    if(error?.status!==404)throw error;
+    if(context().peek===id)epicGone();
+    return {stale:false};
+  });
+  app.openPeek=(id)=>{if(!epic(id))return epicGone();openPeek(id);return fire(readEpic(id).catch(report));};
   app.loadMoreEpicTasks=(id)=>fire(reads.moreEpicTasks(id).catch(report));
   app.loadMoreEpicActivity=(id)=>fire(reads.moreEpicActivity(id).catch(report));
 
@@ -54,6 +61,18 @@ export function installRoadmap(ctx) {
   // Whether the last read of the Roadmap's days failed, so the next one that comes clears the notice.
   let daysFailed=false;
   return {
+    /**
+     * Read the open epic again, once the page's own read has told which epics
+     * there are. One that an address names can be new here: its panel opens
+     * then. @param {{background?:boolean}} [options]
+     */
+    async readPanel(options){
+      const {peek:id,modal}=context();
+      if(!id)return {stale:false};
+      if(!epic(id)){epicGone();return {stale:false};}
+      if(!modal&&!document.querySelector('.peek'))openPeek(id);
+      return readEpic(id,options);
+    },
     /** Load the Roadmap again in the background after the instance's date changed. */
     async dateChanged(){return reads.roadmap(context().projectId,{background:true}).catch((/** @type {any} */ error)=>{recovery.refreshFailed(error);throw error;});},
     /**

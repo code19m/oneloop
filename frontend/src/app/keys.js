@@ -1,6 +1,12 @@
 // @ts-check
 
-/** The app's keyboard shortcuts: Command with a letter on Apple devices, and Ctrl with it elsewhere. */
+/**
+ * What someone works the app with: a finger, or keys, whose shortcuts are
+ * Command with a letter on Apple devices and Ctrl with it elsewhere.
+ */
+
+/** Whether a finger is what this device is made for, as a phone or a tablet. */
+export const onTouch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 export const onApple = /Mac|iPhone|iPad|iPod/i.test(/** @type {any} */ (navigator).userAgentData?.platform || navigator.platform || '');
 

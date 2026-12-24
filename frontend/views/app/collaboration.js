@@ -14,7 +14,7 @@ import {
   App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskTrack,
   userById, visibleProjects,
 } from './model.js';
-import { askConfirmation, openMenu } from './overlays.js';
+import { askConfirmation, focusRests, openMenu } from './overlays.js';
 
 const id=prefix=>prefix+'-'+(crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));
 let controller,mention=null;
@@ -374,15 +374,19 @@ function goToRow(el){
  // Taken off and put back, so the flash plays again when the same row is chosen twice.
  el.classList.remove('comment-highlight');void el.offsetWidth;el.classList.add('comment-highlight');el.focus({preventScroll:true});scrollWithinTask(el,true);
 }
-/** Go to the target once the page has it, unless the person writes something by then. */
+/** Go to the target once the page has it, unless the person is at something else by then. */
 function reachTarget(){
  const el=findRow(pendingTarget);if(!el)return;
- pendingTarget=null;if(!document.activeElement?.matches('input,textarea'))goToRow(el);
+ pendingTarget=null;if(focusRests())goToRow(el);
 }
 /** Go to a comment or a block reason on the open task's page, which reads one it doesn't have yet. */
-function showTarget(target){pendingTarget=target;mount(false);}
-/** Retry the open task's comments and activity. */
-export function retryTaskPage(id){return controller.loadTaskPage(id);}
+function showTarget(target){
+ pendingTarget=target;
+ // After a failed read the page reads again only when someone asks, as here.
+ if(!findRow(target)&&taskFeedState(state.taskId).error)retryTaskPage(state.taskId);else mount(false);
+}
+/** Retry the open task's comments and activity, with what the page still has to go to. */
+export function retryTaskPage(id){return controller.loadTaskPage(id,pendingTarget);}
 export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,composerHtml,feedHtml,holdComposer,inboxHtml,inboxNav,mount as mountCollaboration,sizeCommentBodies,taskFeedState};
 
 // Leaving oneloop would lose comments kept for an empty box. While no one
@@ -391,6 +395,7 @@ export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,comp
 recovery.trackUnsaved(()=>{const userId=me()?.id;return unsentComments.some(item=>!userId||item.userId===userId)||!userId&&[...sendingComments.values()].some(item=>item.leaves);},()=>{unsentComments.length=0;sendingComments.clear();});
 Object.assign(App,{
  prepareBlock,
+ closeMentions,
  loadOlderActivity:(taskId)=>controller.moreTask(taskId),
  commentDraft,restoreCommentDraft(draft){resumedComment=draft;mount(false);},
  addComment:post,replyComment:(taskId,target)=>setMode(taskId,'reply',target),editComment:(taskId,target)=>setMode(taskId,'edit',target),
@@ -401,7 +406,7 @@ Object.assign(App,{
  commentMenu(ev,taskId,commentId){const task=taskById(taskId),comment=task?.comments.find(c=>c.id===commentId);if(!comment||comment.deleted||!canComment(task)||comment.who!==me()?.id&&!me()?.admin)return;const r=ev.currentTarget.getBoundingClientRect();openMenu([{label:'Edit',icon:commentIcons.edit,fn:()=>{App.closeOverlays();setMode(taskId,'edit',commentId);}},{label:'Delete',icon:commentIcons.remove,danger:true,fn:()=>{App.closeOverlays();App.deleteComment(taskId,commentId);}}],r.right,r.bottom+4,{commentId,trigger:ev.currentTarget});},
  jumpToComment(taskId,commentId){const el=taskById(taskId)?.comments.some(c=>c.id===commentId)&&findRow({commentId});if(el)goToRow(el);},
  /** Go to the comment that an address names on the open task's page. */
- showComment(commentId){document.activeElement?.blur();showTarget({commentId});},
+ showComment(commentId){showTarget({commentId});},
  deleteComment(taskId,commentId){const task=taskById(taskId),c=task?.comments?.find(c=>c.id===commentId);if(!task||!c||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}askConfirmation({title:'Delete comment?',text:'Replies will remain. You can undo this right after.',action:'Delete comment',confirm:()=>{if(taskById(taskId)!==task||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}controller.deleteComment({task,comment:c});}});},
  delComment(taskId,index){const c=taskById(taskId)?.comments?.[index];if(c)App.deleteComment(taskId,c.id);},
  blockReasonInput(ev,taskId){const task=taskById(taskId);if(!task||!canBoardTask(task))return;updateText(task,ev.currentTarget.value,'block');blockFeedback('');suggest(ev.currentTarget,task,'block');blockHint(task);},

@@ -9,7 +9,7 @@ import {
   DAY, I, STATUS, UIAction, d, esc, formatInstant, humanShort, instanceTimeZone, setHTML, stIcon, today,
 } from './format.js';
 import { App, D, epicById, epics, instanceNow, runtime, state, taskById, trackById, tracks, userById } from './model.js';
-import { EPIC_TIP, hideEpicTip, mountRoadmapTip } from './overlays.js';
+import { EPIC_TIP, focusRests, hideEpicTip, mountRoadmapTip } from './overlays.js';
 
 // ---------- geometry: one 32 px row, an 8 px rhythm, three type sizes ----------
 /**
@@ -999,8 +999,7 @@ export function focusOpener(sc, rail, lanes, loading) {
   const opener = history.state?.roadmapOpener;
   if (!opener) return;
   const forget = () => { const rest = { ...history.state }; delete rest.roadmapOpener; try { history.replaceState(rest, ''); } catch {} };
-  const active = document.activeElement;
-  if (active && active !== document.body && !active.matches('.topbar h1')) { forget(); return; }
+  if (!focusRests()) { forget(); return; }
   const el = itemOf(lanes, opener.track, opener.key);
   if (el) { forget(); moveQuietly(sc, el, rail); return; }
   if (loading) return;

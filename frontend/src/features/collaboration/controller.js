@@ -16,6 +16,11 @@ const READ_ALL = 1, READ_TASK = 2, READ_COMMENTS = 4, READ_ACTIVITY = 8, READ_FI
 
 /** The comment or the block reason that a link or a notification leads to. @typedef {{commentId?:string|null,blockId?:string|null}} Target */
 
+/** Whether the loaded comments and activity of a task hold what a target names. @param {any} task @param {Target} target */
+const holds = (task, { commentId, blockId }) => !!(blockId
+  ? task.activity?.some((/** @type {any} */ item) => item.blockId === blockId)
+  : task.comments?.some((/** @type {any} */ item) => item.id === commentId));
+
 /** @param {any} comment */
 function mapComment(comment) {
   const deleted = comment.deletedAt != null || comment.content == null;
@@ -157,7 +162,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
       if(comments){if(append||reconcile||!page.commentsLoaded){page.commentsCursor=comments.nextCursor??null;page.commentsFrom=firstComment(comments.items??[]);}else if(!comments.nextCursor)page.commentsCursor=null;page.commentsLoaded=true;}
       if(activity){if(append||reconcile||!page.activityLoaded)page.activityCursor=activity.nextCursor??null;else if(!activity.nextCursor)page.activityCursor=null;page.activityLoaded=true;}
       page.loaded=!!(page.commentsLoaded&&page.activityLoaded);page.loading=false;page.error=false;page.commentsRef=new WeakRef(task.comments);taskPages.set(task.internalId,page);
-      if(target?.commentId&&!named[0])facade?.targetGone?.();
+      if(target&&!holds(task,target))facade?.targetGone?.();
       facade?.taskPage?.(task.id,{loaded:page.loaded,loading:false,error:false,hasMore:!!(page.commentsCursor||page.activityCursor),commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
       return {stale:false};
     }catch(error){
@@ -556,7 +561,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
       if(!data.session)return;
       if(context.view==='task'){
         const task=currentTask(context.taskId),page=task&&taskPages.get(task.internalId),target=context.target;
-        const older=!!task&&!!target&&!(target.blockId?task.activity:task.comments)?.some((/** @type {any} */ item)=>target.blockId?item.blockId===target.blockId:item.id===target.commentId);
+        const older=!!task&&!!target&&!holds(task,target);
         // A visit reads the page once, and again for a target older than what
         // it read. A refresh that replaces the task keeps its comments, unless
         // it comes back without them; reading them again then is passive. A
@@ -570,7 +575,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
     loadInbox:(filter)=>readInbox(filter),
     moreInbox:(filter)=>inboxPage.nextCursor?readInbox(filter,{append:true}):Promise.resolve({done:true}),
     moreTask(id){const task=currentTask(id);return task?readTask(task,{append:true}):Promise.resolve({done:true});},
-    loadTaskPage(id){const task=currentTask(id);return task?readTask(task):Promise.resolve({done:true});},
+    /** Read a task's page again, as after a failure, with what it still has to lead to. @param {string} id @param {Target|null} [target] */
+    loadTaskPage(id,target=null){const task=currentTask(id);return task?readTask(task,{target}):Promise.resolve({done:true});},
     setRead:(id,currentlyRead)=>changeInbox(currentlyRead?'inbox.markUnread':'inbox.markRead',id),
     setArchived:(id,currentlyArchived)=>changeInbox(currentlyArchived?'inbox.restore':'inbox.archive',id),
     bulk:(action,filter)=>bulkInbox(action==='read'?'inbox.bulkMarkRead':'inbox.bulkArchive',filter),

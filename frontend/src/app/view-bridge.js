@@ -57,6 +57,6 @@ export function installViewBridge({ app, data, gateway, auth, api, reads, recove
   const roadmap = installRoadmap(ctx);
   const pool = installPool(ctx);
   installProjects(ctx);
-  const route = installRoute(ctx, account);
+  const route = installRoute(ctx, account, roadmap);
   return Object.freeze({ ...tasks, ...checklist, ...roadmap, ...pool, ...route, report: commands.report });
 }

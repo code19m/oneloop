@@ -206,6 +206,12 @@ export function restoreOpener(record) {
   if(record?.selection && typeof target?.setSelectionRange === 'function')try{target.setSelectionRange(...record.selection);}catch{}
 }
 
+/** Whether focus is at rest: nowhere, or on the page's heading, where a page that comes puts it. */
+export function focusRests() {
+  const active = document.activeElement;
+  return !active || active === document.body || active.matches('.topbar h1');
+}
+
 const overlayControls = panel => [...panel.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')]
   .filter(el => !el.closest('[hidden],[inert]') && el.getAttribute('tabindex') !== '-1');
 export function syncSidebar() {
@@ -296,13 +302,13 @@ export function openMenu(items, x, y, options = {}) { items.forEach((it, i) => {
 
 Object.assign(App, {
   /**
-   * Close the picker, menu, phone sidebar and Roadmap tooltip that show, for
-   * a window that opens over the page. Returns what gives focus back to where
-   * it was, or to what opened the layer it was in.
+   * Close the pickers, lists, menu, phone sidebar and Roadmap tooltip that
+   * show, for a window that opens over the page. Returns what gives focus back
+   * to where it was, or to what opened the layer it was in.
    */
   makeWay() {
-    const picker = POP.el?.contains(document.activeElement) ? POP.anchor : null;
-    hideEpicTip(); closePop();
+    const picker = POP.el?.contains(document.activeElement) ? POP.dateTrigger ?? POP.anchor : null;
+    hideEpicTip(); closePop(); App.closeMentions(); App.closeTimelineList();
     picker?.focus({ preventScroll:true });
     if (state.menu) dismissMenu();
     if (innerWidth <= 900 && state.sideOpen) App.toggleSidebar(false);

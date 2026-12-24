@@ -1421,6 +1421,8 @@ Object.assign(App, {
     EPIC_TIP.hideTimer = setTimeout(hideEpicTip, 140);
   },
   openPeek(id) { if(!canReadProject(trackById(epicById(id)?.trackId)?.projectId)){App.toast('This project is unavailable','error');return;}setPeek(id); App.refreshOverlays(); },
+  /** Close the open list of a mark's tasks. Focus in it goes back to the mark. */
+  closeTimelineList() { closeTimelineList({ focusAnchor: !!document.getElementById('roadmap-list')?.contains(document.activeElement) }); },
   /** Focus epic `id` on the Roadmap and bring it into view. Returns whether it shows there. */
   focusEpic(id) {
     const view = mountedRoadmap, epic = epicById(id);

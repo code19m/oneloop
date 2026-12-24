@@ -85,6 +85,19 @@ test('opening a notification about a block reason leads to it, also when it is o
   assert.equal(t.w.location.hash, '#/task/BIR-064');
 });
 
+test('a notification about a block reason that nothing tells of any more says so, and asks for it once', async () => {
+  let asked = 0;
+  const t = bootApp({ route: 'inbox', api: {
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), activity: async () => ({ items: [], nextCursor: null }),
+    block: async () => { asked++; return asked > 9 ? new Promise(() => {}) : { items: [] }; },
+  } });
+  t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
+  t.w.App.openNotification('n1');
+  await waitFor(() => t.d.getElementById('toast-region').textContent.includes('This item is no longer available'), 'oneloop says so');
+  await settle(); await settle();
+  assert.equal(asked, 1);
+});
+
 test('Storage shows the capacity meter, instance totals and a row per project', async () => {
   const projects = [{ projectId: 'p1', projectName: 'Birch Grove', fileCount: 2, bytes: 2048 }, { projectId: 'p2', projectName: 'oneloop', fileCount: 1, bytes: 1024 }];
   const t = bootApp({ route: 'storage', api: { storageUsage: async () => ({ budgetBytes: 10 * 1024 ** 3, highWatermarkBytes: 8 * 1024 ** 3, lowWatermarkBytes: 7 * 1024 ** 3, usedBytes: 3072, permanentBytes: 3072, temporaryBytes: 0, cleanedRecords: 0, reservedBytes: 0, projects, recentCleanup: [] }) } });

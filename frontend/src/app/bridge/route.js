@@ -2,13 +2,14 @@
 
 /** The view bridge's page changes: asking before typed text is lost, and loading what each page shows. */
 
-import { pageOf } from '../address.js';
+import { pageOf, readAddress } from '../address.js';
 
 /**
  * @param {import('../view-bridge.js').BridgeContext} ctx
  * @param {ReturnType<typeof import('./account.js').installAccount>} account
+ * @param {ReturnType<typeof import('./roadmap.js').installRoadmap>} roadmap
  */
-export function installRoute(ctx, account) {
+export function installRoute(ctx, account, roadmap) {
   const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav, report } = ctx;
   const { loadUsers, loadProfileAccess } = account;
   let projectGeneration=0,routeGeneration=0;
@@ -68,14 +69,14 @@ export function installRoute(ctx, account) {
       }
       if(current.view==='board'){if(!reuse||!reads.adoptBoard(current.projectId,current.board))await reads.board(current.projectId,current.board,{skipUnchanged:true,background});}
       else if(current.view==='roadmap'&&current.projectId){
-        // The address can name an epic, whose panel then shows its tasks and activity.
-        if(current.peek)void reads.epic(current.peek,{background}).catch(report);
         // A bootstrap for another page, such as after Page not found, has no epic counts.
         if(!reuse||data.bootstrapView!=='roadmap')await reads.roadmap(current.projectId,{background});
+        if(stillCurrent())void roadmap.readPanel({background}).catch(report);
       }
       else if(current.taskId&&routeHash?.startsWith('#/task/')){
+        const {commentId}=readAddress(routeHash);
         if(reuseBootstrap&&task(current.taskId)?.detailsLoaded){
-          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id);}
+          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id,commentId);}
           return {stale:false};
         }
         if(!task(current.taskId)||task(current.taskId)?.detailsLoaded===false)recovery.beginRouteLoad();
@@ -84,7 +85,7 @@ export function installRoute(ctx, account) {
         if(!loaded?.stale&&loaded?.task){
           // The read already drew a page that shows this task, unless its loading state shows.
           const shown=context(),redraw=!!recovery.pageError||shown.view!=='task'||shown.taskId!==loaded.task.id;
-          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id);
+          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id,commentId);
         }
       }
       else if(current.view==='users'||current.view==='settings')await loadUsers(false,null,{keepDepth:refresh,background});

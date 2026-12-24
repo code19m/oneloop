@@ -570,13 +570,13 @@ test('a task page shows its comments and activity when the task read lands befor
  * Boot at `route` with a task whose page has one comment, `newest`; any other
  * id is an older comment, but `gone` is none. `reads` names what was asked.
  */
-function olderComments(route,api={}) {
+function olderComments(route,api={},options={}) {
  const reads=[],comment=(id,createdAt=20)=>({id,projectId:'p1',taskId:'bir-079',authorId:'taylorwu',authorName:'Taylor Wu',rootId:id,replyToId:null,content:id,mentions:[],createdAt,editedAt:null,deletedAt:null,revision:1});
  const t=bootApp({route,api:{
   comments:async()=>{reads.push('page');return {items:[comment('newest',30)],nextCursor:'more'};},
   comment:async(_task,id)=>{reads.push(id);if(id==='gone')throw new ApiError('Not found',{status:404,code:'not_found'});return {items:[comment(id)],context:[]};},
   activity:async()=>({items:[],nextCursor:null}),attachments:async()=>({items:[]}),...api,
- }});
+ },...options});
  return {...t,comment,read:()=>reads.splice(0).sort(),focused:()=>t.d.activeElement.dataset.comment??t.d.activeElement.id,toasts:()=>t.d.getElementById('toast-region').textContent};
 }
 
@@ -594,9 +594,39 @@ test('an address that names a comment leads to it once, however old it is, and s
  await t.bridge.followLink('#/task/BIR-079?comment=gone');
  await waitFor(()=>t.toasts().includes('This comment is no longer available'),'oneloop says that it is gone');await settle();
  assert.deepEqual(t.read(),['gone','page'],'asked for once');assert.equal(t.A.context().view,'task');
+ const heading=t.d.querySelector('.topbar h1');assert.equal(t.d.activeElement,heading,'focus is on the page, not lost');
+ // The task alone leads to its page.
+ heading.blur();await t.bridge.followLink('#/task/BIR-079');assert.equal(t.d.activeElement,heading);
 });
 
-test('going to a comment never takes over what the person writes', async () => {
+test('an address that spells the task\'s key another way still leads to its comment', async () => {
+ const t=olderComments('task/Bir-079?comment=older',{},{reads:{task:async()=>({stale:false,task:t.D.tasks.find(task=>task.id==='BIR-079')})}});
+ await t.bridge.loadCurrentRoute();
+ await waitFor(()=>t.focused()==='older','the visit leads to the comment');
+ assert.equal(t.w.location.hash,'#/task/BIR-079?comment=older');
+});
+
+test('after a comment that failed to load, Retry leads to it, and so does another one that is chosen', async () => {
+ for(const next of ['retry','oldest']){
+  let fails=true;
+  const t=olderComments('task/BIR-079',{comment:async(_task,id)=>{if(fails)throw new ApiError('Unavailable',{status:503,code:'unavailable'});return {items:[t.comment(id)],context:[]};}},{actions:true});
+  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+  await t.bridge.followLink('#/task/BIR-079?comment=older');
+  const retry=()=>t.d.querySelector('[data-action="retryTaskActivity"]');
+  await waitFor(retry,'the page offers to try again');fails=false;
+  if(next==='retry'){retry().focus();retry().click();}else await t.bridge.followLink('#/task/BIR-079?comment=oldest');
+  const comment=next==='retry'?'older':next;await waitFor(()=>t.focused()===comment,comment);
+ }
+});
+
+test('going to a comment never takes over what the person does or writes', async () => {
+ const menu=deferred(),busy=olderComments('task/BIR-079?comment=older',{comment:()=>menu.promise},{actions:true});
+ await settle();
+ const picker=busy.d.querySelector('.task-page [data-action="popSelect"]');picker.focus();picker.click();
+ const option=busy.d.activeElement;assert(busy.d.querySelector('.pop').contains(option));
+ menu.resolve({items:[busy.comment('older')],context:[]});
+ await waitFor(()=>busy.d.querySelector('[data-comment="older"]'),'the comment comes');
+ assert.equal(busy.d.activeElement,option,'a picker they opened stays');
  const older=deferred(),t=olderComments('task/BIR-079?comment=older',{comment:()=>older.promise});
  await settle();
  // They start to write before the comment comes.

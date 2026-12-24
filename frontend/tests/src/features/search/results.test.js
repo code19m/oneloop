@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
-import { groupsHtml, isSearchable, knowledgeGroups, workGroups } from '../../../../src/features/search/results.js';
+import { countOf, groupsHtml, knowledgeGroups, workGroups } from '../../../../src/features/search/results.js';
 
 const { JSDOM } = createRequire(import.meta.url)('../../../support/dom.cjs');
 
-const page = { projectId: 'p1', projects: [{ id: 'p1', name: 'Harbor' }, { id: 'p2', name: 'Doʻkon & Co' }], lead: 20 };
+const page = { projectId: 'p1', projects: [{ id: 'p1', name: 'Harbor' }, { id: 'p2', name: 'Doʻkon & Co' }], query: 'card limit', lead: 20 };
 const hit = (fields) => ({ type: 'task', id: 'u1', key: 'HBR-1', title: 'Card limits', status: 'planning', projectId: 'p1', foundIn: 'title', excerpt: null, commentId: null, author: null, ...fields });
 const group = (items, fields = {}) => ({ words: ['card'], items, nextCursor: null, total: items.length, ...fields });
 
@@ -16,12 +16,6 @@ function read(/** @type {{href:string,html:string}} */ { href, html }) {
 }
 const only = (/** @type {any[]} */ groups) => read(groups[0].rows[0]);
 
-test('a search needs two letters or a digit', () => {
-  for (const [query, searchable] of [['', false], ['a', false], ['« »', false], ['ab', true], ['a b', true], ['7', true], ['’o', false]]) {
-    assert.equal(isSearchable(String(query)), searchable, String(query));
-  }
-});
-
 test('a task or epic says where its words are, in which project, and opens there', () => {
   for (const [fields, expected] of /** @type {[any,any][]} */ ([
     [{}, { href: '#/task/HBR-1', text: 'HBR-1 Card limits Planning', marks: ['Card'] }],
@@ -30,8 +24,10 @@ test('a task or epic says where its words are, in which project, and opens there
       { href: '#/task/HBR-1', text: 'HBR-1 Limits Doʻkon & Co Checklist Freeze a card In Review', marks: ['card'] }],
     [{ title: 'Limits', foundIn: 'comment', excerpt: 'New <b>card</b>', commentId: 'c 1', author: 'Priya Raman' },
       { href: '#/task/HBR-1?comment=c%201', text: 'HBR-1 Limits Priya Raman New <b>card</b> Planning', marks: ['card'] }],
-    [{ type: 'epic', id: 'e1', key: null, title: 'Card controls', projectId: 'p2', status: 'open' },
+    [{ type: 'epic', id: 'e1', key: null, title: 'Card controls', projectId: 'p2', status: 'active' },
       { href: '#/roadmap/p2?epic=e1', text: 'Card controls Doʻkon & Co Epic', marks: ['Card'] }],
+    [{ type: 'epic', id: 'e1', key: null, title: 'Card controls', status: 'done' },
+      { href: '#/roadmap/p1?epic=e1', text: 'Card controls Epic, done', marks: ['Card'] }],
     // A long text starts a little before its first match, at a whole word.
     [{ title: 'Limits', foundIn: 'description', excerpt: 'Every month the customer sees what each payment card has spent' },
       { href: '#/task/HBR-1', text: 'HBR-1 Limits … what each payment card has spent Planning', marks: ['card'] }],
@@ -52,6 +48,7 @@ test('groups keep their order, count everything they found and offer the rest', 
   assert.deepEqual([...list.querySelectorAll('[role="option"]')].map((option) => option.id), [0, 1, 2, 3, 4, 5, 6].map((number) => `search-option-${number}`));
   assert.deepEqual([...list.querySelectorAll('[role="group"]')].map((element) => list.getElementById(element.getAttribute('aria-labelledby')).textContent), ['Tasks 12', 'Close matches 1']);
   assert.equal(groupsHtml([]), '');
+  assert.deepEqual([countOf(groups), countOf([groups[1]]), countOf([])], ['13 results', '1 result', 'No results']);
 });
 
 test('Knowledge lists names first, then the documents with the words in their text', () => {
@@ -69,11 +66,11 @@ test('Knowledge lists names first, then the documents with the words in their te
     { href: '#/knowledge/p1/tree/card/limit', text: 'limit card Folder', marks: ['limit'] },
     { href: '#/knowledge/p1/blob/notes.md?section=cash', text: 'notes.md Cash A limit for each discard File', marks: ['limit', 'card'] },
   ]);
-  assert.deepEqual([found.heading, found.more], ['Knowledge <em>Harbor</em> <span>3</span>', '']);
+  assert.deepEqual([found.heading, found.more, found.old, countOf([found])], ['Knowledge <span>3</span> <em>Harbor</em>', '', false, '3 results']);
   assert.deepEqual(knowledgeGroups({ ...knowledge, shown: 1 }, page)[0].rows.length, 1);
   assert.equal(knowledgeGroups({ ...knowledge, shown: 1 }, page)[0].more, 'Show all 3');
   // The server lists a part of a very long result, and says how long it is.
   const [cut] = knowledgeGroups({ ...knowledge, shown: 1, hitCount: 90 }, page);
-  assert.deepEqual([cut.heading, cut.more], ['Knowledge <em>Harbor</em> <span>3+</span>', 'Show more']);
+  assert.deepEqual([cut.heading, cut.more, countOf([cut])], ['Knowledge <span>3+</span> <em>Harbor</em>', 'Show more', '3+ results']);
   assert.deepEqual(knowledgeGroups({ query: 'x1', shown: 5, files: [], documents: [], fileCount: 0, hitCount: 0 }, page), []);
 });

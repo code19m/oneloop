@@ -1345,20 +1345,57 @@ test('an address opens the epic it names, the address names the epic that is ope
   assert.equal(t.w.history.length, 1, 'in place, as with the scale');
 });
 
-test('an epic followed on its own Roadmap opens in place, Back closes it, and one that is gone says so', async () => {
-  const t = boot(undefined, { actions: true }), loads = [], canvas = t.d.querySelector('.rm-canvas'), toast = () => t.d.getElementById('toast-region').textContent;
+test('an epic opened on its own Roadmap shows in place and keeps the scale, and Back closes only one that a link in the page opened', async () => {
+  const t = boot(undefined, { actions: true }), loads = [], canvas = t.d.querySelector('.rm-canvas'), title = () => t.d.querySelector('.peek-title')?.textContent;
   // boot.js loads a page's data from here.
   t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
-  await t.bridge.followLink('#/roadmap/p1?scale=months&epic=e9');
-  await waitFor(() => t.d.querySelector('.peek'), 'the panel opens');
-  t.w.history.back();
-  await waitFor(() => !t.d.querySelector('.peek'), 'Back closes the panel');
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
   t.d.querySelector('.lane .kebab').click(); assert(t.d.querySelector('.menu'));
-  await t.bridge.followLink('#/roadmap/p1?scale=months&epic=gone');
-  await waitFor(() => toast().includes('This epic is no longer available'), 'oneloop says that it is gone');
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months'); assert.equal(t.d.querySelector('.menu'), null);
+  await t.bridge.followLink('#/roadmap/p1?epic=e9');
+  assert.equal(title(), 'Reading reminder service'); assert.equal(t.d.querySelector('.menu'), null);
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e9'); assert.equal(t.w.history.length, 1);
+  t.A.dismissOverlays();
+  t.w.location.hash = '#/roadmap/p1?epic=e5';
+  await waitFor(title, 'a link in the page, or an address typed by hand, opens the panel too');
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months&epic=e5');
+  t.w.history.back();
+  await waitFor(() => !title(), 'Back closes the panel');
+  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months');
   assert.deepEqual(loads, []); assert.equal(t.d.querySelector('.rm-canvas'), canvas, 'the Roadmap stays as it is');
+});
+
+test('an epic that this page has not heard of opens once the Roadmap is read, and is gone only when the Roadmap lacks it', async () => {
+  for (const route of ['roadmap/p1?scale=months', 'board/p1']) for (const exists of [true, false]) {
+    const name = `${route}, ${exists ? 'added elsewhere' : 'deleted'}`;
+    const t = boot(route, { actions: true, reads: { roadmap: async () => {
+      if (exists) t.D.epics.push({ id: 'new', trackId: t.D.tracks[0].id, title: 'Added elsewhere', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+      t.A.refreshRoadmap(); return { stale: false };
+    } } });
+    t.w.addEventListener('hashchange', () => void t.bridge.loadCurrentRoute());
+    await t.bridge.followLink('#/roadmap/p1?scale=months&epic=new');
+    const toast = () => t.d.getElementById('toast-region').textContent;
+    await waitFor(() => t.d.querySelector('.peek') || toast(), name);
+    assert.equal(t.d.querySelector('.peek-title')?.textContent, exists ? 'Added elsewhere' : undefined, name);
+    assert.equal(toast().includes('This epic is no longer available'), !exists, name);
+    assert.equal(t.w.location.hash, `#/roadmap/p1?scale=months${exists ? '&epic=new' : ''}`, name);
+  }
+});
+
+test('the panel of an epic that someone deletes closes and says so, and a dialog over it keeps what is typed', async () => {
+  const gone = async () => { throw new ApiError('Not found', { status: 404, code: 'not_found' }); };
+  for (const known of [true, false]) for (const dialog of [true, false]) {
+    let read = async () => ({ stale: false });
+    const t = boot(undefined, { actions: true, reads: { epic: (...args) => read(...args) } }), name = JSON.stringify({ known, dialog });
+    const toast = () => t.d.getElementById('toast-region').textContent;
+    t.A.openPeek('e9');
+    if (dialog) { t.A.openModal('epic', 'e9'); t.d.querySelector('.modal [name="title"]').value = 'Half a title'; }
+    // The page can hear of the deletion from its own read, or from the epic's.
+    if (known) read = gone; else t.D.epics.splice(t.D.epics.findIndex(epic => epic.id === 'e9'), 1);
+    assert.deepEqual(await t.bridge.readPanel({ background: true }), { stale: false }, name);
+    assert(toast().includes('This epic is no longer available'), name);
+    if (dialog) { assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title', name); t.A.closeOverlays(); }
+    assert.equal(t.d.querySelector('.peek,.modal'), null, name);
+    assert.equal(t.w.location.hash, '#/roadmap/p1?scale=months', name);
+  }
 });
 
 test('an epic of a project that isn\'t loaded opens once it is, or says that it is gone', async () => {

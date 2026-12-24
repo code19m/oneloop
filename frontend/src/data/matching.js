@@ -39,6 +39,9 @@ export const terms = (/** @type {string} */ query) => distinct(query, /\s+/u);
 /** The folded words of a query, letters and digits only, each once. Search across projects looks for words that start with them. */
 export const words = (/** @type {string} */ query) => distinct(query, /[^\p{Alphabetic}\p{N}]+/u);
 
+/** Whether the words of a query are enough to search across projects: two letters, or a digit. */
+export const searchable = (/** @type {string[]} */ words) => [...words.join('')].length > 1 || words.some((word) => /\p{N}/u.test(word));
+
 /**
  * Where `text` holds any of the folded `parts`: ranges of its characters, in
  * order and apart. With `starts`, only at the start of a word.

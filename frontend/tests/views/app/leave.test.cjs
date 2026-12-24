@@ -297,6 +297,36 @@ test('a comment on the page that shows, and the address that shows, keep typed t
   assert(ask(t));
 });
 
+test('Back between two entries with the same address counts, so Back from the next page still asks and leads there', async () => {
+  // Each link adds an entry, whose address then becomes that of the entry before it.
+  for (const [route, link, undo] of [
+    ['roadmap/p1?scale=months', '#/roadmap/p1?scale=months&epic=e9', t => t.A.closePeek()],
+    ['board/p1', '#/board/p1?blocked=1', t => t.A.clearBoardFilters()],
+  ]) {
+    const t = bootApp({ route }), address = `#/${route}`;
+    t.w.location.hash = link; await waitFor(() => t.w.location.hash === link, link); await settle();
+    undo(t); assert.equal(t.w.location.hash, address);
+    const stepped = new Promise(resolve => t.w.addEventListener('popstate', resolve, { once: true }));
+    t.w.history.back(); await stepped; assert.equal(t.w.location.hash, address);
+    t.A.openTask('BIR-079'); await settle();
+    type(t.d.getElementById('cmtIn'), 'Half a thought');
+    await back(t);
+    await waitFor(() => ask(t) && t.w.location.hash === '#/task/BIR-079', `${route}: oneloop asks`);
+    t.d.querySelector('[data-confirm-accept]').click();
+    await waitFor(() => t.A.context().view !== 'task', `${route}: Discard goes on`);
+    assert.equal(t.w.location.hash, address);
+  }
+});
+
+test('the address that shows, chosen again, loads a page that failed to load', async () => {
+  const t = bootApp({ route: 'task/BIR-079' }), loads = [];
+  t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
+  t.w.Recovery.handleRouteError(new t.w.TestApiError('Unavailable', { status: 503 }));
+  assert(t.d.querySelector('.page-error'));
+  await t.bridge.followLink('#/task/BIR-079');
+  assert.equal(t.d.querySelector('.page-error'), null); assert.deepEqual(loads, ['#/task/BIR-079']);
+});
+
 test('a page change that follows the person\'s own change, or a clean page, never asks', () => {
   const t = bootApp({ route: 'task/BIR-079' });
   t.A.nav('roadmap');

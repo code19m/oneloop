@@ -26,7 +26,8 @@ function page(context){
   const bootstrap=createBootstrapController({api,data}),reads=createReadController({api,data});
   const app={context:()=>context,refresh(){},refreshCounts(){},refreshRoadmap(){},refreshTask(){},updateDocumentTitle(){}};
   const recovery={refreshSucceeded(){},refreshFailed(){},handleRouteError(){}};
-  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>app,getBridge:()=>null,getRecovery:()=>recovery,location:{get hash(){return context.hash??'#/roadmap';}}});
+  const bridge={readPanel:async options=>context.peek?reads.epic(context.peek,options):{stale:false}};
+  const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>app,getBridge:()=>bridge,getRecovery:()=>recovery,location:{get hash(){return context.hash??'#/roadmap';}}});
   return {data,calls,bootstrap,reads,reload,next:name=>calls.find(call=>call.name===name&&!call.done&&(call.done=true)),
     /** Resolves once the page has called the API `count` times. */
     called:count=>calls.length>=count?Promise.resolve():new Promise(resolve=>waiting.push({count,resolve}))};
@@ -102,7 +103,7 @@ test('a live refresh of an account page reloads the pages already shown, passive
   const requests=[],context={view:'users',projectId:'p1'};
   const data=createLegacyData();hydrateLegacyData(data,projection('p1'));
   const bootstrap={idle:async()=>{},load:async()=>({stale:false})},reads={idle:async()=>{}};
-  const bridge={loadCurrentRoute:async options=>{requests.push(options);return {stale:false};}};
+  const bridge={readPanel:async()=>({stale:false}),loadCurrentRoute:async options=>{requests.push(options);return {stale:false};}};
   const reload=createProjectionReload({data,bootstrap,reads,getApp:()=>({context:()=>context,updateDocumentTitle(){}}),getBridge:()=>bridge,getRecovery:()=>({refreshSucceeded(){}}),location:{hash:'#/users'}});
   await reload({background:true});await reload();
   assert.deepEqual(requests,[{refresh:true,background:true},{refresh:true,background:false}]);
@@ -346,15 +347,18 @@ test('a teammate\'s track or milestone change reads the Roadmap\'s tracks, epics
   assert.equal((await moved).stale,false);
 });
 
-test('a teammate\'s epic change reads an open epic drawer again with the lanes',{timeout:5_000},async()=>{
+test('a teammate\'s epic change reads the lanes, then an open epic drawer',{timeout:5_000},async()=>{
   const t=page({view:'roadmap',projectId:'p1',peek:'e1'});
   t.data.roadmap=heldLanes();
   t.reload({background:true,projectId:'p1',viewOnly:true,hints:[{entityType:'epic',entityId:'e1'}]});
-  await waitFor(()=>t.calls.some(call=>call.name==='epicTasks'));
-  assert.deepEqual(t.calls.map(call=>call.name).filter(name=>name!=='epicActivity'),['roadmapLanes','epicTasks']);
+  await t.called(1);await settle();
+  assert.deepEqual(t.calls.map(call=>call.name),['roadmapLanes'],'the lanes come with the epics, which say whether the open one is still there');
+  t.next('roadmapLanes').resolve({...projection('p1'),projectId:'p1',lanes:lanesRead()});
+  await t.called(3);
+  assert.deepEqual(t.calls.slice(1).map(call=>call.name),['epicTasks','epicActivity']);
 });
 
-// Without the drawer read, the fourth call never comes and the test times out.
+// Without the drawer read, the last calls never come and the test times out.
 test('a live task change re-reads the open epic drawer with the Roadmap, after a Load more someone started',{timeout:5_000},async()=>{
   const t=page({view:'roadmap',projectId:'p1',peek:'e1'});
   mergeEpicTaskPage(t.data,'e1',[view('t1'),view('t2')],{nextCursor:'after-t2',total:3});
@@ -365,9 +369,9 @@ test('a live task change re-reads the open epic drawer with the Roadmap, after a
   assert.deepEqual(t.calls.map(call=>call.name),['epicTasks'],'the live read waits for Load more');
   loading.resolve({items:[view('t3')],nextCursor:null,total:3});
   assert.equal((await more).stale,false);assert.equal(loading.options.signal.aborted,false,'Load more is never cancelled');
+  await t.called(2);t.next('roadmapLanes').resolve(projection('p1'));
   await t.called(4);
-  assert.deepEqual(t.calls.map(call=>call.name).sort(),['epicActivity','epicTasks','epicTasks','roadmapLanes'],'the Roadmap and the drawer are read again');
-  t.next('roadmapLanes').resolve(projection('p1'));
+  assert.deepEqual(t.calls.map(call=>call.name),['epicTasks','roadmapLanes','epicTasks','epicActivity'],'the Roadmap and the drawer are read again');
   const drawer=t.next('epicTasks');assert.equal(drawer.options.cursor,undefined,'the drawer reads its tasks again from the first');
   drawer.resolve({items:[{...view('t1'),title:'Renamed by a teammate'},view('t2'),view('t3')],nextCursor:null,total:3});
   t.next('epicActivity').resolve({items:[],nextCursor:null});
