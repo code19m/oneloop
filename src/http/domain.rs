@@ -14,7 +14,7 @@ use crate::{
     domain::{
         BoardCounts, BoardQuery, BoardView, BoardViewQuery, BootstrapQuery, LanesQuery, ListKind,
         Page, PageQuery, PoolItemView, PoolQuery, RoadmapDays, RoadmapList, RoadmapListQuery,
-        RoadmapView, RoadmapWindow, TaskFilter, TaskStatus, TaskView,
+        RoadmapView, RoadmapWindow, SearchQuery, SearchResults, TaskFilter, TaskStatus, TaskView,
     },
     error::AppResult,
 };
@@ -24,6 +24,7 @@ use crate::{
 pub(crate) fn read_router() -> Router<AppState> {
     Router::new()
         .route("/api/bootstrap", get(bootstrap))
+        .route("/api/search", get(search))
         .route("/api/projects/{project_id}/board", get(board))
         .route("/api/projects/{project_id}/board-view", get(board_view))
         .route("/api/projects/{project_id}/counts", get(board_counts))
@@ -165,6 +166,30 @@ async fn bootstrap(
         },
     };
     state.domain.bootstrap(&actor, query).await.map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SearchParams {
+    query: String,
+    /// The project on screen.
+    project_id: Option<String>,
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn search(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    ApiQuery(params): ApiQuery<SearchParams>,
+) -> AppResult<Json<SearchResults>> {
+    let query = SearchQuery {
+        query: params.query,
+        project_id: params.project_id,
+        cursor: params.cursor,
+        limit: params.limit,
+    };
+    state.domain.search(&actor, query).await.map(Json)
 }
 
 async fn board(

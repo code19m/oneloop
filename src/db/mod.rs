@@ -593,14 +593,22 @@ pub(crate) fn open_connection(path: &Path) -> AppResult<Connection> {
 
 fn configure_connection(connection: &Connection) -> AppResult<()> {
     connection.set_prepared_statement_cache_capacity(64);
-    connection.create_scalar_function(
-        "oneloop_lower",
-        1,
-        rusqlite::functions::FunctionFlags::SQLITE_UTF8
-            | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
-            | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
-        |context| Ok(context.get_raw(0).as_str()?.to_lowercase()),
-    )?;
+    // Migrations before 11 need `oneloop_lower`; the current schema uses only
+    // `oneloop_fold`.
+    let functions: [(&str, fn(&str) -> String); 2] = [
+        ("oneloop_lower", |text| text.to_lowercase()),
+        ("oneloop_fold", crate::matching::fold),
+    ];
+    for (name, change) in functions {
+        connection.create_scalar_function(
+            name,
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+                | rusqlite::functions::FunctionFlags::SQLITE_INNOCUOUS,
+            move |context| Ok(change(context.get_raw(0).as_str()?)),
+        )?;
+    }
     connection.busy_timeout(Duration::from_secs(5))?;
     connection.execute_batch(
         "PRAGMA foreign_keys = ON;

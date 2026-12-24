@@ -21,6 +21,7 @@ mod idempotency;
 mod input;
 pub mod knowledge;
 mod legacy_values;
+mod matching;
 pub mod mcp;
 mod paging;
 pub mod retention;

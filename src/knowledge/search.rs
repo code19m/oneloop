@@ -1,19 +1,17 @@
 //! In-memory search over one project's synced files: names and paths for every
 //! file, and section text for Markdown and other text files. A query matches
-//! when every word appears, ignoring case.
+//! when every word appears, as `matching` compares text.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
 use super::markdown;
+use crate::matching::{self, fold};
 
-const QUERY_MAX: usize = 200;
-const TERMS_MAX: usize = 8;
 const FILE_HITS_MAX: usize = 100;
 const DOCUMENTS_MAX: usize = 50;
 const HITS_PER_DOCUMENT_MAX: usize = 5;
-const SNIPPET_CHARS: usize = 160;
 const TEXT_LINES_MAX: usize = 5_000;
 /// Memory one project's index may use, by `Index::bytes`. Once it is full,
 /// later files are found by name only, as files over the size limit are.
@@ -40,8 +38,8 @@ pub(crate) struct Outline {
 
 struct Name {
     path: String,
-    lower: String,
-    base_lower: String,
+    folded: String,
+    base_folded: String,
     folder: bool,
 }
 
@@ -55,9 +53,9 @@ struct Entry {
     /// with text use their title or file name.
     heading: String,
     section: Option<String>,
-    heading_lower: String,
+    heading_folded: String,
     text: String,
-    text_lower: String,
+    text_folded: String,
 }
 
 pub(crate) enum Content<'a> {
@@ -212,20 +210,20 @@ impl Index {
     }
 
     pub(crate) fn search(&self, query: &str) -> Results {
-        let words = terms(query);
+        let words = matching::terms(query);
         if words.is_empty() {
             return Results::default();
         }
         let mut files: Vec<(u8, &Name)> = self
             .names
             .iter()
-            .filter(|name| words.iter().all(|word| name.lower.contains(word.as_str())))
+            .filter(|name| words.iter().all(|word| name.folded.contains(word.as_str())))
             .map(|name| {
-                let score = if name.base_lower.starts_with(words[0].as_str()) {
+                let score = if name.base_folded.starts_with(words[0].as_str()) {
                     0
                 } else if words
                     .iter()
-                    .all(|word| name.base_lower.contains(word.as_str()))
+                    .all(|word| name.base_folded.contains(word.as_str()))
                 {
                     1
                 } else {
@@ -252,14 +250,14 @@ impl Index {
                 .iter()
                 .filter(|entry| {
                     words.iter().all(|word| {
-                        entry.heading_lower.contains(word.as_str())
-                            || entry.text_lower.contains(word.as_str())
+                        entry.heading_folded.contains(word.as_str())
+                            || entry.text_folded.contains(word.as_str())
                     })
                 })
                 .map(|entry| {
                     let in_heading = words
                         .iter()
-                        .all(|word| entry.heading_lower.contains(word.as_str()));
+                        .all(|word| entry.heading_folded.contains(word.as_str()));
                     (u8::from(!in_heading), entry)
                 })
                 .collect();
@@ -303,7 +301,7 @@ impl Index {
                         .map(|entry| Hit {
                             heading: entry.heading.clone(),
                             section: entry.section.clone(),
-                            snippet: snippet(&entry.text, &entry.text_lower, &words),
+                            snippet: entry.snippet(&words),
                         })
                         .collect(),
                 })
@@ -317,10 +315,10 @@ impl Index {
 
 impl Name {
     fn new(path: &str, folder: bool) -> Self {
-        let lower = path.to_lowercase();
+        let folded = fold(path);
         Self {
-            base_lower: lower.rsplit('/').next().unwrap_or(&lower).to_owned(),
-            lower,
+            base_folded: folded.rsplit('/').next().unwrap_or(&folded).to_owned(),
+            folded,
             path: path.to_owned(),
             folder,
         }
@@ -329,7 +327,7 @@ impl Name {
     /// The memory the name holds, its strings included.
     fn bytes(&self) -> usize {
         std::mem::size_of::<Self>()
-            + [&self.path, &self.lower, &self.base_lower]
+            + [&self.path, &self.folded, &self.base_folded]
                 .into_iter()
                 .map(|value| held(value, value.capacity()))
                 .sum::<usize>()
@@ -339,12 +337,21 @@ impl Name {
 impl Entry {
     fn new(heading: String, text: String, section: Option<String>) -> Self {
         Self {
-            heading_lower: heading.to_lowercase(),
-            text_lower: text.to_lowercase(),
+            heading_folded: fold(&heading),
+            text_folded: fold(&text),
             heading,
             section,
             text,
         }
+    }
+
+    /// The text around the first of the words in it.
+    fn snippet(&self, words: &[String]) -> String {
+        let found = words
+            .iter()
+            .filter_map(|word| self.text_folded.find(word.as_str()))
+            .min();
+        matching::excerpt(&self.text, found.unwrap_or(0))
     }
 
     /// The memory the entry holds, its strings included.
@@ -352,9 +359,9 @@ impl Entry {
         std::mem::size_of::<Self>()
             + [
                 &self.heading,
-                &self.heading_lower,
+                &self.heading_folded,
                 &self.text,
-                &self.text_lower,
+                &self.text_folded,
             ]
             .into_iter()
             .chain(&self.section)
@@ -417,65 +424,6 @@ pub struct Hit {
     /// The browser's heading anchor without its `md-` prefix.
     pub section: Option<String>,
     pub snippet: String,
-}
-
-fn terms(query: &str) -> Vec<String> {
-    let query: String = query.chars().take(QUERY_MAX).collect();
-    let mut seen = BTreeSet::new();
-    query
-        .to_lowercase()
-        .split_whitespace()
-        .filter(|word| seen.insert(word.to_string()))
-        .take(TERMS_MAX)
-        .map(str::to_owned)
-        .collect()
-}
-
-/// A short excerpt around the first matching word, cut at word boundaries.
-/// It works on byte offsets in the text, so a long section isn't copied.
-fn snippet(text: &str, lower: &str, words: &[String]) -> String {
-    let length = text.chars().count();
-    if length <= SNIPPET_CHARS {
-        return text.to_owned();
-    }
-    // Case folding rarely changes length; the character position is close
-    // enough to center the excerpt.
-    let found = words
-        .iter()
-        .filter_map(|word| lower.find(word.as_str()))
-        .min()
-        .map_or(0, |byte| lower[..byte].chars().count())
-        .min(length);
-    let mut start = text
-        .char_indices()
-        .nth(found.saturating_sub(SNIPPET_CHARS / 3))
-        .map_or(text.len(), |(at, _)| at);
-    if start > 0 {
-        start = text[..start]
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(start, |(at, space)| at + space.len_utf8());
-    }
-    let mut end = text[start..]
-        .char_indices()
-        .nth(SNIPPET_CHARS)
-        .map_or(text.len(), |(at, _)| start + at);
-    if end < text.len() {
-        end = text[start..end]
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(end, |(at, _)| start + at);
-    }
-    let mut excerpt = text[start..end].trim().to_owned();
-    if start > 0 {
-        excerpt.insert_str(0, "… ");
-    }
-    if end < text.len() {
-        excerpt.push_str(" …");
-    }
-    excerpt
 }
 
 #[cfg(test)]
@@ -556,13 +504,22 @@ mod tests {
     }
 
     #[test]
-    fn matching_ignores_case_in_any_script() {
+    fn matching_ignores_case_accents_and_apostrophes() {
         let index = Index::build([(
-            "guide.md",
-            Content::Markdown("# Qo‘llanma\n\nТЕКСТ на русском и O‘zbekcha.\n"),
+            "guides/qo\u{2bb}llanma.md",
+            Content::Markdown("# Qo\u{2018}llanma\n\nТЕКСТ и O\u{2bb}zbekcha café.\n"),
         )]);
-        assert_eq!(index.search("текст").hit_count, 1);
-        assert_eq!(index.search("o‘zbekcha").hit_count, 1);
+        for query in [
+            "текст",
+            "o'zbekcha",
+            "ozbekcha",
+            "cafe",
+            "CAFÉ",
+            "Qo`llanma",
+        ] {
+            assert_eq!(index.search(query).hit_count, 1, "{query}");
+        }
+        assert_eq!(index.search("qo'llanma").file_count, 1);
     }
 
     #[test]
@@ -593,34 +550,6 @@ mod tests {
                 "{target} must select {word}"
             );
         }
-    }
-
-    #[test]
-    fn excerpts_center_on_the_match_at_word_boundaries() {
-        let text = format!(
-            "{} the needle sits here {}",
-            "word ".repeat(60),
-            "tail ".repeat(60)
-        );
-        let excerpt = snippet(&text, &text.to_lowercase(), &["needle".into()]);
-        assert!(excerpt.starts_with("… word"));
-        assert!(excerpt.ends_with(" …"));
-        assert!(excerpt.contains("needle sits here"));
-        assert!(excerpt.chars().count() <= SNIPPET_CHARS + 4);
-    }
-
-    #[test]
-    fn an_excerpt_of_a_long_section_copies_only_the_excerpt() {
-        let text = format!(
-            "{} the needle sits here {}",
-            "word ".repeat(200_000),
-            "tail ".repeat(60)
-        );
-        let lower = text.to_lowercase();
-        let (excerpt, peak) =
-            crate::test_memory::peak_heap(|| snippet(&text, &lower, &["needle".into()]));
-        assert!(excerpt.contains("the needle sits here"), "{excerpt}");
-        assert!(peak < 4096, "{peak} bytes for {} bytes of text", text.len());
     }
 
     #[test]
@@ -659,9 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_and_oversized_queries_are_bounded() {
+    fn an_empty_query_finds_nothing() {
         assert_eq!(index().search("   "), Results::default());
-        let words: Vec<String> = (0..20).map(|n| format!("w{n}")).collect();
-        assert_eq!(terms(&words.join(" ")).len(), TERMS_MAX);
     }
 }

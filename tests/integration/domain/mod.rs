@@ -4,6 +4,7 @@ mod board;
 mod checklist;
 mod reads;
 mod roadmap;
+mod search;
 mod structure;
 mod tasks;
 mod tracks;

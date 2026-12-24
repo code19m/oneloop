@@ -1,0 +1,31 @@
+{
+  "fold": [
+    ["Smart SEARCH", "smart search"],
+    ["Qoʻngʻiroq qo'ng`iroq qo‘ng’iroq qoʼng´iroq", "qongiroq qongiroq qongiroq qongiroq"],
+    ["Crème brûlée, e\u0301te\u0301", "creme brulee, ete"],
+    ["Việt Ơi Åse \u212Bse", "viet oi ase ase"],
+    ["Ёлка и Йод, ЎЗБЕК", "елка и иод, узбек"],
+    ["İstanbul ΟΔΟΣ Straße", "istanbul οδοσ straße"],
+    ["한국어 がぎぐ آب", "한국어 がぎぐ آب"],
+    ["ONE-031 · 50% (v2.1)", "one-031 · 50% (v2.1)"]
+  ],
+  "terms": [
+    ["  Short  short MONTHS ", ["short", "months"]],
+    ["ONE-03 \"due\" '", ["one-03", "\"due\""]],
+    ["a b c d e f g h i j", ["a", "b", "c", "d", "e", "f", "g", "h"]],
+    ["", []]
+  ],
+  "words": [
+    ["ONE-031 · Smart, smart search!", ["one", "031", "smart", "search"]],
+    ["to'lov/hisob_kitob v2.1", ["tolov", "hisob", "kitob", "v2", "1"]],
+    ["… —", []]
+  ],
+  "filter": [
+    ["search smart", "ONE-031", "There should be smart search", true],
+    ["arc", "ONE-031", "There should be smart search", true],
+    ["one 31 smart", "ONE-031", "There should be smart search", true],
+    ["smart zebra", "ONE-031", "There should be smart search", false],
+    ["qo'ng'iroq", "DK-7", "Qoʻngʻiroq jadvali", true],
+    ["cafe", "DK-8", "Café menu", true]
+  ]
+}

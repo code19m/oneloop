@@ -29,6 +29,8 @@ http-body-util = "0.1"
 # documents.
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
+# Already built for `url`; tells an accented letter from its accent.
+icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
 icu_properties = "2.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 ipnet = "2.11"

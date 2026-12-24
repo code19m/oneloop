@@ -33,12 +33,19 @@ pub(super) struct Catalog {
 impl KnowledgeService {
     pub async fn search(&self, actor: &Actor, project_id: &str, query: &str) -> AppResult<Results> {
         actor.require_ready()?;
-        // A search ends when its request does, even one that is cancelled.
-        let _searching = self.inner.searchers.claim(&actor.user_id).map_err(|_| {
-            AppError::Unavailable(
-                "your previous knowledge search is still running; try again shortly".into(),
-            )
-        })?;
+        let deadline = tokio::time::Instant::now() + QUEUE_WAIT;
+        // A search ends when its request does, even one that is cancelled, and
+        // a person's next one waits for it.
+        let _searching = self
+            .inner
+            .searchers
+            .claim_by(&actor.user_id, deadline)
+            .await
+            .map_err(|_| {
+                AppError::Unavailable(
+                    "your previous knowledge search is still running; try again shortly".into(),
+                )
+            })?;
         let Some(catalog) = self.catalog(actor, project_id).await? else {
             return Ok(Results::default());
         };
@@ -46,7 +53,8 @@ impl KnowledgeService {
         // folder. It runs off the async workers, one at a time, so searches
         // can't slow other requests down; a search that waits too long is
         // told to try again.
-        let turn = self.inner.searches.turn_within(QUEUE_WAIT).await?;
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let turn = self.inner.searches.turn_within(left).await?;
         let query = query.to_owned();
         turn.run(move || catalog.index.search(&query)).await
     }
@@ -273,21 +281,13 @@ mod tests {
         while !searching(alice) {
             tokio::task::yield_now().await;
         }
-        // Her next one is told at once to try again; Bob's waits its turn.
-        let second = tokio::time::timeout(
-            std::time::Duration::from_secs(1),
-            service.search(alice, "p", "shared"),
-        )
-        .await
-        .expect("a second search of one person doesn't wait");
-        assert!(
-            matches!(second, Err(AppError::Unavailable(_))),
-            "{second:?}"
-        );
-        let other = search(bob);
+        // Her next one waits for the first, and Bob's waits its turn.
+        let others = [search(alice), search(bob)];
         drop(held);
         first.await.unwrap().unwrap();
-        other.await.unwrap().unwrap();
+        for other in others {
+            other.await.unwrap().unwrap();
+        }
         // A search whose request ends lets its person search again at once.
         let held = service.inner.searches.turn().await;
         let cancelled = search(alice);
@@ -297,14 +297,17 @@ mod tests {
         cancelled.abort();
         assert!(cancelled.await.unwrap_err().is_cancelled());
         assert!(!searching(alice));
-        // A search that waits too long is told to try again.
-        let waiting = search(bob);
+        // A search that waits too long, for its turn or for the person's
+        // other one, is told to try again.
+        let waiting = [search(bob), search(bob)];
         tokio::time::sleep(QUEUE_WAIT + std::time::Duration::from_secs(1)).await;
-        let waited = waiting.await.unwrap();
-        assert!(
-            matches!(waited, Err(AppError::Unavailable(_))),
-            "{waited:?}"
-        );
+        for search in waiting {
+            let waited = search.await.unwrap();
+            assert!(
+                matches!(waited, Err(AppError::Unavailable(_))),
+                "{waited:?}"
+            );
+        }
         assert!(!searching(bob));
         drop(held);
         service.search(bob, "p", "shared").await.unwrap();

@@ -5,6 +5,7 @@ mod board;
 mod bootstrap;
 mod lanes;
 mod roadmap;
+mod search;
 
 use board::{
     board_columns, board_counts_connection, board_page_connection, epic_task_page_connection,
@@ -12,6 +13,7 @@ use board::{
 use bootstrap::bootstrap_snapshot;
 use lanes::timeline;
 use roadmap::{epics, local_date, milestones, tracks};
+use search::search_connection;
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -28,11 +30,12 @@ use crate::{
 use super::{
     BlockView, BoardCounts, BoardView, BootstrapView, ChecklistItemView, DomainService,
     EpicSummary, EpicView, MembershipView, MilestoneView, Page, PageSummary, PoolItemView,
-    PoolScope, ProjectMembers, ProjectView, RoadmapDays, RoadmapList, RoadmapView, SessionView,
-    TaskStatus, TaskView, TrackView, UserView,
+    PoolScope, ProjectMembers, ProjectView, RoadmapDays, RoadmapList, RoadmapView, SearchResults,
+    SessionView, TaskStatus, TaskView, TrackView, UserView,
 };
 
 pub(super) use board::{checklist_item, task_view};
+pub use search::SearchQuery;
 
 /// How many tasks and epics a track has, not counting deleted ones. Reads of
 /// a track's tasks name its index, as the Board's track filter does: each
@@ -121,6 +124,9 @@ pub struct RoadmapListQuery {
 /// The size of a page of tasks or Pool items, and the most one may hold.
 const PAGE_SIZE: usize = 50;
 
+/// How long a search waits for the same person's earlier one.
+const SEARCH_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// What `epic_ids` names for the tasks without an epic.
 const NO_EPIC: &str = "none";
 
@@ -128,7 +134,8 @@ const NO_EPIC: &str = "none";
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskFilter {
-    /// Text in the task key or title, in any case.
+    /// Words in the task key or title, each anywhere in them, as `matching`
+    /// compares text.
     pub search: Option<String>,
     pub track_ids: Vec<String>,
     /// Epics, with `none` for the tasks without an epic.
@@ -363,6 +370,29 @@ impl DomainService {
             let id = resolve_task_id(connection, &task_id)?;
             access::require_task(connection, actor, &id, Need::Read, false)?;
             task_view(connection, &id)
+        })
+        .await
+    }
+
+    /// The tasks and epics of every project the actor may read that have
+    /// each word of the query in their texts.
+    pub async fn search(&self, actor: &Actor, query: SearchQuery) -> AppResult<SearchResults> {
+        // Someone who types gives up one search for the next, but a read that
+        // has started runs to its end. Each person's searches take turns, so
+        // they can't take every database connection.
+        let deadline = tokio::time::Instant::now() + SEARCH_WAIT;
+        let turn = self
+            .searchers
+            .claim_by(&actor.user_id, deadline)
+            .await
+            .map_err(|_| {
+                AppError::Unavailable(
+                    "your previous search is still running; try again shortly".into(),
+                )
+            })?;
+        access::read(&self.db, actor, move |connection, actor| {
+            let _turn = turn;
+            search_connection(connection, actor, query)
         })
         .await
     }

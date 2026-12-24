@@ -37,6 +37,7 @@ use crate::{
     Db,
     access::{Need, is_active_member, require_project},
     auth::Actor,
+    blocking::PerPerson,
     clock::unix_now,
     collaboration::{
         ActivityEvent, ActivityInput, NotificationInput,
@@ -74,11 +75,17 @@ const MILESTONE_DESCRIPTION_MAX: usize = 500;
 pub struct DomainService {
     pub(super) db: Db,
     pub(super) time_zone: TimeZone,
+    /// Who has a search running.
+    pub(super) searchers: PerPerson,
 }
 
 impl DomainService {
     pub fn new(db: Db, time_zone: TimeZone) -> Self {
-        Self { db, time_zone }
+        Self {
+            db,
+            time_zone,
+            searchers: PerPerson::new(usize::MAX),
+        }
     }
 
     /// Execute a logical write exactly once for an authenticated actor.

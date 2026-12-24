@@ -20,7 +20,9 @@ use crate::{
     auth::Actor,
     collaboration::{CollaborationOperation, InboxFilter},
     command::{Command, Operation},
-    domain::{BoardQuery, BoardViewQuery, DomainOperation, PageQuery, PoolQuery, TaskFilter},
+    domain::{
+        BoardQuery, BoardViewQuery, DomainOperation, PageQuery, PoolQuery, SearchQuery, TaskFilter,
+    },
     files::{AttachmentPatch, AttachmentReorder},
 };
 
@@ -117,7 +119,7 @@ pub(super) struct SearchTasksInput {
     /// Maximum items per page; the service applies its documented page bound.
     pub limit: Option<usize>,
     #[serde(default)]
-    /// Case-insensitive task search text.
+    /// Words to find in task keys and titles, each anywhere in them. Case, accents and apostrophes make no difference.
     pub search: Option<String>,
     #[serde(default)]
     /// Filter to these track IDs; empty means all tracks.
@@ -134,6 +136,22 @@ pub(super) struct SearchTasksInput {
     #[serde(default)]
     /// Only return currently blocked tasks when true.
     pub blocked: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SearchWorkInput {
+    /// Words to find, or a task key such as `WEB-042`. Each word finds words that start with it.
+    pub query: String,
+    #[serde(default)]
+    /// Project whose results come first among equal ones, and whose tasks a number alone names. Every selected project is searched.
+    pub project_id: Option<String>,
+    #[serde(default)]
+    /// Opaque nextCursor of one group; reuse the same query and projectId.
+    pub cursor: Option<String>,
+    #[serde(default)]
+    /// Maximum items per group; the service applies its documented page bound.
+    pub limit: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -440,8 +458,32 @@ impl OneloopMcp {
 
     #[tool(
         output_schema = object_output_schema(),
+        name = "search_work",
+        description = "Find tasks and epics in every selected project by words in their titles, descriptions, checklists and comments, or a task by its key. Every word must match, and the best matches come first. When no key or title matches, `close` holds matches for misspelled words. Each group has its own nextCursor.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn search_work(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(input): Parameters<SearchWorkInput>,
+    ) -> Result<Json<Value>, ToolError> {
+        let query = SearchQuery {
+            query: input.query,
+            project_id: input.project_id,
+            cursor: input.cursor,
+            limit: input.limit,
+        };
+        json(self.state.domain.search(&actor(&parts)?, query).await?)
+    }
+
+    #[tool(
+        output_schema = object_output_schema(),
         name = "search_tasks",
-        description = "Search and filter tasks across the complete selected project dataset. Supply a status for cursor pagination; omit it for a bounded summary across all four statuses.",
+        description = "Filter one project's Board by words in task keys and titles, track, epic, assignee and Blocked. Supply a status for cursor pagination; omit it for a bounded summary across all four statuses.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
