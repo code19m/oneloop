@@ -7,8 +7,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::support::{
-    Role, add_people, collaboration_command, drain, now, query_one, search_index_holds,
-    seed_project,
+    Role, add_people, collaboration_command, drain, now, query_one, seed_project,
 };
 
 struct Fixture {
@@ -1435,9 +1434,7 @@ async fn the_purge_removes_deleted_comment_text_after_the_undo_window() {
     // One comment doesn't fill a batch, so neither pass leaves more waiting.
     assert!(!service.purge_deleted_comments(now()).await.unwrap());
     assert_eq!(stored(id.clone()).await.unwrap(), ("Secret @Bob".into(), 1));
-    assert!(search_index_holds(&fixture.db, "cret").await);
     let later = now() + oneloop::domain::UNDO_WINDOW_SECONDS;
     assert!(!service.purge_deleted_comments(later).await.unwrap());
     assert_eq!(stored(id.clone()).await.unwrap(), (String::new(), 0));
-    assert!(!search_index_holds(&fixture.db, "cret").await);
 }

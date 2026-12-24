@@ -43,6 +43,10 @@ CREATE VIRTUAL TABLE search_index USING fts5(
     words, content='', contentless_delete=1, detail='none', prefix='2 3', tokenize='ascii'
 );
 
+-- Maintenance rewrites the index in steps. With the default of 4, a step does
+-- nothing after two or three writes, and the rest of the rewrite never comes.
+INSERT INTO search_index (search_index, rank) VALUES ('usermerge', 2);
+
 -- The distinct words of the index, for close matches of a misspelled word.
 CREATE VIRTUAL TABLE search_words USING fts5vocab(search_index, 'row');
 

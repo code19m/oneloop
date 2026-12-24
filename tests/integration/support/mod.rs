@@ -196,14 +196,6 @@ pub async fn query_one<T: Selected>(
         .unwrap()
 }
 
-/// Whether the search index holds these letters of a word, also when no search
-/// finds the word any more. A page of the index leaves out the letters that a
-/// word shares with the one before it, so look for its last ones.
-pub async fn search_index_holds(db: &Db, letters: &'static str) -> bool {
-    let sql = "SELECT count(*)>0 FROM search_index_data WHERE instr(block,CAST(?1 AS BLOB))>0";
-    query_one(db, sql, [letters]).await
-}
-
 /// What `query_one` reads from a row: one value, or a tuple of values.
 pub trait Selected: Sized + Send + 'static {
     fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self>;

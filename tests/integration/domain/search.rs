@@ -1,5 +1,4 @@
 use super::*;
-use crate::support::search_index_holds;
 use oneloop::domain::{SearchGroup, SearchQuery, SearchResults};
 
 async fn search(f: &Fixture, actor: &Actor, query: &str) -> SearchResults {
@@ -202,6 +201,21 @@ async fn a_search_never_tells_which_words_other_projects_have() {
     let close = search(&f, &f.manager, "paymastr").await.close.unwrap();
     assert_eq!(close.words, ["paymastr", "paymaster"]);
     assert_eq!(close.page.total, 1);
+    // Every close word counts. With a limit, a word of another project could
+    // push out one of the member's own.
+    f.db.transaction(|tx| {
+        let words: Vec<_> = (100..160).map(|end| format!("budgat{end}")).collect();
+        tx.execute(
+            "UPDATE tasks SET description=?1 WHERE id='plan'",
+            [words.join(" ")],
+        )?;
+        tx.execute("UPDATE tasks SET title='Budgatzz' WHERE id='talk'", [])?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let close = search(&f, &f.member, "budget").await.close.unwrap();
+    assert_eq!(close.page.total, 2);
 }
 
 #[tokio::test]
@@ -407,13 +421,11 @@ async fn the_index_follows_every_change_of_the_work() {
     .await;
     zebra(&[&in_comment], "an edited epic").await;
 
-    // A deleted project takes its texts out of the index for good.
-    assert!(search_index_holds(&f.db, "ossing").await);
+    // A deleted project takes its texts with it.
     let delete = json!({"projectId":"p1","confirmedName":"Project One"});
     let delete = command(Do::DeleteProject, delete, "delete", Some(1));
     f.service.execute(&f.admin, delete).await.unwrap();
     zebra(&[], "a deleted project").await;
-    assert!(!search_index_holds(&f.db, "ossing").await);
     let entries: (i64, i64) = query_one(
         &f.db,
         "SELECT (SELECT count(*) FROM search_entries),(SELECT count(*) FROM search_texts)",

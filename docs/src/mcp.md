@@ -312,7 +312,9 @@ schema describes the payload of each operation.
   prefixes in `earlierPrefixes`.
 - **Links.** A task's page is at oneloop's web address, which `get_identity`
   returns, followed by `/#/task/` and the task's key, such as
-  `https://tasks.example.com/#/task/WEB-042`.
+  `https://tasks.example.com/#/task/WEB-042`. With `?comment=` and a comment's
+  ID after the key, it opens at that comment. An epic opens on its Roadmap, at
+  `/#/roadmap/`, its project's prefix, `?epic=` and the epic's ID.
 - **Retries.** Every write takes an `idempotencyKey` of 1 to 128 visible ASCII
   characters. If you retry with the same key and the same input, oneloop applies
   the change only once. The same key with different input fails with

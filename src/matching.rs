@@ -8,7 +8,8 @@ use icu_normalizer::properties::{CanonicalDecompositionBorrowed, Decomposed};
 const DECOMPOSITION: CanonicalDecompositionBorrowed<'static> =
     CanonicalDecompositionBorrowed::new();
 
-/// The part of a query that is read, and the most words it gives.
+/// The length of the part of a query that is read, and the most words it
+/// gives.
 const QUERY_CHARS_MAX: usize = 200;
 const WORDS_MAX: usize = 8;
 
@@ -62,6 +63,12 @@ fn is_apostrophe(character: char) -> bool {
     )
 }
 
+/// The part of a query that is read.
+pub(crate) fn read_part(query: &str) -> &str {
+    let end = query.char_indices().nth(QUERY_CHARS_MAX);
+    end.map_or(query, |(end, _)| &query[..end])
+}
+
 /// The folded parts of a query between spaces, each once. A filter that finds
 /// text anywhere looks for all of them.
 pub(crate) fn terms(query: &str) -> Vec<String> {
@@ -75,9 +82,8 @@ pub(crate) fn words(query: &str) -> Vec<String> {
 }
 
 fn distinct(query: &str, separator: fn(char) -> bool) -> Vec<String> {
-    let query: String = query.chars().take(QUERY_CHARS_MAX).collect();
     let mut found: Vec<String> = Vec::new();
-    for part in fold(&query)
+    for part in fold(read_part(query))
         .split(separator)
         .filter(|part| !part.is_empty())
     {

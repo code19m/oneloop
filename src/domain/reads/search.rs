@@ -13,9 +13,6 @@ use crate::{
 /// How many results a group has when the query doesn't say.
 const SEARCH_LIMIT: usize = 10;
 
-/// The most words of the index that one misspelled word may stand for.
-const CLOSE_WORDS_MAX: usize = 50;
-
 /// The places of `search_texts`, and before them a task that the query names
 /// by its key.
 const KEY: i64 = -1;
@@ -101,7 +98,8 @@ pub(super) fn search_connection(
     actor: &Actor,
     query: SearchQuery,
 ) -> AppResult<SearchResults> {
-    let words = matching::words(&query.query);
+    let text = matching::read_part(&query.query);
+    let words = matching::words(text);
     if !matching::searchable(&words) {
         return Err(AppError::validation(
             "query",
@@ -135,7 +133,7 @@ pub(super) fn search_connection(
     let mut named_or_titled = false;
     if only != Some(Group::Close) {
         let mut found = search.find(&exact)?;
-        for id in search.named_tasks(&query.query)? {
+        for id in search.named_tasks(text)? {
             let named = Found {
                 place: KEY,
                 close: false,
@@ -157,6 +155,7 @@ pub(super) fn search_connection(
     // Only a search that found nothing by its name may have a typo. The index
     // has the words of every project, so the group is there also when no word
     // is close: without it, someone would learn which words other projects use.
+    // For the same reason every close word counts, however many there are.
     if wanted(Group::Close) && !named_or_titled {
         let close = words
             .into_iter()
@@ -167,11 +166,8 @@ pub(super) fn search_connection(
                 })
             })
             .collect::<AppResult<Vec<_>>>()?;
-        let mut found = HashMap::new();
-        if close.iter().any(|word| !word.close.is_empty()) {
-            found = search.find(&close)?;
-            found.retain(|_, item| item.close);
-        }
+        let mut found = search.find(&close)?;
+        found.retain(|_, item| item.close);
         let mut matches = search.matches(TASK_MATCHES_SQL, &found)?;
         matches.extend(search.matches(EPIC_MATCHES_SQL, &found)?);
         results.close = Some(search.group(Group::Close, matches, &close)?);
@@ -198,7 +194,7 @@ impl Search<'_> {
         if let [(_, whole)] = parts[..] {
             // A prefix has 2 to 4 letters or digits.
             keys.extend((2..=4).filter_map(|end| whole.split_at_checked(end)));
-            if let Some(number) = task_number(whole) {
+            if let Ok(number) = whole.parse::<i64>() {
                 let projects = match &self.project_id {
                     Some(id) => json_ids([id])?,
                     None => self.projects.clone(),
@@ -211,7 +207,7 @@ impl Search<'_> {
         }
         let mut statement = self.connection.prepare_cached(TASK_BY_PREFIX_SQL)?;
         for (prefix, number) in keys {
-            if let Some(number) = task_number(number) {
+            if let Ok(number) = number.parse::<i64>() {
                 named.extend(
                     statement
                         .query_row(params![prefix, number], |row| row.get(0))
@@ -222,17 +218,17 @@ impl Search<'_> {
         Ok(named)
     }
 
-    /// The items that have every word, readable or not.
+    /// The items that have every word, readable or not. It looks for each word
+    /// also when nothing is left, so that the time it takes doesn't tell
+    /// whether another project has a word.
     fn find(&self, words: &[Word]) -> AppResult<HashMap<String, Found>> {
         let mut found: HashMap<String, Found> = HashMap::new();
         let mut statement = self.connection.prepare_cached(WORD_HITS_SQL)?;
         for (number, word) in words.iter().enumerate() {
             // Words have only letters and digits, so quotes keep them whole.
-            let mut expressions = vec![(format!("\"{}\"*", word.start), false)];
-            if !word.close.is_empty() {
-                expressions.push((format!("\"{}\"", word.close.join("\" OR \"")), true));
-            }
-            for (expression, close) in expressions {
+            let start = (format!("\"{}\"*", word.start), false);
+            let close = word.close.iter().map(|word| (format!("\"{word}\""), true));
+            for (expression, close) in std::iter::once(start).chain(close) {
                 let mut rows = statement.query([expression])?;
                 while let Some(row) = rows.next()? {
                     let id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
@@ -298,7 +294,7 @@ impl Search<'_> {
         let allowed = if letters.len() < 8 { 1 } else { 2 };
         let mut statement = self.connection.prepare_cached(WORDS_BY_LETTER_SQL)?;
         let mut rows = statement.query([letters[0].to_string()])?;
-        let mut found: Vec<(usize, Reverse<i64>, String)> = Vec::new();
+        let mut found = Vec::new();
         let mut candidate = Vec::new();
         while let Some(row) = rows.next()? {
             let term: String = row.get(0)?;
@@ -310,17 +306,11 @@ impl Search<'_> {
             if candidate.len() < SHORTEST.max(letters.len() - allowed) {
                 continue;
             }
-            let edits = edits_to_start(&letters, &candidate);
-            if edits <= allowed {
-                found.push((edits, Reverse(row.get(1)?), term));
+            if edits_to_start(&letters, &candidate) <= allowed {
+                found.push(term);
             }
         }
-        found.sort_unstable();
-        Ok(found
-            .into_iter()
-            .take(CLOSE_WORDS_MAX)
-            .map(|(.., term)| term)
-            .collect())
+        Ok(found)
     }
 
     /// One page of a group, best matches first.
@@ -515,14 +505,6 @@ fn words_to_mark(words: &[Word], hits: &[SearchHit]) -> Vec<String> {
     marked
 }
 
-/// Takes the words of deleted texts out of the search index. No search finds
-/// them any more, but the index keeps them until it happens to rewrite the
-/// part of itself that has them.
-pub(crate) fn forget_deleted_texts(connection: &rusqlite::Connection) -> AppResult<()> {
-    connection.execute_batch("INSERT INTO search_index(search_index) VALUES('optimize')")?;
-    Ok(())
-}
-
 /// The fewest letters to add, remove, replace or swap with the next to turn
 /// `word` into the start of `other`, or into all of it.
 fn edits_to_start(word: &[char], other: &[char]) -> usize {
@@ -545,18 +527,8 @@ fn edits_to_start(word: &[char], other: &[char]) -> usize {
     last.into_iter().min().unwrap_or_default()
 }
 
-/// A task number as people write it, with or without leading zeros.
-fn task_number(digits: &str) -> Option<i64> {
-    digits
-        .bytes()
-        .all(|byte| byte.is_ascii_digit())
-        .then(|| digits.parse().ok())
-        .flatten()
-}
-
-fn json_ids(ids: impl IntoIterator<Item = impl AsRef<str>>) -> AppResult<String> {
-    let ids: Vec<_> = ids.into_iter().collect();
-    serde_json::to_string(&ids.iter().map(AsRef::as_ref).collect::<Vec<&str>>())
+fn json_ids(ids: impl IntoIterator<Item = impl Serialize>) -> AppResult<String> {
+    serde_json::to_string(&ids.into_iter().collect::<Vec<_>>())
         .map_err(|error| AppError::internal(error.to_string()))
 }
 
@@ -587,7 +559,7 @@ const EPIC_MATCHES_SQL: &str = "SELECT id,project_id IS NOT ?3,state='done',upda
 
 /// The words of the index that start with a letter. No letter comes after
 /// U+10FFFF.
-const WORDS_BY_LETTER_SQL: &str = "SELECT term,doc FROM search_words
+const WORDS_BY_LETTER_SQL: &str = "SELECT term FROM search_words
     WHERE term>=?1 AND term<?1||char(0x10ffff)";
 
 const HITS_SQL: &str = "SELECT 'task',id,task_key,title,status,project_id FROM tasks

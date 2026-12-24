@@ -202,7 +202,7 @@ thumbnail a moment after the upload.
 | --- | --- |
 | Query | From 2 letters or 1 digit; the first 8 words and 200 characters count |
 | Close matches | For words of 4 letters or more without digits: one letter wrong, missing, extra or swapped with the next, or two in a word of 8 letters or more. The first letter must be right |
-| Searches at once | One per person; the next one waits for it, and after 5 seconds gets "try again" |
+| Searches at once | One per person, and four in total. The next one waits, and after 5 seconds gets "try again" |
 
 Every search and text filter ignores letter case, accents and apostrophes, so
 `dokon` finds "Doʻkon". The Board's text filter finds its words anywhere in a
@@ -274,7 +274,7 @@ Some emoji count as two characters.
 | --- | --- |
 | `@everyone` | Once a minute per person in each project |
 | Archived Inbox items | Removed after 90 days; cannot be restored |
-| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files and comment text |
+| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files and comment text, and within about an hour the text's words from the search index |
 | Activity | Edits by one person to the same field within 5 minutes show as one entry. History is kept forever. |
 
 **AI assistants**

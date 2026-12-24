@@ -36,7 +36,6 @@ use super::{
 
 pub(super) use board::{checklist_item, task_view};
 pub use search::SearchQuery;
-pub(crate) use search::forget_deleted_texts;
 
 /// How many tasks and epics a track has, not counting deleted ones. Reads of
 /// a track's tasks name its index, as the Board's track filter does: each
@@ -126,7 +125,7 @@ pub struct RoadmapListQuery {
 /// The size of a page of tasks or Pool items, and the most one may hold.
 const PAGE_SIZE: usize = 50;
 
-/// How long a search waits for the same person's earlier one.
+/// How long a search waits for its turn.
 const SEARCH_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What `epic_ids` names for the tasks without an epic.
@@ -380,10 +379,9 @@ impl DomainService {
     /// each word of the query in their texts.
     pub async fn search(&self, actor: &Actor, query: SearchQuery) -> AppResult<SearchResults> {
         // Someone who types gives up one search for the next, but a read that
-        // has started runs to its end. Each person's searches take turns, so
-        // they can't take every database connection.
+        // has started runs to its end. So each person's searches take turns.
         let deadline = tokio::time::Instant::now() + SEARCH_WAIT;
-        let turn = self
+        let place = self
             .searchers
             .claim_by(&actor.user_id, deadline)
             .await
@@ -392,8 +390,10 @@ impl DomainService {
                     "your previous search is still running; try again shortly".into(),
                 )
             })?;
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let turn = self.searches.turn_within(left).await?;
         access::read(&self.db, actor, move |connection, actor| {
-            let _turn = turn;
+            let _held = (place, turn);
             search_connection(connection, actor, query)
         })
         .await

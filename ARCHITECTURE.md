@@ -130,7 +130,8 @@ small hints over SSE, and clients then fetch what changed.
 - `runtime.rs`: background maintenance and the supervision of every worker.
   File maintenance runs every minute, and its scan for files that nothing
   refers to every hour; database maintenance prunes login throttles and
-  expired transient rows (with `retention.rs`), refreshes planner statistics,
+  expired transient rows, rewrites the search index without the words of
+  deleted texts (both with `retention.rs`), refreshes planner statistics,
   empties deleted comments and clears old archived Inbox items, each job on its
   own timer.
 - `blocking.rs`: lanes that bound blocking work, such as password hashing,

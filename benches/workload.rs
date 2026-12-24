@@ -530,7 +530,7 @@ async fn exercise(
             9 => ("avatar", "/api/users/user-0/avatar".to_owned()),
             10 => ("delete", "/api/commands".to_owned()),
             11 => ("board_view", "/api/projects/project/board-view".to_owned()),
-            // Both words are in every title, the most that a search can match.
+            // Both words are in every title, so every task matches.
             _ => (
                 "search_projects",
                 "/api/search?query=bench%20task&projectId=project&limit=5".to_owned(),

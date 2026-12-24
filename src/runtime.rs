@@ -45,15 +45,17 @@ enum Job {
     TransientState,
     QueryPlanner,
     DeletedComments,
+    SearchIndex,
     ArchivedInbox,
 }
 
 impl Job {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::LoginThrottles,
         Self::TransientState,
         Self::QueryPlanner,
         Self::DeletedComments,
+        Self::SearchIndex,
         Self::ArchivedInbox,
     ];
 
@@ -63,6 +65,7 @@ impl Job {
             Self::TransientState => "transient state cleanup",
             Self::QueryPlanner => "query planner maintenance",
             Self::DeletedComments => "deleted comment purge",
+            Self::SearchIndex => "search index cleanup",
             Self::ArchivedInbox => "archive purge",
         }
     }
@@ -71,7 +74,9 @@ impl Job {
     fn every(self) -> Duration {
         match self {
             Self::LoginThrottles | Self::DeletedComments => MINUTE,
-            Self::TransientState | Self::QueryPlanner | Self::ArchivedInbox => HOUR,
+            Self::TransientState | Self::QueryPlanner | Self::SearchIndex | Self::ArchivedInbox => {
+                HOUR
+            }
         }
     }
 
@@ -96,6 +101,7 @@ impl Job {
                 .await
             }
             Self::DeletedComments => collaboration.purge_deleted_comments(now).await,
+            Self::SearchIndex => retention::clean_search_index(db).await.map(|()| false),
             Self::ArchivedInbox => collaboration.purge_archived(now).await.map(|_| false),
         }
     }

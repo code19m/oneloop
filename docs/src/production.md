@@ -9,8 +9,10 @@ Before your team uses oneloop, set up three things:
 Give oneloop at least 512 MB of memory. It uses about 50 MiB when idle, and up
 to about 200 MiB more while it decodes an image for a thumbnail or an avatar,
 one image at a time. Knowledge search keeps up to 64 MiB of indexes, and
-needs up to about 100 MiB more while it builds one. HTML previews prepare two
-pages at once, which takes about 50 MiB more for two 10 MiB pages.
+needs up to about 100 MiB more while it builds one. Up to four searches across
+projects run at once, and one that finds 100,000 tasks takes about 35 MiB while
+it runs. HTML previews prepare two pages at once, which takes about 50 MiB more
+for two 10 MiB pages.
 
 A prepared HTML preview waits on disk while it is sent, in a temporary file in
 the data folder that has no name, so it goes away when the response ends,

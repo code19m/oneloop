@@ -19,4 +19,4 @@ pub use reads::{
 pub use service::DomainService;
 pub use types::*;
 
-pub(crate) use reads::{forget_deleted_texts, resolve_task_id};
+pub(crate) use reads::resolve_task_id;

@@ -37,7 +37,7 @@ use crate::{
     Db,
     access::{Need, is_active_member, require_project},
     auth::Actor,
-    blocking::PerPerson,
+    blocking::{Lane, PerPerson},
     clock::unix_now,
     collaboration::{
         ActivityEvent, ActivityInput, NotificationInput,
@@ -70,13 +70,17 @@ const BLOCK_REASON_MAX: usize = 500;
 const BLOCK_RESOLUTION_MAX: usize = 500;
 const TASK_DESCRIPTION_MAX: usize = 4_000;
 const MILESTONE_DESCRIPTION_MAX: usize = 500;
+/// Searches across projects that run at once.
+pub(super) const SEARCHES: usize = 4;
 
 #[derive(Clone)]
 pub struct DomainService {
     pub(super) db: Db,
     pub(super) time_zone: TimeZone,
-    /// Who has a search running.
+    /// Who has a search running, and how many run at once: fewer than the
+    /// database has connections, so other reads never wait for them.
     pub(super) searchers: PerPerson,
+    pub(super) searches: Lane,
 }
 
 impl DomainService {
@@ -85,6 +89,7 @@ impl DomainService {
             db,
             time_zone,
             searchers: PerPerson::new(usize::MAX),
+            searches: Lane::new("search", SEARCHES),
         }
     }
 

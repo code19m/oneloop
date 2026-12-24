@@ -11,6 +11,7 @@ use super::search::ITEM_TEXTS_SQL;
 use super::*;
 use crate::auth::ActorSource;
 use crate::db::{query_plan, query_plan_with};
+use crate::domain::service::SEARCHES;
 use jiff::{Timestamp, civil::date};
 
 #[test]
@@ -601,7 +602,7 @@ fn a_search_costs_as_much_as_it_finds_whatever_the_statistics() {
 }
 
 #[tokio::test]
-async fn a_persons_searches_take_turns() {
+async fn a_persons_searches_take_turns_and_a_few_people_search_at_once() {
     let (_root, db) = crate::db::migrated_db();
     let now = crate::clock::unix_now().unwrap();
     db.transaction(move |tx| {
@@ -627,15 +628,25 @@ async fn a_persons_searches_take_turns() {
             .search(&person(id, false), search_query("schedule"))
             .await
     };
+    let waits = async |id: &str| {
+        tokio::time::pause();
+        let waited = search(id).await;
+        tokio::time::resume();
+        assert!(
+            matches!(waited, Err(AppError::Unavailable(_))),
+            "{id}: {waited:?}"
+        );
+    };
     let running = service.searchers.claim("ann").ok().unwrap();
     search("bob").await.unwrap();
-    tokio::time::pause();
-    let waited = search("ann").await;
-    assert!(
-        matches!(waited, Err(AppError::Unavailable(_))),
-        "{waited:?}"
-    );
-    tokio::time::resume();
+    waits("ann").await;
     drop(running);
     search("ann").await.unwrap();
+    let mut running = Vec::new();
+    for _ in 0..SEARCHES {
+        running.push(service.searches.turn().await);
+    }
+    waits("bob").await;
+    running.pop();
+    search("bob").await.unwrap();
 }
