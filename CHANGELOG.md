@@ -6,8 +6,25 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Stop oneloop, install the new version, and run
+  `oneloop db migrate --backup-dir <directory>`. It saves a backup first, then
+  upgrades the database to schema 11, which adds the index that **Search** uses.
+  Older versions refuse a schema 11 database. To go back to one, restore the
+  backup that `db migrate` made.
+
 ### Added
 
+- **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or choose **Search**
+  in the sidebar, to find tasks and epics in all your projects, and Knowledge
+  of the project on screen. It looks in titles, descriptions, checklists and
+  comments, finds words by their beginnings in any order, and lists close
+  matches when a word has a typo. A result opens at the comment, the epic or
+  the section with the words. See
+  [Search](https://code19m.github.io/oneloop/user-guide.html#search).
+- The MCP tool `search_work` finds tasks and epics the same way, in every
+  project selected for the connection.
 - A plugin for Claude Code that runs a project with a team of agents on your
   Board. A Captain session keeps the Board, orders the work and ships it, and
   one mate per task plans it, builds it and has it reviewed. You approve each
@@ -24,11 +41,22 @@ All notable changes to oneloop are recorded here. The format follows
   panel on a task's page have a thick amber line on all four sides, not only on
   the left. The **Blocked** badge is solid amber, and on a card it follows the
   task ID.
+- The Board's text filter, now called **Filter tasks**, finds words in any
+  order: `invoice export` finds "Export an invoice". The MCP tool
+  `search_tasks` does the same.
+- The Board's filter, `search_tasks` and Knowledge search ignore accents and
+  apostrophes, so `dokon` finds "Doʻkon".
+- A new Knowledge search waits for your previous one to end instead of failing
+  at once.
 
 ### Fixed
 
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer
   takes focus off its card's **⋮** button on the **Board**.
+- A link to a section of the **Knowledge** file that is already open scrolls to
+  that section.
+- A dialog or panel that you scrolled no longer jumps to its top while it fades
+  out.
 
 ### Security
 

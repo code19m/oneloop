@@ -196,6 +196,18 @@ Tasks load the original file for other images, such as GIFs, and for images
 that oneloop can't read or that are over these limits. A new image has its
 thumbnail a moment after the upload.
 
+**Search**
+
+| Limit | Value |
+| --- | --- |
+| Query | From 2 letters or 1 digit; the first 8 words and 200 characters count |
+| Close matches | For words of 4 letters or more without digits: one letter wrong, missing, extra or swapped with the next, or two in a word of 8 letters or more. The first letter must be right |
+| Searches at once | One per person; the next one waits for it, and after 5 seconds gets "try again" |
+
+Every search and text filter ignores letter case, accents and apostrophes, so
+`dokon` finds "Doʻkon". The Board's text filter finds its words anywhere in a
+task's key or title.
+
 **Knowledge**
 
 | Limit | Value |
@@ -207,14 +219,14 @@ thumbnail a moment after the upload.
 | File path | 1,024 bytes |
 | Sync | Checks the branch every minute; after a failure, every 5 minutes |
 | Sync time | A check stops after 30 seconds, a download after 5 minutes |
-| Search | 8 words and 200 characters. One search runs at a time, and each person can have one search that runs or waits. Another search of the same person gets "try again" at once, and a search that waits 5 seconds gets it too |
+| Search | The first 8 words and 200 characters. One search runs at a time, and a person's next one waits for their previous one. A search that waits 5 seconds gets "try again" |
 | Searchable text | Markdown and text files up to 1 MiB; only the first 5,000 lines of plain-text files and the first 5,000 sections of Markdown files, and the first 1 KiB of each heading; in path order, as much as fits in the project's 64 MiB search index |
 
 All query words must occur in the same file or folder path, Markdown section,
-or plain-text line. Matching ignores letter case. Files outside the searchable
-text limits can still be found by name. When some files' text doesn't fit in
-the search index, the search says that some files are searched by name only,
-and MCP replies include `"partial": true`.
+or plain-text line. Files outside the searchable text limits can still be
+found by name. When some files' text doesn't fit in the search index, the
+search on the **Knowledge** page says that some files are searched by name
+only, and MCP replies include `"partial": true`.
 
 **Text**
 

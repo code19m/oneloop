@@ -23,6 +23,8 @@
 
 .search-hit { display:grid; grid-template-columns:18px minmax(0,1fr) auto; column-gap:12px; align-items:center; min-height:40px; padding:8px 10px; border-radius:var(--radius-sm); color:var(--ink); text-decoration:none; }
 .search-hit[aria-selected="true"],.search-more[aria-selected="true"] { background:var(--fill-selected); }
+/* The faintest grey is too faint to read on the selection. */
+.search-hit[aria-selected="true"] { --ink-faint:var(--ink-muted); }
 .search-hit-icon,.search-hit-icon .knowledge-file-mark { display:flex; align-items:center; justify-content:center; width:18px; height:18px; color:var(--ink-muted); }
 .search-hit-icon svg { width:15px; height:15px; }
 .search-hit-icon .knowledge-file-mark svg { width:18px; height:18px; }

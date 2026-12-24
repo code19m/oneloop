@@ -1,0 +1,38 @@
+// Search: the window over any page that finds tasks and epics of every project,
+// and Knowledge of the project on screen.
+import { expect, command, openApp } from '../support/test.mjs';
+import { test, connected } from '../support/knowledge.mjs';
+
+const deliveries = `# Deliveries\n\n${'A paragraph before the section.\n\n'.repeat(70)}## Loading dock\n\nRing the bell twice.\n\n${'A paragraph after it.\n\n'.repeat(20)}`;
+
+test('Search finds work of every project and Knowledge of this one, and opens it at the words', { tag: '@smoke' }, async ({ page, context, instance, gitHost }) => {
+  const [here, other] = instance.projects;
+  await command(instance.api, 'task.update', { taskId: here.task.id, title: 'Repaint the loading dock' }, here.task.revision);
+  await command(instance.api, 'epic.create', { projectId: here.project.id, trackId: here.track.id, title: 'A second loading dock', startDate: '2026-09-24' });
+  await command(instance.writer, 'discussion.comment.create', { taskId: other.task.id, content: 'The courier waits at the loading dock.', mentions: [] });
+  await connected(instance, gitHost, { 'docs/README.md': '# Handbook\n', 'docs/deliveries.md': deliveries });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page, instance, `roadmap/${here.project.id}`);
+
+  const shortcut = await page.getByRole('button', { name: 'Search', exact: true }).getAttribute('aria-keyshortcuts');
+  const search = page.getByRole('dialog', { name: 'Search' }), field = search.getByRole('combobox'), results = search.getByRole('option');
+  await page.keyboard.press(shortcut);
+  await expect(field).toBeFocused();
+  // The beginnings of words, in any order.
+  await field.fill('dock load');
+  await expect(search.getByRole('group')).toHaveText([/^Tasks 2/, /^Epics 1/, /^Knowledge Browser primary 1/]);
+  await expect(results).toHaveText([/Repaint the loading dock/, /UIB seeded task.*Browser secondary.*Smoke Writer The courier waits at the loading dock/, /A second loading dock/, /deliveries\.md.*Loading dock Ring the bell twice/]);
+
+  // The project's own work comes first, and Enter opens it.
+  await page.keyboard.press('Enter');
+  await expect(search).toHaveCount(0);
+  await expect(page.locator('.tp-title')).toHaveValue('Repaint the loading dock');
+
+  // From a task page, with the arrow keys: the last result, at its section.
+  await page.keyboard.press(shortcut);
+  await field.fill('loading dock');
+  await expect(results).toHaveCount(4);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.knowledge-reader').getByRole('heading', { name: 'Loading dock' })).toBeInViewport({ ratio: 1 });
+});

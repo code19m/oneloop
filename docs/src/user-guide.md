@@ -28,6 +28,28 @@ What you can change depends on your access to the project. Without the
 **Roadmap** or **Board** permission, that page is **read only**, but you can
 still comment. See [Permissions](admin-guide.md#permissions).
 
+## Search
+
+Press Ctrl+K (Cmd+K on macOS) on any page, or choose **Search** in the
+sidebar. Search finds:
+
+- tasks of all your projects, by key, title, description, checklist and
+  comments;
+- epics of all your projects, by title and description;
+- files and sections in the [Knowledge](#knowledge) of the project on screen.
+
+Type the beginnings of words, in any order: `inv exp` finds "Export an
+invoice". A task's number alone finds the task in the project on screen.
+
+- Matches in titles come before those in descriptions, checklists and
+  comments, and the project on screen before your others.
+- When no title fits, **Close matches** lists tasks and epics whose words
+  differ from yours by [a letter or two](reference.md#limits).
+- The arrow keys and Enter open a result, and so does a click. With Ctrl (Cmd
+  on macOS), it opens in a new tab.
+- A match in a comment opens the task at that comment. An epic opens on its
+  Roadmap, and a match in a Knowledge file at its section.
+
 ## Roadmap
 
 ![The Roadmap: a lane for each track with its done work as dots, its work in progress as bars and its dated plans as rings, epics as boxes around their work, and milestones above the lanes](assets/screenshots/roadmap.png)
@@ -155,9 +177,9 @@ a review.
   **Planning**. A task that changes status without a place, such as with
   **Move to** or its **Status**, goes to the top of its new column. A card you
   drag, or move with **Move up** and **Move down**, goes exactly there.
-- Use the filters to find tasks by text, track, epic (**No epic** for tasks
-  without one) or assignee, or to show
-  only blocked tasks. Several choices in one filter show more tasks; several
+- Use the filters to find tasks by words in their key or title, track, epic
+  (**No epic** for tasks without one) or assignee, or to show only blocked
+  tasks. Several choices in one filter show more tasks; several
   filters together show fewer. The filters are part of the page's address, so
   a refresh keeps them and you can share a filtered Board as a link. Changing
   them adds no step to the browser's history, so **Back** leaves the Board. A
@@ -303,7 +325,8 @@ after its next [sync](reference.md#limits).
 Search with the field at the top, or press `/`. It looks at file and folder
 names, and at the text of Markdown and text files, within the
 [search rules and limits](reference.md#limits). Use the arrow keys and Enter to
-open a result, and Esc to close the search.
+open a result, and Esc to close the search. [Search](#search) finds the same
+files from any page.
 
 When a sync fails, the page shows **Knowledge may be out of date** and keeps the
 files from the last successful sync. Admins can choose **Retry sync**.
