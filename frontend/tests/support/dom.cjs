@@ -16,7 +16,7 @@ const { normalizeBoardFilters } = require('../../src/data/board-filters.js');
 const { createCommandGateway } = require('../../src/data/command-gateway.js');
 const { createLegacyData, sessionKey } = require('../../src/data/projection-store.js');
 const { createRuntimeHooks } = require('../../src/app/runtime-hooks.js');
-const { settle, waitFor, deferred, tick } = require('./helpers.cjs');
+const { settle, waitFor, deferred, tick, activityEntry } = require('./helpers.cjs');
 const { installViewActions } = require('../../src/app/view-actions.js');
 const { installViewBridge } = require('../../src/app/view-bridge.js');
 const { installCollaborationController } = require('../../src/features/collaboration/controller.js');
@@ -80,7 +80,7 @@ const read = file => { if (!files.has(file)) files.set(file, fs.readFileSync(fil
 function dataScript() {
   return `window.DATA=${JSON.stringify({ ...createLegacyData(), ...JSON.parse(read(path.join(fixtures, 'fixture.json'))) })};(() => {
     const offset=Date.now()-DATA.session.authenticatedAt;
-    const timestamps=new Set(['created','createdAt','authenticatedAt','lastActiveAt','authorizedAt','lastUsedAt','expiresAt','ts','uploadedAt','lastAccessAt','readAt','archivedAt','at']);
+    const timestamps=new Set(['created','createdAt','authenticatedAt','lastActiveAt','authorizedAt','lastUsedAt','expiresAt','ts','uploadedAt','lastAccessAt','readAt','archivedAt','at','loggedAt','silentAt']);
     function rebase(value){for(const [key,item] of Object.entries(value)){if(item&&typeof item==='object')rebase(item);else if(timestamps.has(key)&&typeof item==='number'&&item>1e12)value[key]=item+offset;}}
     rebase(DATA);
   })();`;
@@ -238,6 +238,7 @@ function wire(dom, { api: answers = {}, reads: readAnswers = {}, reloadBootstrap
       const bridge = installViewBridge({ app: w.App, data, gateway, auth, api, reads, recovery: w.Recovery, reloadBootstrap });
       w.OneloopRuntime = Object.freeze({ ...bridge, transport: runtime, now: api.serverNow });
       importModule(dom, 'src/features/checklist/checklist.js').installChecklistControls(w.document, bridge);
+      importModule(dom, 'src/features/activity/activity.js').installActivityControls(w.document, { refresh: () => w.App.refreshTaskActivity(w.App.context().taskId) });
       w.App.refresh();
       return bridge;
     },
@@ -313,4 +314,4 @@ function withRuntime(route, held, options = {}) {
 /** The dataTransfer of a drag that carries `id` as `type`. */
 const transfer = (type, id) => ({ types: [type], getData(value) { return value === type ? id : ''; }, setData() {}, effectAllowed: '', dropEffect: '' });
 
-module.exports = { JSDOM, source, load, importModule, bootApp, withRuntime, transfer, previewLibraries, waitFor, settle, deferred, tick, fixtures };
+module.exports = { JSDOM, source, load, importModule, bootApp, withRuntime, transfer, previewLibraries, waitFor, settle, deferred, tick, activityEntry, fixtures };

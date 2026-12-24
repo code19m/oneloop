@@ -11,6 +11,7 @@ import { UIMotion } from '../../app/motion.js';
 import { patchInPlace, placeRows } from '../../app/rows.js';
 import { sortable } from '../../app/sortable.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
+import { oneLine } from '../../data/wire.js';
 import { fileIcons as icons } from '../files/preview.js';
 
 /** @typedef {{id:string,taskId:string,title:string,done:boolean,revision:number}} ChecklistItem */
@@ -120,9 +121,6 @@ function owner(control) {
   const itemId = /** @type {HTMLElement|null} */ (control.closest('[data-checklist-item]'))?.dataset.checklistItem;
   return { taskId, itemId };
 }
-
-/** A title as one line, the way the server keeps it. @param {string} value */
-const oneLine = (value) => value.replace(/\s+/g, ' ').trim();
 
 /** Where focus goes when a row goes: the next row, else the one before, else the add field. @param {Element} row */
 function focusAfter(row) {

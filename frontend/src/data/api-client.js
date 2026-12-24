@@ -296,6 +296,9 @@ export function createApiClient({
       return request(`/api/projects/${encodeURIComponent(projectId)}/pool${query.size ? '?' + query : ''}`, { signal,background });
     },
     task: (taskId, { signal,background } = /** @type {SignalOptions} */ ({})) => request(`/api/tasks/${encodeURIComponent(taskId)}`, { signal,background }),
+    taskActivity: (taskId, { signal,background } = /** @type {SignalOptions} */ ({})) => request(`/api/tasks/${encodeURIComponent(taskId)}/activity`, { signal,background }),
+    /** The ready names of events that people and agents log. */
+    eventNames: ({ signal } = /** @type {SignalOptions} */ ({})) => request('/api/event-names', { signal }),
     login: (credentials, { signal } = /** @type {SignalOptions} */ ({})) => request('/api/auth/login', { method: 'POST', body: credentials, signal }),
     logout: ({ signal } = /** @type {SignalOptions} */ ({})) => request('/api/auth/logout', { method: 'POST', signal }),
     me: ({ signal, background } = /** @type {SignalOptions} */ ({})) => request('/api/auth/me', { signal, background }),
@@ -324,14 +327,9 @@ export function createApiClient({
     deleteAttachment: (id,{expectedRevision,idempotencyKey=crypto.randomUUID(),signal})=>request(`/api/attachments/${encodeURIComponent(id)}?expectedRevision=${encodeURIComponent(expectedRevision)}`,{method:'DELETE',headers:{'Idempotency-Key':idempotencyKey},signal}),
     restoreAttachment: (id,input,{signal}=/** @type {SignalOptions} */({}))=>request(`/api/attachments/${encodeURIComponent(id)}/restore`,{method:'POST',body:input,signal}),
     comment: (taskId,commentId,{signal,background}=/** @type {SignalOptions} */({}))=>request(`/api/discussion/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}`,{signal,background}),
-    block: (taskId,blockId,{signal,background}=/** @type {SignalOptions} */({}))=>request(`/api/discussion/tasks/${encodeURIComponent(taskId)}/blocks/${encodeURIComponent(blockId)}`,{signal,background}),
     comments: (taskId,{cursor,limit=50,signal,background}=/** @type {{cursor?:string,limit?:number,signal?:AbortSignal,background?:boolean}} */({}))=>{
       const query=new URLSearchParams({limit:String(limit)});if(cursor)query.set('cursor',cursor);
       return request(`/api/discussion/tasks/${encodeURIComponent(taskId)}/comments?${query}`,{signal,background});
-    },
-    activity: (projectId,{taskId,cursor,limit=50,signal,background}=/** @type {{taskId?:string,cursor?:string,limit?:number,signal?:AbortSignal,background?:boolean}} */({}))=>{
-      const query=new URLSearchParams({limit:String(limit)});if(taskId)query.set('taskId',taskId);if(cursor)query.set('cursor',cursor);
-      return request(`/api/activity/projects/${encodeURIComponent(projectId)}?${query}`,{signal,background});
     },
     inbox: ({projectIds=[],unreadOnly=false,archived=false,cursor,limit=50,signal,background}=/** @type {{projectIds?:string[],unreadOnly?:boolean,archived?:boolean,cursor?:string,limit?:number,signal?:AbortSignal,background?:boolean}} */({}))=>{
       const query=new URLSearchParams({unreadOnly:String(unreadOnly),archived:String(archived),limit:String(limit)});if(projectIds.length)query.set('projectIds',projectIds.join(','));if(cursor)query.set('cursor',cursor);

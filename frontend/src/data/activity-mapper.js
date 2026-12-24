@@ -3,74 +3,94 @@
 import {secondsToMilliseconds} from './time.js';
 import {statusLabel} from './wire.js';
 
-const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
-
 /**
- * What a change of a task's track or epic says, with the names the projection
- * has. An epic that is gone, such as a deleted one, goes without its name.
- * @param {any} event @param {{tracks?:any[],epics?:any[]}} roadmap
+ * Whole minutes, by how they passed. The queue belongs to no stage.
+ * @typedef {{work:number,waiting:number,noActivity:number,queued:number}} Minutes
+ * @typedef {'plan'|'build'|'test'|'review'|'ship'} Stage
  */
-function placeText(event, roadmap) {
-  if (event.fieldKey === 'trackId') return `moved the task to ${roadmap.tracks?.find((track) => track.id === event.after)?.name ?? 'another track'}`;
-  const title = (id) => roadmap.epics?.find((epic) => epic.id === id)?.title;
-  if (event.after == null) return `removed the task from ${title(event.before) ?? 'its epic'}`;
-  return `${event.before == null ? 'added the task to' : 'moved the task to'} ${title(event.after) ?? 'an epic'}`;
+/**
+ * One thing that happened to a task: an event that someone logged, a move or
+ * a block of its card, or another change, which takes no time. `minutes` ran
+ * until the next entry; those of the `running` one go on. `silentAt` is when
+ * its work stops counting as work.
+ * @typedef {{
+ *   id:string, kind:'event'|'card'|'change', text:string, note:string, failed:boolean, at:number, loggedAt:number|null,
+ *   who:string|null, name:string|null, app:string|null, revision:number|null, blockId:string|null,
+ *   minutes:Minutes, silentAt:number|null, running:'queued'|'work'|'waiting'|null,
+ * }} ActivityEntry
+ */
+/** One time that a task was in a place. @typedef {{place:Stage|'queue'|'done',entries:ActivityEntry[]}} ActivityVisit */
+
+/** Text that people wrote, without the characters that turn the direction of what follows. @param {unknown} value */
+const plain = (value) => String(value ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
+/** What a change of a task's field says, with the names the projection has. A place that is gone goes without its name. */
+function fieldText(event, roadmap) {
+  const epic = (id) => roadmap.epics?.find((item) => item.id === id)?.title;
+  switch (event.fieldKey) {
+    case 'trackId': return `Moved to ${roadmap.tracks?.find((track) => track.id === event.after)?.name ?? 'another track'}`;
+    case 'epicId':
+      if (event.after == null) return `Removed from ${epic(event.before) ?? 'its epic'}`;
+      return `${event.before == null ? 'Added' : 'Moved'} to ${epic(event.after) ?? 'an epic'}`;
+    case 'deadline': return 'Changed the deadline';
+    default: return `Edited the ${event.fieldKey ?? 'task'}`;
+  }
+}
+
+/** What a change of a task or its card says, with the text that someone wrote about it as its note. @returns {[text:string,note?:string]} */
+function changeText(event, userName, roadmap) {
+  const file = event.metadata?.name ?? 'a file';
+  switch (event.eventType) {
+    case 'task.created': return ['Created'];
+    case 'task.moved': return [`Moved to ${statusLabel(event.after)}`];
+    case 'task.blocked': return ['Blocked', event.after?.reason];
+    case 'task.block.reason.updated': return ['Edited the block reason', event.after?.reason];
+    case 'task.unblocked': return ['Unblocked', event.after?.resolution];
+    case 'task.unblocked_and_completed': return ['Unblocked and completed', event.after?.resolution];
+    case 'task.assignee.added': return [`Assigned ${userName(event.after)}`];
+    case 'task.assignee.removed': return [`Unassigned ${userName(event.before)}`];
+    case 'task.updated': return [fieldText(event, roadmap)];
+    case 'task.deleted': return ['Deleted the task'];
+    case 'task.restored': return ['Restored the task'];
+    case 'comment.edited': return ['Edited a comment'];
+    case 'comment.deleted': return ['Removed a comment'];
+    case 'comment.restored': return ['Restored a comment'];
+    case 'attachment.created': return [`Attached ${file}`];
+    case 'attachment.deleted': return [`Removed ${file}`];
+    case 'attachment.restored': return [`Restored ${file}`];
+    case 'attachment.retention.updated': return [`Made ${file} ${event.after ? 'temporary' : 'permanent'}`];
+    // The storage cleanup removed a temporary file.
+    case 'attachment.cleaned': return [`Cleaned up ${file}`];
+    default: return [String(event.eventType ?? 'Changed').replaceAll(/[._]/g, ' ')];
+  }
 }
 
 /**
- * Project a server activity row into the stable shape used by legacy feeds.
- * @param {any} event @param {any[]} [users] @param {{tracks?:any[],epics?:any[]}} [roadmap] the projection's tracks and epics, which name a task's place.
+ * A task's activity as its page shows it, from the server's answer.
+ * @param {any[]} visits @param {any[]} [users] @param {{tracks?:any[],epics?:any[]}} [roadmap] the projection's tracks and epics, which name a task's place
+ * @returns {ActivityVisit[]}
  */
-export function mapActivity(event, users = [], roadmap = {}) {
-  if (['comment.created','comment.replied'].includes(event.eventType)) return null;
+export function mapTaskActivity(visits, users = [], roadmap = {}) {
   const userName = (id) => users.find((user) => user.id === id)?.name ?? id ?? 'a former member';
-  let text;
-  switch (event.eventType) {
-    case 'comment.edited': text = 'edited a comment'; break;
-    case 'comment.deleted': text = 'removed a comment'; break;
-    case 'comment.restored': text = 'restored a comment'; break;
-    case 'task.created': text = 'created the task'; break;
-    case 'task.deleted': text = 'deleted the task'; break;
-    case 'task.restored': text = 'restored the task'; break;
-    case 'task.moved': text = event.fieldKey === 'status' ? `moved the task to ${statusLabel(event.after)}` : 'reordered the task'; break;
-    case 'task.assignee.added': text = `assigned ${userName(event.after)}`; break;
-    case 'task.assignee.removed': text = `unassigned ${userName(event.before)}`; break;
-    case 'task.blocked': text = `blocked the task${event.after?.reason ? ': '+event.after.reason : ''}`; break;
-    case 'task.block.reason.updated': text = `edited the block reason${event.after?.reason ? ': '+event.after.reason : ''}`; break;
-    case 'task.unblocked': text = `unblocked the task${event.after?.resolution ? ': '+event.after.resolution : ''}`; break;
-    case 'task.unblocked_and_completed': text = `unblocked and completed the task${event.after?.resolution ? ': '+event.after.resolution : ''}`; break;
-    case 'task.updated': {
-      const names={title:'title',description:'description',deadline:'deadline'};
-      text=['trackId','epicId'].includes(event.fieldKey) ? placeText(event, roadmap) : `updated the ${names[event.fieldKey] ?? event.fieldKey ?? 'task'}`;
-      break;
-    }
-    case 'epic.created': text = 'created the epic'; break;
-    case 'epic.restored': text = 'restored the epic'; break;
-    case 'epic.completed': text = 'marked the epic as done'; break;
-    case 'epic.reopened': text = 'reopened the epic'; break;
-    case 'epic.updated': {
-      const names={title:'title',description:'description',trackId:'track',startDate:'start date',endDate:'end date',state:'state'};
-      text=`updated the ${names[event.fieldKey] ?? event.fieldKey ?? 'epic'}`;
-      break;
-    }
-    case 'attachment.created': text = `attached ${event.metadata?.name ?? 'a file'}`; break;
-    case 'attachment.deleted': text = `deleted attachment: ${event.metadata?.name ?? 'file'}`; break;
-    case 'attachment.restored': text = `restored attachment: ${event.metadata?.name ?? 'file'}`; break;
-    case 'attachment.retention.updated': text = `made ${event.metadata?.name ?? 'an attachment'} ${event.after ? 'temporary' : 'permanent'}`; break;
-    case 'attachment.cleaned': text = `Temporary file removed during storage cleanup: ${event.metadata?.name ?? 'file'}`; break;
-    default: text = String(event.eventType ?? 'updated the task').replaceAll('.', ' ').replaceAll('_', ' '); break;
-  }
-  return {
-    id: event.id,
-    who: event.actorUserId ?? 'system',
-    actorName: event.actorName ?? null,
-    actorMcpGrantId: event.actorMcpGrantId ?? null,
-    actorAppName: event.actorAppName ?? null,
-    ts: secondsToMilliseconds(event.createdAt),
-    text,
-    field: event.fieldKey ?? null,
-    before: clone(event.before),
-    after: clone(event.after),
-    blockId: event.metadata?.blockId ?? null,
+  const entry = ({ event, card, change, minutes, silentAt, running }) => {
+    const item = event ?? card ?? change, [text, note] = event ? [event.name, event.note] : changeText(item, userName, roadmap);
+    return {
+      id: item.id, kind: event ? 'event' : card ? 'card' : 'change', text: plain(text), note: plain(note), failed: !!event?.failed,
+      at: secondsToMilliseconds(event ? event.at : item.createdAt), loggedAt: secondsToMilliseconds(event?.loggedAt) ?? null,
+      who: event?.authorId ?? item.actorUserId ?? null, name: event?.authorName ?? item.actorName ?? null, app: event?.appName ?? item.actorAppName ?? null,
+      revision: event?.revision ?? null, blockId: item.metadata?.blockId ?? null,
+      minutes: { work: 0, waiting: 0, noActivity: 0, queued: 0, ...minutes }, silentAt: secondsToMilliseconds(silentAt) ?? null, running: running ?? null,
+    };
   };
+  return visits.map(({ place, entries }) => ({ place, entries: entries.map(entry) }));
+}
+
+/** An event of an epic as its drawer lists it. @param {any} event */
+export function mapEpicActivity(event) {
+  const fields = { title: 'title', description: 'description', trackId: 'track', startDate: 'start date', endDate: 'end date', state: 'state' };
+  const text = {
+    'epic.created': 'created the epic', 'epic.restored': 'restored the epic', 'epic.completed': 'marked the epic as done', 'epic.reopened': 'reopened the epic',
+    'epic.updated': `updated the ${fields[event.fieldKey] ?? event.fieldKey ?? 'epic'}`,
+  }[event.eventType] ?? String(event.eventType ?? 'updated the epic').replaceAll(/[._]/g, ' ');
+  return { id: event.id, who: event.actorUserId ?? 'system', actorName: event.actorName ?? null, ts: secondsToMilliseconds(event.createdAt), text };
 }

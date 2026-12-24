@@ -32,6 +32,14 @@ test('every plugin file that the rules and hooks name exists', () => {
   assert.deepEqual(named.filter(({path}) => !existsSync(join(plugin, path))), []);
 });
 
+test('the events that the rules name are ready names', () => {
+  // Any other name would be the agent's own, which changes no time.
+  const ready = new Set([...readFileSync(join(root, 'src/domain/stages/names.rs'), 'utf8').matchAll(/\b(?:event|moment|failure)\("([^"]+)"/g)].map(([, name]) => name));
+  const named = ['mate', 'captain'].flatMap(name => [...readFileSync(join(plugin, `skills/${name}/SKILL.md`), 'utf8').matchAll(/`([A-Z][a-z]+(?: [a-z]+)*)`/g)].map(([, event]) => event));
+  assert.ok(named.length > 10, 'Did the pattern go stale?');
+  assert.deepEqual(named.filter(event => !ready.has(event)), []);
+});
+
 test('the plugin leaves nothing to set up', () => {
   // claude.ai can't match a connector with no fixed address to the user's own,
   // so it would show "Finish setup" on the plugin for good.

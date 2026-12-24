@@ -217,7 +217,7 @@ test('a read that left before a tick never draws the old checklist again', async
   const before = taskView([item('c1', 'Plan', true), item('c2', 'Build'), item('c3', 'Ship')], 0);
   const t = checklistPage({ api: {
     task: async () => { reads += 1; return before; },
-    comments: async () => ({ items: [], nextCursor: null }), activity: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }),
+    comments: async () => ({ items: [], nextCursor: null }), taskActivity: async () => ({ visits: [] }), attachments: async () => ({ items: [] }),
   } });
   // Someone else changes another field of the task, so the page reads it.
   const lands = async count => { t.events.at(-1).emit('hint', { kind: 'activity.changed', projectId: 'p1', taskId: 'bir-079', entityType: 'task', entityId: 'bir-079', entityRevision: count + 1 }); await waitFor(() => reads === count, 'the live read lands'); await settle(); };
@@ -257,7 +257,7 @@ test('a checklist change reads only the task on the pages that show it, and noth
   const elsewhere = taskView([item('c1', 'Plan', true), item('c2', 'Build', true, 2), item('c3', 'Ship', true, 2)], 2);
   const page = checklistPage({ api: { task: async id => { tasks.push(id); return elsewhere; } } });
   // The page's first reads land; any later read of its comments, activity or files waits here.
-  for (const [method, value] of [['comments', { items: [], nextCursor: null }], ['activity', { items: [], nextCursor: null }], ['attachments', { items: [] }]]) page.answer(method, value);
+  for (const [method, value] of [['comments', { items: [], nextCursor: null }], ['taskActivity', { visits: [] }], ['attachments', { items: [] }]]) page.answer(method, value);
   await settle();
   const opened = page.calls.length;
   const reads = () => [...tasks.map(() => 'task'), ...page.calls.slice(opened).filter(call => call.method !== 'command').map(call => call.method)];

@@ -12,7 +12,8 @@ import { POP, closePop, openPop, placePop, rememberOpener, restoreOpener } from 
 // definition is kept by its key until the next render replaces it.
 const SELS = {}, DPS = {};
 
-function setFieldError(control, wrap, message, className = 'ferr') {
+/** Show `message` in `wrap` as what is wrong with `control`, or with none, take it away. */
+export function setFieldError(control, wrap, message, className = 'ferr') {
   if (!control || !wrap) return;
   if (!control.id) control.id = 'field-error-control-' + (++fieldSequence);
   const id = control.id + '-error';
@@ -54,7 +55,7 @@ export function setSelectValue(key, value, options) {
   const def = SELS[key], button = document.getElementById(`select-${key}`);
   if (!def || !button || POP.id === 'sel:' + key) return;
   if (options) def.options = options;
-  const option = def.options.find((o) => o.v === value), label = option ? option.l : (def.placeholder || 'Select');
+  const option = def.options.find((o) => o.v === value), label = selectedLabel(def, option);
   if (value !== def.value) clearFieldError(button);
   def.value = value;
   const hidden = button.parentNode.querySelector('input[type="hidden"]'); if (hidden) hidden.value = value ?? '';
@@ -62,12 +63,15 @@ export function setSelectValue(key, value, options) {
   button.querySelector('.sel-label').textContent = label; button.dataset.tip = label;
 }
 
+/** What a closed select says of `option`, its value: the option's own `shown` text when it has one. */
+const selectedLabel = (def, option) => option ? option.shown ?? option.l : def.placeholder || 'Select';
+
 export function selectHtml(key, def) {
   SELS[key] = def;
-  const cur = def.options.find((o) => o.v === def.value);
+  const cur = def.options.find((o) => o.v === def.value), label = selectedLabel(def, cur);
   return `<div class="sel"${def.width ? ` style="width:${def.width}px"` : ''}>
     ${def.name ? `<input type="hidden" name="${def.name}" value="${esc(def.value ?? '')}">` : ''}
-    <button type="button" id="select-${esc(key)}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${def.label ? `select-${key}-name ` : ''}select-${key}-value"${def.describedBy ? ` aria-describedby="${esc(def.describedBy)}"` : ''} class="ctl sel-btn${def.cls ? ' ' + def.cls : ''}${cur ? '' : ' empty'}" data-tip="${esc(cur ? cur.l : (def.placeholder || 'Select'))}" data-tip-overflow ${def.disabled ? 'disabled' : UIAction('popSelect', UIAction.event, key)}>${def.label ? `<span class="sr-only" id="select-${esc(key)}-name">${esc(def.label)}</span>` : ''}${def.icon || ''}<span id="select-${esc(key)}-value" class="sel-label">${esc(cur ? cur.l : (def.placeholder || 'Select'))}</span>${def.cls ? '' : I.chev}</button>
+    <button type="button" id="select-${esc(key)}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${def.label ? `select-${key}-name ` : ''}select-${key}-value"${def.describedBy ? ` aria-describedby="${esc(def.describedBy)}"` : ''} class="ctl sel-btn${def.cls ? ' ' + def.cls : ''}${cur ? '' : ' empty'}" data-tip="${esc(label)}" data-tip-overflow ${def.disabled ? 'disabled' : UIAction('popSelect', UIAction.event, key)}>${def.label ? `<span class="sr-only" id="select-${esc(key)}-name">${esc(def.label)}</span>` : ''}${def.icon || ''}<span id="select-${esc(key)}-value" class="sel-label">${esc(label)}</span>${def.cls ? '' : I.chev}</button>
   </div>`;
 }
 export const MULTI = {};

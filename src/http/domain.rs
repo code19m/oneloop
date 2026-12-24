@@ -13,8 +13,9 @@ use crate::{
     auth::Actor,
     domain::{
         BoardCounts, BoardQuery, BoardView, BoardViewQuery, BootstrapQuery, LanesQuery, ListKind,
-        Page, PageQuery, PoolItemView, PoolQuery, RoadmapDays, RoadmapList, RoadmapListQuery,
-        RoadmapView, RoadmapWindow, TaskFilter, TaskStatus, TaskView,
+        NameGroup, Page, PageQuery, PoolItemView, PoolQuery, RoadmapDays, RoadmapList,
+        RoadmapListQuery, RoadmapView, RoadmapWindow, TaskActivity, TaskFilter, TaskStatus,
+        TaskView,
     },
     error::AppResult,
 };
@@ -38,6 +39,8 @@ pub(crate) fn read_router() -> Router<AppState> {
         .route("/api/epics/{epic_id}/tasks", get(epic_tasks))
         .route("/api/epics/{epic_id}/activity", get(epic_activity))
         .route("/api/tasks/{task_id}", get(task))
+        .route("/api/tasks/{task_id}/activity", get(task_activity))
+        .route("/api/event-names", get(event_names))
 }
 
 /// Declare the query struct of a read that can load the Board, with the Board
@@ -345,6 +348,19 @@ async fn task(
     Path(task_id): Path<String>,
 ) -> AppResult<Json<TaskView>> {
     state.domain.task(&actor, task_id).await.map(Json)
+}
+
+async fn task_activity(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(task_id): Path<String>,
+) -> AppResult<Json<TaskActivity>> {
+    state.domain.task_activity(&actor, task_id).await.map(Json)
+}
+
+/// The ready names that the form to log an event offers.
+async fn event_names() -> Json<Vec<NameGroup>> {
+    Json(crate::domain::event_names())
 }
 
 async fn epic_tasks(

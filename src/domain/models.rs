@@ -1,6 +1,9 @@
 //! The views that domain reads and commands return.
 use serde::{Deserialize, Serialize};
 
+use super::stages::{Entry, Place, StageTime, Visit};
+use crate::collaboration::ActivityEvent;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserView {
@@ -158,6 +161,64 @@ pub struct ChecklistItemView {
     pub title: String,
     pub done: bool,
     pub revision: i64,
+}
+
+/// An event that someone logged on a task.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskEventView {
+    pub id: String,
+    pub name: String,
+    /// A ready name that says something failed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
+    pub note: String,
+    /// When it happened.
+    pub at: i64,
+    pub logged_at: i64,
+    pub author_id: String,
+    pub author_name: String,
+    /// The app that logged it for the author.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
+    pub revision: i64,
+}
+
+/// Everything that happened to a task, oldest first, by the times the task
+/// was in a stage.
+#[derive(Serialize)]
+pub struct TaskActivity {
+    pub visits: Vec<Visit<ActivityItem>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActivityItem {
+    /// An event that someone logged.
+    Event(TaskEventView),
+    /// The card's creation, a move or a block.
+    Card(ActivityEvent),
+    /// Any other change, which takes no time.
+    Change(ActivityEvent),
+}
+
+/// Where a task's time went, for agents: the minutes in the queue, the time of
+/// each stage it was in, and its newest logged events, oldest first.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskTimes {
+    pub queued_minutes: i64,
+    pub stages: Vec<StageTime>,
+    pub events: Vec<PlacedEvent>,
+}
+
+/// A logged event, the place the task was in from then on, and the time
+/// until the next event.
+#[derive(Serialize)]
+pub struct PlacedEvent {
+    pub place: Place,
+    #[serde(flatten)]
+    pub entry: Entry<TaskEventView>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

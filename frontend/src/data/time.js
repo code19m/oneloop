@@ -61,6 +61,19 @@ export function formatInstant(value, zone, warn) {
 const formatted = new Map();
 
 /**
+ * The instant, in milliseconds, at which the clocks of `zone` show `day` and
+ * `time`, given as `YYYY-MM-DD` and `HH:MM`.
+ * @param {string} day @param {string} time @param {string} zone @param {(message:string)=>void} warn
+ */
+export function instantAt(day, time, zone, warn) {
+  const wall = Date.parse(`${day}T${time}:00Z`);
+  const ahead = (/** @type {number} */ at) => Date.parse(`${formatInstant(at, zone, warn).replace(' ', 'T')}Z`) - at;
+  // The second look uses the offset of about that moment, as the clocks may
+  // change between it and the same time in UTC.
+  return wall - ahead(wall - ahead(wall));
+}
+
+/**
  * `value`, a time, as a short day in `zone`, such as Jan 5.
  * @param {number|string|Date} value @param {string} zone @param {(message:string)=>void} warn
  */

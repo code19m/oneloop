@@ -8,6 +8,7 @@
 mod models;
 mod reads;
 mod service;
+mod stages;
 mod types;
 
 pub use crate::paging::PageQuery;
@@ -17,6 +18,11 @@ pub use reads::{
     RoadmapListQuery, RoadmapWindow, TaskFilter,
 };
 pub use service::DomainService;
+pub use stages::{
+    Entry, Minutes, Pace, Place, Stage, StageTime, Visit,
+    names::{NameGroup, event_names},
+};
 pub use types::*;
 
 pub(crate) use reads::resolve_task_id;
+pub(crate) use service::purge_deleted_events;

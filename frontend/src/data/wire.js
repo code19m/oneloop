@@ -28,6 +28,9 @@ export const toWireScope = (scope) => scope === 'project' ? 'team' : 'personal';
  */
 export const byStatus = (values) => ({ planning: values.planning, progress: values.inProgress, review: values.inReview, done: values.done, blocked: values.blocked });
 
+/** A title or a name as one line, the way the server keeps it. @param {string} value */
+export const oneLine = (value) => value.replace(/\s+/g, ' ').trim();
+
 /**
  * A mention as the client keeps it: who, its label without the leading at
  * sign, and where it sits in the text, in UTF-16 units.

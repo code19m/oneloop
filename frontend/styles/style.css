@@ -246,10 +246,10 @@ a { color: var(--accent); text-decoration: none; }
 .btn.icon { width:var(--button-height);height:var(--button-height);min-width:var(--button-height);flex-shrink:0;padding:5px;border-radius:8px; }
 .btn > svg { flex-shrink: 0; }
 @media (hover: hover) {
-  .btn:hover:not(:disabled) { background: var(--btn-hover); }
+  .btn:hover:not(:disabled,[aria-disabled=true]) { background: var(--btn-hover); }
 }
-.btn:active:not(:disabled) { background: var(--btn-pressed); }
-.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:active:not(:disabled,[aria-disabled=true]) { background: var(--btn-pressed); }
+.btn:is(:disabled,[aria-disabled=true]) { opacity: 0.4; cursor: default; }
 /* Project selection is a field, not an action button. */
 .switcher-btn.btn {
   --btn-bg: transparent;
@@ -750,9 +750,6 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .prop-row { display: flex; align-items: center; gap: 2px; }
 .prop-row .sel:first-child { flex: 1; }
 .prop-row.late .sel-btn { color: var(--err); }
-.timeline { display: flex; flex-direction: column; gap: 6px; }
-.tl-act { display: flex; align-items: center; gap: 8px; padding: 3px 2px; font-size: var(--text-label); color: var(--ink-muted); }
-.tl-act b { color: var(--ink-soft); font-weight: 500; }
 .tl-cmt { min-width: 0; padding: 10px 12px; background: var(--surface-message); border: 1px solid var(--line-strong); border-radius: var(--radius-md); margin: 4px 0; overflow-wrap: anywhere; }
 .card-foot .dl { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-faint); }
 .card-foot .dl svg { width: 11px; height: 11px; }
@@ -860,6 +857,8 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  /* The mark on what a link or a stage leads to only fades. */
+  .is-found, .is-found::before { animation-duration: 2s !important; }
   /* A zoom sizes and moves the Roadmap, then sets its scroll position and
      reads where things are. Even a 0.01ms transition keeps the old sizes and
      places until the next frame, so the browser would clamp the scroll
@@ -1261,7 +1260,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 
 .comment-mention{color:var(--run);font-weight:500}.comment-feedback{font-size:var(--text-sm);color:var(--ink-muted);margin-top:6px;line-height:1.4}.comment-notify-hint{font-size:var(--text-xs);color:var(--warn);margin-top:8px}.mention-picker{position:fixed;z-index:105;max-height:240px;overflow:auto;background:var(--surface-raised);border:1px solid var(--line-strong);padding:5px;border-radius:10px;box-shadow:var(--shadow-modal)}.mention-picker button{display:flex;flex-direction:column;gap:3px;width:100%;background:transparent;border:0;color:var(--ink);font:inherit;text-align:left;padding:9px 10px;border-radius:6px;cursor:pointer}.mention-picker button strong{font-size:var(--text-label);font-weight:500}.mention-picker button small{font-size:var(--text-xs);color:var(--ink-muted)}.mention-picker button[aria-selected=true],.mention-picker button:hover{background:var(--fill-selected)}.collaboration-composer textarea{resize:vertical;min-height:88px;max-height:340px}.tl-cmt:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px}
 /* The flash lays a fill over the comment or block it leads to, so each fades back to its own surface. */
-.comment-highlight{animation:comment-flash 2s ease-out}@keyframes comment-flash{from{box-shadow:inset 0 0 0 100vmax var(--fill-selected)}to{box-shadow:inset 0 0 0 100vmax transparent}}
+.is-found{animation:found 2s ease-out}@keyframes found{from{box-shadow:inset 0 0 0 100vmax var(--fill-selected)}to{box-shadow:inset 0 0 0 100vmax transparent}}
 
 .pdf-surface { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px; }.pdf-surface canvas { display:block;margin:auto;background:white;box-shadow:0 2px 12px #0002; }.file-preview-content>.access-note { padding:0 20px;flex-shrink:0; }
 
@@ -1273,7 +1272,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 @media(min-width:901px){#app.rail .sidebar-brand.has-inbox{flex-direction:column;gap:6px}#app.rail .sidebar-brand.has-inbox .logo{justify-content:center;padding:0;width:100%}#app.rail .sidebar-brand.has-inbox .logo .lbl{display:none}#app.rail .sidebar-brand .inbox-icon{margin-block:0}}
 @media(pointer:coarse){.sidebar-brand .inbox-icon{flex-basis:44px;width:44px;height:44px;min-height:44px;margin-block:-10px}}
 
-.block-mention-hint{color:var(--warn);font-size:var(--text-xs)}.block-mention-feedback{color:var(--err);font-size:var(--text-sm)}.block-mention-hint:empty,.block-mention-feedback:empty{display:none}.task-block:focus-visible,.tl-act[data-block-id]:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+.block-mention-hint{color:var(--warn);font-size:var(--text-xs)}.block-mention-feedback{color:var(--err);font-size:var(--text-sm)}.block-mention-hint:empty,.block-mention-feedback:empty{display:none}.task-block:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
 
 
 /* Task details: a reading column and a quiet, structured properties panel. */
@@ -1324,16 +1323,12 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 :root .description-content .markdown-body.markdown-body > :first-child { margin-top:0; }
 :root .description-content .markdown-body.markdown-body > :last-child { margin-bottom:0; }
 :root .description-content .markdown-body.markdown-body a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums; }
-/* In comments and block reasons, a link's focus ring stays close to it, and a key keeps its line's height. */
-:is(.cmt-body,.task-block p) a:focus-visible { outline-offset:0; }
-:is(.cmt-body,.task-block p) a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums;line-height:1; }
+/* In comments, block reasons and events, a link's focus ring stays close to it, and a key keeps its line's height. */
+:is(.cmt-body,.task-block p,.feed-note) a:focus-visible { outline-offset:0; }
+:is(.cmt-body,.task-block p,.feed-note) a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums;line-height:1; }
 .task-layout .task-attachments,.task-layout .task-activity { border-top:1px solid var(--line-strong);padding-top:24px; }
 .task-layout .task-attachments h2 .btn { font-size:var(--text-label);min-height:30px;padding:4px 10px; }
 .task-layout .access-note { font-family:var(--font-sans);font-size:var(--text-label);color:var(--ink-muted); }
-.task-layout .timeline { gap:10px; }
-.task-layout .tl-act { flex-wrap:wrap;align-items:baseline;line-height:1.5; }
-.task-layout .tl-act > .avatar { align-self:flex-start;margin-top:2px;flex-shrink:0; }
-.task-layout .tl-act > span:not(.act-time):not(.avatar) { flex:1;min-width:160px;overflow-wrap:anywhere; }
 .task-layout .collaboration-composer { margin-top:8px; }
 @container (max-width:850px) {
   .task-layout { max-width:720px;grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "properties" "body";gap:24px; }
@@ -1351,7 +1346,6 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
   .task-property dt { padding-top:12px;  color:var(--ink-muted);}
   .task-property .date-trigger { width:36px;height:36px; }
   .task-layout .tp-main { gap:24px; }
-  .task-layout .tl-act .act-time { margin-left:26px; }
 }
 @media(max-width:900px) { .task-page { padding:24px 20px 40px; } }
 @media(max-width:480px) { .task-page { padding:20px 16px 32px; } }
@@ -1535,9 +1529,6 @@ textarea.checklist-title[data-unsaved] { border-color:color-mix(in srgb, var(--e
 /* Task detail hierarchy: readable content, quieter supporting surfaces. */
 .attachment-name-base { overflow:hidden;text-overflow:ellipsis;min-width:0; }
 .attachment-name-extension { flex-shrink:0; }
-.task-layout .tl-act.attachment-activity { flex-wrap:nowrap; }
-.task-layout .tl-act.attachment-activity > span:not(.act-time):not(.avatar) { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.task-layout .tl-act.attachment-activity .act-time { flex-shrink:0;margin-left:0; }
 
 /* A brief neutral indicator for initial authentication and bootstrap. */
 .startup-status { display:flex;flex:1;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:100vh;min-height:100dvh;padding:24px;background:var(--surface-canvas);color:var(--ink-muted);font-size:var(--text-label);opacity:0;animation:startup-appear 1ms steps(1,end) 120ms both; }
