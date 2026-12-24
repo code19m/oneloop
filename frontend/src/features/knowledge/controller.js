@@ -11,15 +11,15 @@
 import { actionErrorFeedback, errorMessage } from '../../app/action-feedback.js';
 import { projectIdOf, projectNameOf } from '../../app/address.js';
 import { completeForm } from '../../app/form-feedback.js';
-import { UIAction, displayText, escapeHtml as esc } from '../../app/markup.js';
+import { UIAction, displayText, escapeHtml as esc, highlight } from '../../app/markup.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
+import { terms } from '../../data/matching.js';
 import { formatInstant } from '../../data/time.js';
 import { htmlView, markdownView, textView } from '../files/file-views.js';
 import { byteSize, mountInlinePreview, previewFile } from '../files/preview.js';
 import {
-  baseName, failureText, fileAt, fileUrl, folderEntries, folderExists, highlight,
-  iconKind, originOf, parentPath, parseRoute, readmeIn, resolveImage, resolveLink, routeHash, searchTerms,
-  transportOf,
+  baseName, failureText, fileAt, fileMark, fileUrl, folderEntries, folderExists,
+  originOf, parentPath, parseRoute, readmeIn, resolveImage, resolveLink, routeHash, transportOf,
 } from './model.js';
 
 /** @typedef {import('./model.js').KnowledgeFile} KnowledgeFile */
@@ -30,7 +30,6 @@ const POLL_MS = 3000;
 const SEARCH_DELAY_MS = 120;
 const RECENT_FILES = 6;
 const TEXT_LIMIT = 200 * 1024;
-
 
 const svg = (/** @type {string} */ body, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = Object.freeze({
@@ -44,21 +43,7 @@ const ICONS = Object.freeze({
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   warn: '<path d="m12 3 10 18H2L12 3Zm0 6v5m0 3v.1"/>',
 });
-const SHAPES = Object.freeze({
-  folder: '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z" fill="currentColor" fill-opacity=".14"/><path d="M3 9h18"/>',
-  readme: '<path d="M12 5C9 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1Zm0 0v15"/><path d="M6 8h3m-3 4h3m6-4h3m-3 4h3"/>',
-  markdown: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="M8 12h8m-8 4h4m3-1 1 2 1-2"/>',
-  config: '<path d="M8 4H6v6l-2 2 2 2v6h2m8-16h2v6l2 2-2 2v6h-2"/><circle cx="10" cy="12" r=".65" fill="currentColor"/><circle cx="14" cy="12" r=".65" fill="currentColor"/>',
-  html: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="m10 12-2 2 2 2m4-4 2 2-2 2"/>',
-  pdf: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/><path d="M8 17v-6h3a2 2 0 1 1 0 4H8m6 2h2"/>',
-  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-7 5 8"/>',
-  file: '<path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5"/>',
-});
 const icon = (/** @type {keyof typeof ICONS} */ name, size = 16) => svg(ICONS[name], size);
-const fileMark = (/** @type {string} */ path, folder = false) => {
-  const kind = iconKind(path, folder);
-  return `<span class="knowledge-file-mark" data-file-kind="${esc(kind)}" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">${SHAPES[/** @type {keyof typeof SHAPES} */ (kind)]}</svg></span>`;
-};
 
 const MOVED_TOKEN = 'The saved token is for the previous host. Enter a new token or remove it.';
 
@@ -315,7 +300,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const finderShell = (/** @type {string} */ head, /** @type {string} */ body) => `<div class="knowledge-content"><div class="knowledge-finder" role="region" aria-label="Search results">${head ? `<div class="knowledge-finder-head">${head}</div>` : ''}<div class="knowledge-finder-body" id="knowledge-results" aria-live="polite">${body}</div>${finderFoot}</div></div>`;
 
   function finderHtml(/** @type {string} */ projectId, /** @type {KnowledgeView} */ data) {
-    const words = searchTerms(S.query);
+    const words = terms(S.query);
     if (!words.length) {
       const recent = (recents.get(projectId) ?? []).filter((path) => fileAt(data.files, path));
       const items = recent.length ? recent : data.files.map((file) => file.path).sort((a, b) => Number(a.includes('/')) - Number(b.includes('/')) || a.localeCompare(b)).slice(0, 50);
@@ -360,7 +345,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     S.query = query;
     if (!S.finding) openFinder();
     clearTimer(searchTimer); searchController?.abort();
-    if (!searchTerms(query).length) { S.searching = false; paintFinder(); return; }
+    if (!terms(query).length) { S.searching = false; paintFinder(); return; }
     S.searching = true;
     if (S.results?.query !== query) paintFinder();
     const projectId = S.projectId, sequence = ++searchSequence;
@@ -529,7 +514,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     if (current.projectId && ['knowledge', 'settings'].includes(current.view) && (entry?.stale || !entry?.data && !entry?.error)) void load(current.projectId, { invalidate: !!entry?.stale });
     if (current.view !== 'knowledge') { schedulePoll(); return; }
     for (const host of documentObject.querySelectorAll('[data-knowledge-preview]')) mountPreview(host);
-    if (!documentObject.querySelector('[data-knowledge-preview]')) revealSection();
+    // A preview that has yet to render reveals its section itself; one that stayed on screen can show another now.
+    if (S.section || !documentObject.querySelector('[data-knowledge-preview]')) revealSection();
     schedulePoll();
   }
 

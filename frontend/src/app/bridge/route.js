@@ -7,9 +7,10 @@ import { pageOf, readAddress } from '../address.js';
 /**
  * @param {import('../view-bridge.js').BridgeContext} ctx
  * @param {ReturnType<typeof import('./account.js').installAccount>} account
+ * @param {ReturnType<typeof import('./roadmap.js').installRoadmap>} roadmap
  */
-export function installRoute(ctx, account) {
-  const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav } = ctx;
+export function installRoute(ctx, account, roadmap) {
+  const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav, report } = ctx;
   const { loadUsers, loadProfileAccess } = account;
   let projectGeneration=0,routeGeneration=0;
 
@@ -31,10 +32,12 @@ export function installRoute(ctx, account) {
   };
   document.addEventListener('click',(event)=>{
     const link=/** @type {HTMLAnchorElement|null} */(/** @type {Element} */(event.target).closest('a[href^="#/"]'));
-    // A link to the page that shows changes nothing, so it loses nothing.
-    if(!link||link.href===location.href||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||!losesInput())return;
+    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const keeps=app.keepsPage(link.hash);
+    // The browser goes nowhere on a link to the address that shows, so nothing is lost.
+    if(!keeps&&(link.href===location.href||!losesInput()))return;
     event.preventDefault();
-    askToDiscard(()=>app.followAddress(link.getAttribute('href')));
+    if(keeps)app.followAddress(link.hash);else askToDiscard(()=>app.followAddress(link.hash));
   },true);
 
   // A read that takes more than a moment marks the page busy, after the same
@@ -77,11 +80,15 @@ export function installRoute(ctx, account) {
         recovery.clearPageError();app.resolveRoute();app.refreshAfterDialog();reuse=true;Object.assign(current,context());
       }
       if(current.view==='board'){if(!reuse||!reads.adoptBoard(current.projectId,current.board))await reads.board(current.projectId,current.board,{skipUnchanged:true,background});}
-      // A bootstrap for another page, such as after Page not found, has no epic counts.
-      else if(current.view==='roadmap'&&current.projectId){if(!reuse||data.bootstrapView!=='roadmap')await reads.roadmap(current.projectId,{background});}
+      else if(current.view==='roadmap'&&current.projectId){
+        // A bootstrap for another page, such as after Page not found, has no epic counts.
+        if(!reuse||data.bootstrapView!=='roadmap')await reads.roadmap(current.projectId,{background});
+        if(stillCurrent())void roadmap.readPanel({background}).catch(report);
+      }
       else if(current.taskId&&routeHash?.startsWith('#/task/')){
+        const {commentId}=readAddress(routeHash);
         if(reuseBootstrap&&task(current.taskId)?.detailsLoaded){
-          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id);}
+          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id,commentId);}
           return {stale:false};
         }
         if(!task(current.taskId)||task(current.taskId)?.detailsLoaded===false)recovery.beginRouteLoad();
@@ -95,7 +102,7 @@ export function installRoute(ctx, account) {
           }
           // The read already drew a page that shows this task, unless its loading state shows.
           const shown=context(),redraw=!!recovery.pageError||shown.view!=='task'||shown.taskId!==loaded.task.id;
-          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id);
+          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id,commentId);
           // Its key took the place of its ID in the address; the page is the same.
           routeHash=location.hash;
         }
@@ -113,6 +120,13 @@ export function installRoute(ctx, account) {
   }
 
   return {
+    /** Go to `address`, as a click on a link to it does: a page that typed text would be lost from asks first. @param {string} address */
+    async followLink(address){
+      if(!app.keepsPage(address)&&!await mayLeavePage())return;
+      // A page that comes takes focus from the heading, not from a control that stays.
+      /** @type {HTMLElement|null} */(document.querySelector('.topbar h1'))?.focus({preventScroll:true});
+      app.followAddress(address);
+    },
     /** @param {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} filters */
     filterBoard(filters){return whileBusy(reads.board(context().projectId,filters,{skipUnchanged:true}));},
     /** @param {string} status */

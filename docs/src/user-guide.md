@@ -28,12 +28,35 @@ prefix changes, and the current address takes their place.
 An address without a project, such as an older bookmark, opens the project you
 last switched to in this browser, or else your first project. A link to a
 project you can't open shows **Page not found**. When you sign out, the
-address drops the project, the Board's filters and the Roadmap's scale, so the
-next person who signs in there starts from their own project.
+address keeps only the page, so the next person who signs in there starts from
+their own project.
 
 What you can change depends on your access to the project. Without the
 **Roadmap** or **Board** permission, that page is **read only**, but you can
 still comment. See [Permissions](admin-guide.md#permissions).
+
+## Search
+
+Press Ctrl+K (Cmd+K on macOS) on any page, or choose the magnifier next to the
+oneloop logo. Search finds:
+
+- tasks of all your projects, by key, title, description, checklist and
+  comments;
+- epics of all your projects, by title and description;
+- files and sections in the [Knowledge](#knowledge) of the project on screen.
+
+Type the beginnings of words, in any order: `inv exp` finds "Export an
+invoice". A task's number alone finds the task in the project on screen.
+
+- Titles come first, then descriptions and checklists, then comments. Among
+  equal matches, the project on screen comes first, then work that isn't done,
+  then the newest change.
+- When no key or title fits, **Close matches** lists tasks and epics whose
+  words differ from yours by [a letter or two](reference.md#limits).
+- The arrow keys and Enter open a result, and so does a click. With Ctrl (Cmd
+  on macOS), it opens in a new tab.
+- A match in a comment opens the task at that comment. An epic opens on its
+  Roadmap, and a match in a Knowledge file at its section.
 
 ## Roadmap
 
@@ -89,10 +112,11 @@ first page you see after you sign in.
   hold Ctrl (Cmd on macOS) while you scroll, or pinch on a touchpad or touch
   screen. On a narrow screen, the scale buttons make room for the others;
   pinch or use the keys instead. **Today** takes you back to today.
-- A scale you choose is part of the page's address, so a refresh keeps it
-  and you can share the Roadmap at that scale as a link. After a free zoom,
-  the address keeps the nearest scale. Changing the scale adds no step to the
-  browser's history. Another project opens at the scale that fits its work.
+- A scale you choose and the epic you have open are part of the page's
+  address, so a refresh keeps them and a link shows them to others. After a
+  free zoom, the address keeps the nearest scale. A new scale or an opened epic
+  adds no step to the browser's history. Another project opens at the scale
+  that fits its work.
 - The days around what you see load first, and more days load as you
   scroll to them. Every day shows all of its done work and plans, at any
   scale, however busy the project. Changes made elsewhere show as they
@@ -162,9 +186,9 @@ a review.
   **Planning**. A task that changes status without a place, such as with
   **Move to** or its **Status**, goes to the top of its new column. A card you
   drag, or move with **Move up** and **Move down**, goes exactly there.
-- Use the filters to find tasks by text, track, epic (**No epic** for tasks
-  without one) or assignee, or to show
-  only blocked tasks. Several choices in one filter show more tasks; several
+- Use the filters to find tasks by words in their key or title, track, epic
+  (**No epic** for tasks without one) or assignee, or to show only blocked
+  tasks. Several choices in one filter show more tasks; several
   filters together show fewer. The filters are part of the page's address, so
   a refresh keeps them and you can share a filtered Board as a link. Changing
   them adds no step to the browser's history, so **Back** leaves the Board. A
@@ -368,7 +392,8 @@ after its next [sync](reference.md#limits).
 Search with the field at the top, or press `/`. It looks at file and folder
 names, and at the text of Markdown and text files, within the
 [search rules and limits](reference.md#limits). Use the arrow keys and Enter to
-open a result, and Esc to close the search.
+open a result, and Esc to close the search. [Search](#search) finds the same
+files from any page.
 
 When a sync fails, the page shows **Knowledge may be out of date** and keeps the
 files from the last successful sync. Admins can choose **Retry sync**.
@@ -401,7 +426,7 @@ read-only Board.
 ## Inbox
 
 The Inbox shows what needs your attention in all your projects. Open it with the
-icon next to the oneloop logo. A dot means you have unread items. Nobody else
+tray next to the oneloop logo. A dot means you have unread items. Nobody else
 can see your Inbox, not even an admin.
 
 You get a notification when:

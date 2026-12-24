@@ -4,9 +4,11 @@
    saves go through the collaboration controller in
    src/features/collaboration/. */
 
+import { readAddress } from '../../src/app/address.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { fadeOutRows, placeRows } from '../../src/app/rows.js';
 import { linkText } from '../../src/app/text-links.js';
+import { matchesText } from '../../src/data/matching.js';
 import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/wire.js';
 import { activityIcon, openEntry } from '../../src/features/activity/activity.js';
 import { reloadAttachments } from './attachments.js';
@@ -18,10 +20,12 @@ import {
   App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskLink, taskTrack,
   userById, visibleProjects,
 } from './model.js';
-import { askConfirmation, openMenu } from './overlays.js';
+import { askConfirmation, focusRests, openMenu } from './overlays.js';
 
 const id=prefix=>prefix+'-'+(crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));
-let controller,mention=null,pendingTarget=null;
+let controller,mention=null;
+/** The comment or the block reason that the page still has to go to, as the collaboration controller names it. */
+let pendingTarget=null;
 let commentEditor=null,blockEditor=null,editorScope=null,commentMode={mode:'comment',target:null},expandedCommentBodies=new Set(),commentResizeObserver=null,commentResizeFrame=0,filter={projects:[],archived:false,unread:false};
 let inboxMeta={unreadCount:null,filteredCount:null,nextCursor:null,loaded:false,loading:false,error:false},taskPages=new Map(),renderedUserId=null;
 let feedSnapshot=null;
@@ -42,7 +46,11 @@ function beforeRender(next){
  // A kept comment that is still waiting goes when its writer signs out or someone else signs in.
  if(resumedComment&&resumedComment.userId!==next.userId)resumedComment=null;
  const scope=next.userId&&next.view==='task'?JSON.stringify([next.userId,next.projectId,next.taskId]):null;
- if(scope!==editorScope){feedSnapshot=null;commentResizeObserver?.disconnect();commentResizeObserver=null;cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;expandedCommentBodies.clear();}
+ if(scope!==editorScope){
+  feedSnapshot=null;commentResizeObserver?.disconnect();commentResizeObserver=null;cancelAnimationFrame(commentResizeFrame);commentResizeFrame=0;expandedCommentBodies.clear();
+  // A visit goes to the comment that its address names.
+  const commentId=scope&&readAddress(location.hash).commentId;pendingTarget=commentId?{commentId}:null;
+ }
  if(scope!==editorScope||!scope){commentEditor=null;commentMode={mode:'comment',target:null};forgetEvent();}
  editorScope=scope;mountedTaskId=scope?next.taskId:null;
  const block=document.getElementById('block-reason');
@@ -150,7 +158,7 @@ function exactTimeAttributes(value){const exact=esc(formatInstant(value));return
 const own=()=>me()?.active?D.notifications:[];
 const unread=()=>inboxMeta.unreadCount??own().filter(n=>!n.readAt&&!n.archivedAt).length;
 function badge(){const count=unread();document.querySelectorAll('[data-inbox-dot]').forEach(el=>el.hidden=!count);document.querySelectorAll('.inbox-nav').forEach(el=>{el.setAttribute('aria-label','Inbox'+(count?', '+count+' unread':''));el.title='Inbox'+(count?' · '+count+' unread':'');});}
-function inboxNav(view){const count=unread();return `<button type="button" class="nav-item inbox-nav inbox-icon ${view==='inbox'?'on':''}" ${view==='inbox'?'aria-current="page"':''} ${UIAction('nav','inbox')} title="Inbox${count?' · '+count+' unread':''}" aria-label="Inbox${count?', '+count+' unread':''}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3h12l2 8v4H1v-4L3 3Z" stroke-linejoin="round"/><path d="M1 11h4l1.5 2h5L13 11h4"/></svg><span class="inbox-dot" data-inbox-dot ${count?'':'hidden'}></span></button>`;}
+function inboxNav(view){const count=unread();return `<button type="button" class="nav-item inbox-nav ${view==='inbox'?'on':''}" ${view==='inbox'?'aria-current="page"':''} ${UIAction('nav','inbox')} title="Inbox${count?' · '+count+' unread':''}" aria-label="Inbox${count?', '+count+' unread':''}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3h12l2 8v4H1v-4L3 3Z" stroke-linejoin="round"/><path d="M1 11h4l1.5 2h5L13 11h4"/></svg><span class="inbox-dot" data-inbox-dot ${count?'':'hidden'}></span></button>`;}
 function matching(){return own().filter(n=>!!n.archivedAt===filter.archived&&(!filter.projects.length||filter.projects.includes(n.projectId))&&(!filter.unread||!n.readAt)).sort((a,b)=>b.createdAt-a.createdAt);}
 const reasons={'block-mention':'mentioned you in a block reason','block-everyone':'mentioned everyone in a block reason',mention:'mentioned you',everyone:'mentioned everyone',reply:'replied to your comment',assigned:'assigned you a task',blocked:'blocked a task',unblocked:'unblocked a task'};
 const inboxIcon=path=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -217,8 +225,8 @@ const structured=v=>JSON.parse(JSON.stringify(v||[]));
 function closeMentions(silent=false){const panel=document.querySelector('.mention-picker');if(panel&&!silent)UIMotion.exit(panel);panel?.remove();const input=mention?.input;input?.removeAttribute('aria-controls');input?.removeAttribute('aria-activedescendant');mention=null;}
 function pickMention(index){if(!mention)return;const {taskId,start,end,options,input,kind}=mention,option=options[index],task=taskById(taskId);if(!option||!task||!input?.isConnected)return;const value=input.value.slice(0,start)+'@'+option.label+' '+input.value.slice(end);if(value.length>input.maxLength){(kind==='block'?blockFeedback:feedback)(`The ${kind==='block'?'reason':'comment'} is too long to add this mention.`);closeMentions();return;}const d=updateText(task,value,kind);d.mentions.push({start,end:start+option.label.length+1,id:option.id,label:option.label});input.value=value;const caret=start+option.label.length+2;closeMentions();input.focus();input.setSelectionRange(caret,caret);if(kind==='block')blockHint(task);else notifyHint(task);}
 function paintMentions(){const panel=document.querySelector('.mention-picker');if(!panel||!mention)return;setHTML(panel,mention.options.map((o,i)=>`<button type="button" role="option" aria-selected="${i===mention.index}" id="mention-choice-${esc(i)}" data-mention-index="${esc(i)}"><strong>${esc(o.label==='everyone'?'@everyone':o.name)}</strong><small>${o.id==='everyone'?'All active project members':'@'+esc(o.label)}</small></button>`).join(''));panel.querySelectorAll('button').forEach((b,i)=>{b.onpointerdown=e=>e.preventDefault();b.onclick=()=>pickMention(i);});mention.input?.setAttribute('aria-activedescendant','mention-choice-'+mention.index);}
-function suggest(input,task,kind='comment'){const before=input.value.slice(0,input.selectionStart),line=before.split('\n').at(-1),match=before.match(/(?:^|\s)@([a-z0-9._-]*)$/i);if(!match||before.split('```').length%2===0||line.split('`').length%2===0||/^\s*>/.test(line)){closeMentions();return;}const q=match[1].toLowerCase(),options=[{id:'everyone',label:'everyone',name:'Everyone'},...members(projectOf(task)).map(u=>({id:u.id,label:u.username||u.id,name:u.name}))].filter(o=>o.label.toLowerCase().includes(q)||o.name.toLowerCase().includes(q)).sort((a,b)=>Number(b.label.toLowerCase().startsWith(q))-Number(a.label.toLowerCase().startsWith(q)));if(!options.length){closeMentions();return;}
- const replacing=!!document.querySelector('.mention-picker');closeMentions(true);mention={input,kind,taskId:task.id,start:input.selectionStart-q.length-1,end:input.selectionStart,options,index:0};const el=document.createElement('div');el.className='mention-picker';el.id='mention-picker';el.setAttribute('role','listbox');el.setAttribute('aria-label','Mention project members');document.body.append(el);input.setAttribute('aria-controls',el.id);paintMentions();const r=input.getBoundingClientRect();el.style.width=Math.min(320,innerWidth-16)+'px';el.style.left=Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))+'px';el.style.top=Math.max(8,r.bottom+el.offsetHeight+8<innerHeight?r.bottom+6:r.top-el.offsetHeight-6)+'px';if(!replacing)UIMotion.enter(el);
+function suggest(input,task,kind='comment'){const before=input.value.slice(0,input.selectionStart),line=before.split('\n').at(-1),match=before.match(/(?:^|\s)@([\p{L}\p{M}\p{N}'‘’ʻʼ._-]*)$/u);if(!match||before.split('```').length%2===0||line.split('`').length%2===0||/^\s*>/.test(line)){closeMentions();return;}const q=match[1].toLowerCase(),options=[{id:'everyone',label:'everyone',name:'Everyone'},...members(projectOf(task)).map(u=>({id:u.id,label:u.username||u.id,name:u.name}))].filter(o=>matchesText(q,o.label,o.name)).sort((a,b)=>Number(b.label.toLowerCase().startsWith(q))-Number(a.label.toLowerCase().startsWith(q)));if(!options.length){closeMentions();return;}
+ const replacing=!!document.querySelector('.mention-picker');closeMentions(true);mention={input,kind,taskId:task.id,start:input.selectionStart-match[1].length-1,end:input.selectionStart,options,index:0};const el=document.createElement('div');el.className='mention-picker';el.id='mention-picker';el.setAttribute('role','listbox');el.setAttribute('aria-label','Mention project members');document.body.append(el);input.setAttribute('aria-controls',el.id);paintMentions();const r=input.getBoundingClientRect();el.style.width=Math.min(320,innerWidth-16)+'px';el.style.left=Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))+'px';el.style.top=Math.max(8,r.bottom+el.offsetHeight+8<innerHeight?r.bottom+6:r.top-el.offsetHeight-6)+'px';if(!replacing)UIMotion.enter(el);
 }
 function notifyHint(task){const el=document.querySelector('.comment-notify-hint');if(!el)return;const d=editor(task);el.textContent=d.mentions.some(m=>m.id==='everyone')?`Notify ${members(projectOf(task)).filter(u=>u.id!==me()?.id).length} project members`:'';}
 function capture(){const input=document.getElementById('cmtIn'),task=taskById(input?.closest('[data-comment-task]')?.dataset.commentTask);if(input&&task&&input.closest('[data-comment-task]').dataset.commentOwner===me()?.id&&canComment(task))updateText(task,input.value);const block=document.getElementById('block-reason'),blockedTask=taskById(block?.dataset.blockTask);if(block&&!block.dataset.blockSaved&&blockedTask&&block.dataset.blockOwner===me()?.id&&canBoardTask(blockedTask))updateText(blockedTask,block.value,'block');}
@@ -341,14 +349,30 @@ function resumeComment(){
  // The form of an event that they wrote too stands in for the box, and has the focus.
  const input=document.getElementById('cmtIn');if(input&&!eventFormIsOpen(task)){input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);UIMotion.scrollInTask(input.closest('.collaboration-composer')||input);}
 }
-function mount(updateSnapshot=true){badge();mountCommentBodies();if(mention&&!mention.input.isConnected)closeMentions();const blockInput=document.getElementById('block-reason'),blockTask=taskById(blockInput?.dataset.blockTask);if(blockTask)blockHint(blockTask);const host=document.querySelector('[data-comment-task]'),task=taskById(host?.dataset.commentTask);if(task)notifyHint(task);if(updateSnapshot)feedSnapshot=task?feedSnapshotFor(task):null;controller.mount({view:state.view,taskId:task?.id});
- if(pendingTarget&&state.view==='task'){const p=pendingTarget;setTimeout(()=>{if(pendingTarget===p)pendingTarget=null;},5000);const el=p.blockId?[...document.querySelectorAll('.task-block')].find(el=>el.dataset.blockId===p.blockId)??openEntry(entry=>entry.blockId===p.blockId):commentElement(p.commentId);if(el){pendingTarget=null;UIMotion.flash(el);UIMotion.scrollInTask(el,{center:true});el.focus({preventScroll:true});}}
+function mount(updateSnapshot=true){badge();mountCommentBodies();if(mention&&!mention.input.isConnected)closeMentions();const blockInput=document.getElementById('block-reason'),blockTask=taskById(blockInput?.dataset.blockTask);if(blockTask)blockHint(blockTask);const host=document.querySelector('[data-comment-task]'),task=taskById(host?.dataset.commentTask);if(task)notifyHint(task);if(updateSnapshot)feedSnapshot=task?feedSnapshotFor(task):null;controller.mount({view:state.view,taskId:task?.id,target:pendingTarget});
+ if(pendingTarget)reachTarget();
  resumeEvent(taskById(mountedTaskId));
  if(resumedComment)resumeComment();
  returnComments();
 }
-/** Retry the open task's comments and activity. */
-export function retryTaskPage(id){return controller.loadTaskPage(id);}
+/** The row of a comment, or of a block: the one the task has, or its entry in the activity, which opens for it. */
+const targetRow=({commentId,blockId})=>blockId?[...document.querySelectorAll('.task-block')].find(el=>el.dataset.blockId===blockId)??openEntry(entry=>entry.blockId===blockId):commentElement(commentId);
+/** Bring a row into the middle of the page, lay a fill over it for a moment and give it focus. */
+function goToRow(el){UIMotion.flash(el);el.focus({preventScroll:true});UIMotion.scrollInTask(el,{center:true});}
+/** Go to the target once the page has it, unless the person is at something else by then. */
+function reachTarget(){
+ const el=targetRow(pendingTarget);if(!el)return;
+ pendingTarget=null;if(focusRests())goToRow(el);
+}
+/** Go to a comment or a block reason on the open task's page, which reads one it doesn't have yet. With null, the page stays where it is, also when one that it still reads comes. */
+export function showTarget(target){
+ pendingTarget=target;if(!target)return;
+ mount(false);
+ // After a failed read the page reads again only when someone asks, as here.
+ if(pendingTarget&&taskFeedState(state.taskId).error)retryTaskPage(state.taskId);
+}
+/** Retry the open task's comments and activity, with what the page still has to go to. */
+export function retryTaskPage(id){return controller.loadTaskPage(id,pendingTarget);}
 export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,inboxHtml,inboxNav,mount as mountCollaboration,sizeCommentBodies,taskFeedState};
 
 // Leaving oneloop would lose comments kept for an empty box. While no one
@@ -357,6 +381,7 @@ export {beforeRender as beforeCollaborationRender,blockReasonHtml,blockText,inbo
 recovery.trackUnsaved(()=>{const userId=me()?.id;return unsentComments.some(item=>!userId||item.userId===userId)||!userId&&[...sendingComments.values()].some(item=>item.leaves);},()=>{unsentComments.length=0;sendingComments.clear();});
 Object.assign(App,{
  prepareBlock,
+ closeMentions,
  loadOlderComments:(taskId)=>controller.moreComments(taskId),
  removeEvent(taskId,eventId){const task=taskById(taskId),event=task?.activity.flatMap(visit=>visit.entries).find(entry=>entry.id===eventId);if(event&&recovery.ensureOnline())controller.removeEvent({task,event});},
  /** What the person typed under the activity and hasn't sent: a comment, an event or both. `sending` says all of it is on its way. */
@@ -368,7 +393,7 @@ Object.assign(App,{
   // An edit ends in place, on its comment's menu; a reply ends in the box at the foot, where it was written.
   const row=previous.mode==='edit'?commentElement(previous.target):null,focus=row?.querySelector('.comment-menu-button')||document.getElementById('cmtIn');focus?.focus({preventScroll:true});UIMotion.scrollInTask(focus?.closest('.collaboration-composer')||focus);},
  commentMenu(ev,taskId,commentId){const task=taskById(taskId),comment=task?.comments.find(c=>c.id===commentId);if(!comment||comment.deleted||!canComment(task)||comment.who!==me()?.id&&!me()?.admin)return;const r=ev.currentTarget.getBoundingClientRect();openMenu([{label:'Edit',icon:commentIcons.edit,fn:()=>{App.closeOverlays();setMode(taskId,'edit',commentId);}},{label:'Delete',icon:commentIcons.remove,danger:true,fn:()=>{App.closeOverlays();App.deleteComment(taskId,commentId);}}],r.right,r.bottom+4,{commentId,trigger:ev.currentTarget});},
- jumpToComment(_taskId,commentId){const el=commentElement(commentId);if(!el)return;UIMotion.flash(el);el.focus({preventScroll:true});UIMotion.scrollInTask(el,{center:true});},
+ jumpToComment(_taskId,commentId){const el=commentElement(commentId);if(el)goToRow(el);},
  deleteComment(taskId,commentId){const task=taskById(taskId),c=task?.comments?.find(c=>c.id===commentId);if(!task||!c||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}askConfirmation({title:'Delete comment?',text:'Replies will remain. You can undo this right after.',action:'Delete comment',confirm:()=>{if(taskById(taskId)!==task||c.deleted){App.toast('This comment is no longer available','error');return;}if(!canComment(task)||c.who!==me().id&&!me().admin){App.toast('You no longer have permission to delete this comment','error');return;}controller.deleteComment({task,comment:c});}});},
  delComment(taskId,index){const c=taskById(taskId)?.comments?.[index];if(c)App.deleteComment(taskId,c.id);},
  blockReasonInput(ev,taskId){const task=taskById(taskId);if(!task||!canBoardTask(task))return;updateText(task,ev.currentTarget.value,'block');blockFeedback('');suggest(ev.currentTarget,task,'block');blockHint(task);},
@@ -410,7 +435,15 @@ controller=collaborationController.bind(App,{
  unreadCount(value){inboxMeta.unreadCount=Number(value)||0;badge();},
  inboxBusy,
  inboxPage(meta){const {items,...page}=meta;inboxMeta={...inboxMeta,...page};inboxBusy(false);if(state.view==='inbox')refreshInbox({...meta,items});else badge();},
- taskPage(taskId,meta){taskPages.set(taskId,meta);const task=taskById(taskId);if(!task||mountedTaskId!==task.id)return;const last=feedSnapshot,next=feedSnapshotFor(task,meta),sameComments=last?.taskId===task.id&&last.comments===next.comments;if(sameComments&&last.rest===next.rest)return;feedSnapshot=next;if(commentMode.mode!=='edit'){App.refreshTaskActivity(task.id,{comments:!sameComments});mount(false);}},
+ taskPage(taskId,meta){
+  taskPages.set(taskId,meta);const task=taskById(taskId);if(!task||mountedTaskId!==task.id)return;
+  const last=feedSnapshot,next=feedSnapshotFor(task,meta),sameComments=last?.taskId===task.id&&last.comments===next.comments;
+  if(sameComments&&last.rest===next.rest&&!pendingTarget)return;
+  feedSnapshot=next;
+  // An open edit keeps the list as it is, unless the person goes to something in it.
+  if(commentMode.mode==='edit'&&!pendingTarget)return;
+  App.refreshTaskActivity(task.id,{comments:!sameComments});mount(false);
+ },
  commentSaved(taskId,comment,result){const task=taskById(taskId);if(task)savedComment(task,comment,result.mode,result.changed,result);},
  commentAcknowledged(submitted,comment){if(commentEditor?.editorId===submitted.editorId&&commentEditor.revision===submitted.revision)commentEditor.revision=comment.revision;},
  commentEditor:currentCommentInput,
@@ -425,5 +458,7 @@ controller=collaborationController.bind(App,{
  eventRestored(){App.toast('Event restored');},
  canonicalTask(taskId){App.refreshTask(taskId);},
  taskFiles:reloadAttachments,
- target(value){pendingTarget=value;},
+ showTarget,
+ // The page may have another target by now, or none after Back.
+ targetGone(target){if(pendingTarget!==target)return;pendingTarget=null;App.toast(`This ${target.blockId?'item':'comment'} is no longer available`,'info');},
 });

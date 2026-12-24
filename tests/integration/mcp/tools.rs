@@ -1336,8 +1336,7 @@ async fn inbox_grants_limit_reads_counts_and_all_mutations_to_selected_projects(
         for project in ["project-1","project-2"] {
             tx.execute("INSERT INTO project_memberships(project_id,user_id,created_at,updated_at) VALUES(?1,'sender',1,1)",[project])?;
             tx.execute("INSERT INTO tracks(id,project_id,name,position,created_at,updated_at) VALUES(?1,?1,'Track',0,1,1)",[project])?;
-            tx.execute("INSERT INTO epics(id,project_id,track_id,title,start_date,position,created_at,updated_at) VALUES(?1,?1,?1,'Epic','2026-01-01',0,1,1)",[project])?;
-            tx.execute("INSERT INTO tasks(id,project_id,track_id,epic_id,task_number,task_key,title,status,position,created_at,updated_at) VALUES(?1,?1,?1,?1,1,?1,?2,'planning',0,1,1)",rusqlite::params![project,if project=="project-2" {"Confidential acquisition"} else {"Alpha"}])?;
+            tx.execute("INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,status,position,created_at,updated_at) VALUES(?1,?1,?1,1,?1,?2,'planning',0,1,1)",rusqlite::params![project,if project=="project-2" {"Confidential acquisition"} else {"Alpha"}])?;
         } Ok(())
     }).await.unwrap();
     let service = CollaborationService::new(db.clone());
@@ -2291,6 +2290,43 @@ async fn removing_a_checklist_item_takes_the_destructive_tool_and_access() {
             .await,
         "forbidden",
     );
+}
+
+#[tokio::test]
+async fn a_read_only_connection_searches_only_its_selected_projects() {
+    let (_dir, db, app, session, user) = fixture().await;
+    add_project(&db, "project-2", "Other", "OTH", &user).await;
+    let mut all = scoped_mcp(
+        &app,
+        &session,
+        &["project_read", "board_manage", "roadmap_manage"],
+        &["project-1", "project-2"],
+    )
+    .await;
+    let mine = create_protocol_task(&mut all, "project-1", "mine").await;
+    let other = create_protocol_task(&mut all, "project-2", "other").await;
+    for task in [&mine, &other] {
+        db.run({
+            let task = task.clone();
+            move |c| {
+                c.execute("UPDATE tasks SET title='Ledger export' WHERE id=?1", [task])?;
+                Ok(())
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let ids = |results: Value| -> Vec<Value> {
+        let items = results["tasks"]["items"].as_array().unwrap();
+        items.iter().map(|item| item["id"].clone()).collect()
+    };
+    let query = json!({"query":"ledger","projectId":"project-1"});
+    let found = tool_value(&all.call("search_work", query.clone()).await);
+    assert_eq!(ids(found), [json!(mine), json!(other)]);
+    let mut one = scoped_mcp(&app, &session, &["project_read"], &["project-1"]).await;
+    let found = tool_value(&one.call("search_work", query).await);
+    assert_eq!(found["tasks"]["total"], 1);
+    assert_eq!(ids(found), [json!(mine)]);
 }
 
 #[tokio::test]

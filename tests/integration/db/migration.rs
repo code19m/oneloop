@@ -489,6 +489,14 @@ fn a_schema_eight_database_puts_every_task_on_its_epics_track() {
     ] {
         assert!(schema_after.remove(added).is_some(), "{added}");
     }
+    // Schema 11 adds the triggers that keep the search index current, and
+    // compares titles as searches do.
+    schema_after.retain(|name, _| !name.starts_with("search_"));
+    for changed in ["task_title_normalize_insert", "task_title_normalize_update"] {
+        assert!(schema_before.remove(changed).is_some());
+        let sql = schema_after.remove(changed).unwrap();
+        assert!(sql.contains("oneloop_fold(NEW.title)"), "{sql}");
+    }
     assert_eq!(schema_after, schema_before);
 }
 

@@ -2,7 +2,7 @@
 //! the task views they all return.
 
 use super::*;
-use crate::paging;
+use crate::{matching, paging};
 
 pub(super) fn board_page_connection(
     connection: &rusqlite::Connection,
@@ -43,13 +43,8 @@ pub(super) fn board_page_with_total(
         "t.status=?2".to_owned(),
         "t.deleted_at IS NULL".to_owned(),
     ];
-    if let Some(search) = filter
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        values.push(search.to_lowercase().into());
+    for term in matching::terms(filter.search.as_deref().unwrap_or_default()) {
+        values.push(term.into());
         let n = values.len();
         conditions.push(format!(
             "(instr(lower(t.task_key),?{n})>0 OR instr(t.search_title,?{n})>0)"

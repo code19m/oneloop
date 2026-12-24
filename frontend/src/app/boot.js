@@ -27,6 +27,7 @@ import { installDisclosures } from './motion.js';
 import { installPreviews } from '../features/files/preview.js';
 import { installActivityControls } from '../features/activity/activity.js';
 import { installChecklistControls } from '../features/checklist/checklist.js';
+import { installSearch } from '../features/search/controller.js';
 
 installTrustedTypes();
 // First, so actions run before the document's other listeners, as inline handlers did.
@@ -123,6 +124,7 @@ try {
   bridge = installViewBridge({app,data,gateway,auth,api,reads,recovery,reloadBootstrap:(scope={})=>bootstrap.load(routeScope(scope))});
   globalThis.OneloopRuntime = Object.freeze({ ...bridge, transport:runtimeHooks, now:api.serverNow });
   installChecklistControls(document,bridge);
+  installSearch({app,bridge,runtime:runtimeHooks});
   installActivityControls(document,{refresh:()=>app.refreshTaskActivity(app.context().taskId)});
   app.refresh();
   routeLoader=async(options={})=>{try{await bridge.loadCurrentRoute(options);}catch(error){if(!recovery.handleRouteError(error))reportError(error);}};

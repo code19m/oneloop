@@ -101,3 +101,25 @@ test('a ghost keeps the look of its element but takes no input and has no IDs, n
   assert.deepEqual(left, []);
   assert.equal(ghost.querySelector('button').getAttribute('aria-label'), 'Move T-1');
 });
+
+test('an exit fades a copy that keeps its place, value, scroll and look, and its classes only when asked', async () => {
+  const { w, d, state, UIMotion } = motion('<style>.list { display:grid; grid-template-columns:1fr 2fr; font-variant-numeric:tabular-nums; }</style><div id="panel" class="panel"><input value="typed"><div class="list">Rows</div></div>');
+  // As in a browser, only an element in the page scrolls.
+  const { prototype } = w.Element, scroll = Object.getOwnPropertyDescriptor(prototype, 'scrollTop');
+  Object.defineProperty(prototype, 'scrollTop', { ...scroll, set(value) { if (this.isConnected) scroll.set.call(this, value); } });
+  const panel = d.getElementById('panel');
+  panel.getBoundingClientRect = () => ({ left: 10, top: 20, bottom: 120, width: 200, height: 100 });
+  panel.querySelector('input').value = 'typed later'; panel.querySelector('.list').scrollTop = 40;
+  for (const [options, classes] of [[undefined, ['motion-exit', '', '']], [{ keepClasses: true }, ['panel motion-exit', '', 'list']]]) {
+    UIMotion.exit(panel, options);
+    const copy = d.querySelector('.motion-exit');
+    assert.deepEqual([copy, ...copy.querySelectorAll('*')].map(node => node.className), classes);
+    assert.deepEqual([copy.style.left, copy.style.top, copy.style.width], ['10px', '20px', '200px']);
+    assert.equal(copy.querySelector('input').value, 'typed later'); assert.equal(copy.querySelector('div').scrollTop, 40);
+    const list = w.getComputedStyle(copy.querySelector('div'));
+    assert.deepEqual([list.getPropertyValue('grid-template-columns'), list.getPropertyValue('font-variant-numeric')], ['1fr 2fr', 'tabular-nums']);
+    state.animations.at(-1).finish(); await settle();
+    assert.equal(d.querySelector('.motion-exit'), null);
+  }
+  assert(panel.isConnected, 'the element itself is left alone');
+});

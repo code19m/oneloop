@@ -206,6 +206,12 @@ export function restoreOpener(record) {
   if(record?.selection && typeof target?.setSelectionRange === 'function')try{target.setSelectionRange(...record.selection);}catch{}
 }
 
+/** Whether focus is at rest: nowhere, or on the page's heading, where a page that comes puts it. */
+export function focusRests() {
+  const active = document.activeElement;
+  return !active || active === document.body || active.matches('.topbar h1');
+}
+
 const overlayControls = panel => [...panel.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex="-1"])')]
   .filter(el => !el.closest('[hidden],[inert]') && el.getAttribute('tabindex') !== '-1');
 export function syncSidebar() {
@@ -244,7 +250,9 @@ export function syncOverlayFocus({ oldModal, oldPeek, oldFocus, oldModalKey, old
       (preferred || overlayControls(panel)[0] || panel)?.focus({preventScroll:true});
     }
   } else if (oldModal || oldPeek) {
-    restoreOpener(overlayReturn.modal || overlayReturn.peek);
+    const opener = overlayReturn.modal || overlayReturn.peek;
+    // An address may have named the epic of the panel, whatever opened the panel first, so that epic takes focus.
+    if (!oldPeekKey || opener?.epic === oldPeekKey || !App.focusEpic(oldPeekKey)) restoreOpener(opener);
     overlayReturn.modal = overlayReturn.peek = null;
   }
   if (oldModal && !modal) overlayReturn.modal = null;
@@ -293,6 +301,20 @@ document.addEventListener('keydown', (e) => {
 export function openMenu(items, x, y, options = {}) { items.forEach((it, i) => { it.i = i; });const trigger=options.trigger||document.activeElement;hideEpicTip();dismissMenu(false);state.menu = { items, x: Math.max(x, 8), y, trigger, ...options };const template=document.createElement('template');setHTML(template,renderMenu());document.getElementById('overlay-root').append(template.content);trigger?.setAttribute('aria-expanded','true');trigger?.setAttribute('aria-controls',options.projectMenu?'project-switcher-menu':'action-menu');placeMenu();document.querySelector('#overlay-root > .menu button')?.focus({preventScroll:true}); }
 
 Object.assign(App, {
+  /**
+   * Close the pickers, lists, menu, phone sidebar and Roadmap tooltip that
+   * show, for a window that opens over the page. Returns what gives focus back
+   * to where it was, or to what opened the layer it was in.
+   */
+  makeWay() {
+    const picker = POP.el?.contains(document.activeElement) ? POP.dateTrigger ?? POP.anchor : null;
+    hideEpicTip(); closePop(); App.closeMentions(); App.closeTimelineList();
+    picker?.focus({ preventScroll:true });
+    if (state.menu) dismissMenu();
+    if (innerWidth <= 900 && state.sideOpen) App.toggleSidebar(false);
+    const opener = rememberOpener(document.activeElement);
+    return () => { if (opener) restoreOpener(opener); };
+  },
   confirm: askConfirmation,
   askToDiscard,
   showBlocked(title, text) { state.modal = { type:'confirm', title, text, blocked:true }; App.refreshOverlays(); },

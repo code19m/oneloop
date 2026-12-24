@@ -711,6 +711,7 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/api/attachments/missing/source", false),
     ("GET", "/api/attachments/missing/preview/html", false),
     ("GET", "/api/attachments/missing/preview/links", false),
+    ("GET", "/api/search?query=any", false),
     ("GET", "/api/projects/missing/knowledge", false),
     ("GET", "/api/projects/missing/knowledge/search?q=x", false),
     (

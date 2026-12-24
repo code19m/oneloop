@@ -16,6 +16,13 @@ const READ_ALL = 1, READ_TASK = 2, READ_COMMENTS = 4, READ_ACTIVITY = 8, READ_FI
 /** The records whose changes no card, plan, Pool or account screen shows: a task's page and the Knowledge base follow theirs themselves. */
 export const ONLY_ON_THEIR_PAGE = ['comment', 'attachment', 'knowledge_source', 'task_event'];
 
+/** The comment or the block reason that a link or a notification leads to. @typedef {{commentId?:string|null,blockId?:string|null}} Target */
+
+/** Whether the loaded comments and activity of a task hold what a target names. @param {any} task @param {Target} target */
+const holds = (task, { commentId, blockId }) => !!(blockId
+  ? task.activity?.some((/** @type {any} */ visit) => visit.entries.some((/** @type {any} */ entry) => entry.blockId === blockId))
+  : task.comments?.some((/** @type {any} */ item) => item.id === commentId));
+
 /** @param {any} comment */
 function mapComment(comment) {
   const deleted = comment.deletedAt != null || comment.content == null;
@@ -59,7 +66,7 @@ function firstComment(items) {
 export function installCollaborationController({ transport, recovery, eventSourceFactory = (url) => new EventSource(url), visibility = globalThis.document }) {
   if (!transport?.api || !transport?.commands || !transport?.data) throw new TypeError('Expected the runtime transport');
   const data=transport.data;
-  let app=null,facade=/** @type {{feedback?:(message:string)=>void,filter:()=>{projects:string[],unread:boolean,archived:boolean},inboxBusy?:(busy:boolean)=>void,inboxPage?:(meta:any)=>void,unreadCount?:(count:number)=>void,taskPage?:(id:string,meta:any)=>void,commentSaved?:(id:string,comment:any,result:any)=>void,commentAcknowledged?:(input:any,comment:any)=>void,commentEditor?:(input:any)=>HTMLTextAreaElement|null,acceptCommentLatest?:(input:any,comment:any)=>void,commentDeleted?:(id:string,commentId:string)=>void,commentRestored?:(id:string,commentId:string)=>void,eventRemoved?:(task:any,event:any)=>void,eventRestored?:()=>void,canonicalTask?:(id:string)=>void,taskFiles?:(id:string)=>void,target?:(target:any)=>void}|null} */(null),source=null,unsubscribe=null;
+  let app=null,facade=/** @type {{feedback?:(message:string)=>void,filter:()=>{projects:string[],unread:boolean,archived:boolean},inboxBusy?:(busy:boolean)=>void,inboxPage?:(meta:any)=>void,unreadCount?:(count:number)=>void,taskPage?:(id:string,meta:any)=>void,commentSaved?:(id:string,comment:any,result:any)=>void,commentAcknowledged?:(input:any,comment:any)=>void,commentEditor?:(input:any)=>HTMLTextAreaElement|null,acceptCommentLatest?:(input:any,comment:any)=>void,commentDeleted?:(id:string,commentId:string)=>void,commentRestored?:(id:string,commentId:string)=>void,eventRemoved?:(task:any,event:any)=>void,eventRestored?:()=>void,canonicalTask?:(id:string)=>void,taskFiles?:(id:string)=>void,showTarget?:(target:Target)=>void,targetGone?:(target:Target)=>void}|null} */(null),source=null,unsubscribe=null;
   let sessionKey='',routeKey='',taskGeneration=0,inboxGeneration=0,inboxEntry=false,taskEntry=false;
   let projectReconcileTimer=null,projectReconcileProjectId=null,projectReconcileRunning=false;
   let sessionCheck=null,disposed=false;
@@ -113,9 +120,10 @@ export function installCollaborationController({ transport, recovery, eventSourc
   /**
    * `comments` and `activity` say which of the two to read; a live change
    * reads only what it can change. Only comments come in pages, so `append`
-   * reads more of them.
+   * reads more of them. The `changed` comments and the one of the `target`
+   * come with the page however old they are.
    */
-  async function performReadTask(task,{background=false,append=false,targetCommentIds=/** @type {string[]} */([]),reconcile=false,comments:readComments=true,activity:readActivity=!append}={}){
+  async function performReadTask(task,{background=false,append=false,changed=/** @type {string[]} */([]),target=/** @type {Target|null} */(null),reconcile=false,comments:readComments=true,activity:readActivity=!append}={}){
     if(!task?.internalId)return {stale:true};
     const id=task.internalId,key=`${currentSession()}:${id}`,generation=++taskGeneration,expectedRoute=routeKey;
     taskController?.abort();taskController=new AbortController();
@@ -124,12 +132,15 @@ export function installCollaborationController({ transport, recovery, eventSourc
     const page={commentsCursor:null,loaded:false,...taskPages.get(id),loading:true,error:false},{signal}=taskController;taskPages.set(id,page);
     const show=()=>facade?.taskPage?.(task.id,{loaded:page.loaded,loading:page.loading,error:page.error,commentsFrom:page.commentsCursor?page.commentsFrom:null,background});
     const readPage=(cursor)=>transport.api.comments(id,{cursor,limit:50,signal,background});
+    const readComment=(commentId)=>transport.api.comment(id,commentId,{signal,background});
     if(!page.loaded&&!background)show();
     try{
-      const [comments,activity,...targets]=await Promise.all([
+      const [comments,activity,...named]=await Promise.all([
         readComments?readPage(append?page.commentsCursor:undefined):null,
         readActivity?transport.api.taskActivity(id,{signal,background}):null,
-        ...targetCommentIds.map(commentId=>transport.api.comment(id,commentId,{signal,background})),
+        // A link can outlive its comment; its task still opens.
+        target?.commentId?readComment(target.commentId).catch(error=>{if(error?.status!==404)throw error;return null;}):null,
+        ...changed.map(readComment),
       ]);
       // A reconnect reads as many pages of comments as the page shows.
       for(let index=1;reconcile&&comments?.nextCursor&&index<(page.commentsDepth??1);index++){const next=await readPage(comments.nextCursor);comments.items.push(...next.items);comments.context=[...(comments.context??[]),...(next.context??[])];comments.nextCursor=next.nextCursor;}
@@ -139,7 +150,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
       task=shown;
       if(comments){
         const kept=append?task.comments??[]:refreshPageWindow(task.comments??[],(comments.items??[]).map(mapComment),!!comments.nextCursor,item=>item.ts);
-        const read=[comments,...targets].flatMap(({context=[],items=[]})=>[...context,...items]).map(mapComment);
+        const read=[comments,...named].flatMap(part=>[...(part?.context??[]),...(part?.items??[])]).map(mapComment);
         task.comments=[...new Map([...kept,...read].map(item=>[item.id,item])).values()].sort(chronological);
         if(append)page.commentsDepth=(page.commentsDepth??1)+1;
         if(append||reconcile||!page.commentsLoaded){page.commentsCursor=comments.nextCursor??null;page.commentsFrom=firstComment(comments.items??[]);}else if(!comments.nextCursor)page.commentsCursor=null;
@@ -147,6 +158,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
       }
       if(activity){task.activity=mapTaskActivity(activity.visits,data.users,data);page.activityLoaded=true;}
       page.loaded=!!(page.commentsLoaded&&page.activityLoaded);page.loading=false;page.commentsRef=new WeakRef(task.comments);
+      if(target&&!holds(task,target))facade?.targetGone?.(target);
       show();
       return {stale:false};
     }catch(error){
@@ -321,8 +333,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
       if(flags&READ_FILES&&!(flags&READ_ALL))facade?.taskFiles?.(next.id);
       const comments=!!(flags&(READ_ALL|READ_COMMENTS)),activity=!!(flags&(READ_ALL|READ_ACTIVITY));
       if(comments||activity){
-        const targets=comments?[...changedComments]:[];if(comments)changedComments.clear();
-        await readTask(next,{background:true,targetCommentIds:targets,reconcile:!!(flags&READ_ALL),comments,activity});
+        const changed=comments?[...changedComments]:[];if(comments)changedComments.clear();
+        await readTask(next,{background:true,changed,reconcile:!!(flags&READ_ALL),comments,activity});
       }
     });
   }
@@ -384,10 +396,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
       // A task removed since the Inbox loaded is reported here; the Inbox stays.
       const loaded=await transport.reload({taskId:item.taskId,routeErrors:false});if(loaded?.stale)return;
       const task=loaded?.unavailable?null:currentTask(item.taskId);if(!task){app.toast('This item is no longer available','info');await readInbox(facade.filter());return;}
-      facade?.target?.({commentId:item.commentId,blockId:item.blockId,rootId:item.rootId});
-      app.openTask(task.id);
-      // The page reads a block with the rest of its activity.
-      if(item.commentId)await readTask(task,{targetCommentIds:[item.commentId]});
+      app.openTask(task.id,item.commentId);
+      if(item.blockId)facade?.showTarget?.({blockId:item.blockId});
     }catch(error){report(error,false);}
   }
 
@@ -571,14 +581,18 @@ export function installCollaborationController({ transport, recovery, eventSourc
       startEvents(true);return controller;
     },
     beforeRender(context){const next=JSON.stringify([context.userId,context.view,context.projectId,context.taskId]);if(next!==routeKey){taskGeneration++;taskController?.abort();clearLiveReads('task:');changedComments.clear();inboxEntry=context.view==='inbox';taskEntry=context.view==='task';}routeKey=next;},
+    /** @param {{view:string,taskId?:string,target?:Target|null}} context the page that shows, and what it still has to lead to */
     mount(context){
       if(!data.session)return;
       if(context.view==='task'){
-        const task=currentTask(context.taskId),page=task&&taskPages.get(task.internalId);
-        // A visit reads the page once. A refresh that replaces the task keeps
-        // its comments, unless it comes back without them; reading them again
-        // then is passive. A queued live read for the task reads the page itself, once.
-        if(task&&(taskEntry||!page?.loaded||page.commentsRef?.deref()!==task.comments)&&!page?.loading&&!page?.error&&!liveReads.has(`task:${currentSession()}:${task.internalId}`)){taskEntry=false;readTask(task,{background:!!page?.loaded});}
+        const task=currentTask(context.taskId),page=task&&taskPages.get(task.internalId),target=context.target;
+        const older=!!task&&!!target&&!holds(task,target);
+        // A visit reads the page once, and again for a target older than what
+        // it read. A refresh that replaces the task keeps its comments, unless
+        // it comes back without them; reading them again then is passive. A
+        // queued live read for the task reads the page itself, once, but not
+        // an older target.
+        if(task&&(taskEntry||older||!page?.loaded||page.commentsRef?.deref()!==task.comments)&&!page?.loading&&!page?.error&&(older||!liveReads.has(`task:${currentSession()}:${task.internalId}`))){taskEntry=false;readTask(task,{background:!!page?.loaded&&!older,target});}
       }else if(context.view==='inbox'){
         const key=`${currentSession()}:${filterKey(facade.filter())}`;if((inboxEntry||!inboxPage.loaded||inboxPage.key!==key)&&!inboxPage.loading&&!(inboxPage.error&&inboxPage.key===key)){inboxEntry=false;readInbox(facade.filter(),{background:inboxPage.loaded});}
       }
@@ -587,7 +601,8 @@ export function installCollaborationController({ transport, recovery, eventSourc
     loadInbox:(filter)=>readInbox(filter),
     moreInbox:(filter)=>inboxPage.nextCursor?readInbox(filter,{append:true}):Promise.resolve({done:true}),
     moreComments(id){const task=currentTask(id);return taskPages.get(task?.internalId)?.commentsCursor?once(`older:${task.internalId}`,()=>readTask(task,{append:true})):Promise.resolve({done:true});},
-    loadTaskPage(id){const task=currentTask(id);return task?readTask(task):Promise.resolve({done:true});},
+    /** Read a task's page again, as after a failure, with what it still has to lead to. @param {string} id @param {Target|null} [target] */
+    loadTaskPage(id,target=null){const task=currentTask(id);return task?readTask(task,{target}):Promise.resolve({done:true});},
     setRead:(id,currentlyRead)=>changeInbox(currentlyRead?'inbox.markUnread':'inbox.markRead',id),
     setArchived:(id,currentlyArchived)=>changeInbox(currentlyArchived?'inbox.restore':'inbox.archive',id),
     bulk:(action,filter)=>bulkInbox(action==='read'?'inbox.bulkMarkRead':'inbox.bulkArchive',filter),

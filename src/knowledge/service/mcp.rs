@@ -12,7 +12,8 @@ use crate::{
     AppError, AppResult,
     auth::Actor,
     files::PreviewKind,
-    knowledge::{FileBody, markdown, source},
+    knowledge::{FileBody, source},
+    markdown,
 };
 
 const OVERVIEW_FILES_MAX: usize = 200;

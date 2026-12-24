@@ -5,7 +5,7 @@ import { test, expect, openApp, holdResponses, command } from '../support/test.m
 test('Board keeps its filter controls and task columns', { tag: '@smoke' }, async ({ page, instance }) => {
   await openApp(page, instance, 'board');
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Search tasks')).toBeVisible();
+  await expect(page.getByLabel('Filter tasks')).toBeVisible();
   await expect(page.locator('[data-filter-key="fTrack"]')).toContainText('All tracks');
   await expect(page.locator('.board .col')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
@@ -119,13 +119,13 @@ test('the Board keeps its filters and search in its address through a refresh, a
   await trackFilter.click();
   await page.locator('.pop [data-v]').filter({ hasText: track.name }).click();
   await page.keyboard.press('Escape');
-  await page.getByLabel('Search tasks', { exact: true }).fill('seeded');
+  await page.getByLabel('Filter tasks', { exact: true }).fill('seeded');
   await expect(page).toHaveURL(`${instance.url}/#/board/${project.taskPrefix}?search=seeded&track=${track.id}`);
   await expect(titles).toHaveText([task.title]);
   const requests = [];
   page.on('request', request => requests.push(new URL(request.url())));
   await page.reload();
-  await expect(page.getByLabel('Search tasks', { exact: true })).toHaveValue('seeded');
+  await expect(page.getByLabel('Filter tasks', { exact: true })).toHaveValue('seeded');
   await expect(trackFilter).toContainText(track.name);
   await expect(titles).toHaveText([task.title]);
   // One request loads the page with the filtered cards only, so it never shows the others first.
@@ -134,26 +134,26 @@ test('the Board keeps its filters and search in its address through a refresh, a
   expect(requests.filter(url => url.pathname.endsWith('/board-view'))).toEqual([]);
 });
 
-test('Board search coalesces typing', async ({ page, instance }) => {
+test('typing in the Board filter asks the server once', async ({ page, instance }) => {
   await openApp(page, instance, 'board');
   await expect(page.locator('.board .card').first()).toBeVisible();
   const requests = [];
   page.on('request', request => { if (new URL(request.url()).searchParams.has('search')) requests.push(request.url()); });
-  const search = page.getByPlaceholder('Search tasks');
+  const filter = page.getByPlaceholder('Filter tasks');
   const now = Date.now();
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1_000);
-  await search.pressSequentially('seeded');
+  await filter.pressSequentially('seeded');
   await page.clock.runFor(200);
   await expect.poll(() => requests.length).toBe(1);
   await expect(page.locator('.board .card')).toHaveCount(1);
   await page.clock.runFor(250);
   expect(requests).toHaveLength(1);
   expect(new URL(requests[0]).searchParams.get('search')).toBe('seeded');
-  await search.fill('absent');
-  await search.press('Enter');
+  await filter.fill('absent');
+  await filter.press('Enter');
   await expect(page.getByRole('heading', { name: 'No matching tasks' })).toBeVisible();
-  await search.fill('');
+  await filter.fill('');
   await page.clock.runFor(200);
   await expect(page.locator('.board .card')).toHaveCount(1);
 });

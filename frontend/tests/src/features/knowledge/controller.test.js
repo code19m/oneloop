@@ -404,6 +404,17 @@ test('unchanged content keeps its rendered workspace when the app renders again'
   assert.notEqual(t.d.querySelector('.knowledge-workspace'), before);
 });
 
+test('a link to a section of the file on screen scrolls to it, and later redraws leave the scroll alone', async () => {
+  const t = fixture({ route: 'knowledge/p1/blob/README.md' }), scrolls = [];
+  t.w.Element.prototype.scrollTo = function (options) { scrolls.push(options); };
+  await painted(t);
+  t.controller.route('knowledge/p1/blob/README.md?section=setup', 'p1');
+  await painted(t);
+  assert.equal(t.state.markdown.length, 1, 'the file is not rendered again'); assert.equal(scrolls.length, 1);
+  await painted(t);
+  assert.equal(scrolls.length, 1);
+});
+
 test('a refresh that only moves the sync time keeps the reader, its preview and scroll position', async () => {
   const t = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md' });
   await painted(t);

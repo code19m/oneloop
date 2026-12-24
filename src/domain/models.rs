@@ -253,6 +253,62 @@ pub struct Page<T> {
     pub total: i64,
 }
 
+/// What a search across projects found. A page that continues one group has
+/// only that group, and `close` is there when no key or title matches.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResults {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<SearchGroup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub epics: Option<SearchGroup>,
+    /// Tasks and epics that match only when a word may be misspelled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub close: Option<SearchGroup>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchGroup {
+    /// The words that matched, as searches compare text. Each stands for
+    /// every word that starts with it.
+    pub words: Vec<String>,
+    #[serde(flatten)]
+    pub page: Page<SearchHit>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    /// `task` or `epic`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    /// The key of a task.
+    pub key: Option<String>,
+    pub title: String,
+    pub status: String,
+    pub project_id: String,
+    pub found_in: FoundIn,
+    /// The matching part of a description, checklist item or comment.
+    pub excerpt: Option<String>,
+    pub comment_id: Option<String>,
+    /// Who wrote the comment.
+    pub author: Option<String>,
+}
+
+/// Where a search result has the words, or the last of them when they are in
+/// several places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FoundIn {
+    Key,
+    Title,
+    Description,
+    Checklist,
+    Comment,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardCounts {

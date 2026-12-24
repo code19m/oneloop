@@ -21,7 +21,7 @@ import {
 } from './overlays.js';
 import { announce } from './toasts.js';
 import {
-  closeTimelineList, drawnIn, epicDated, epicStatus, focusOpener, focusTask, focusTimeline, headFigure, lanePieces, laneDates, laneEntry, laneFocus, laneModels, refocus,
+  closeTimelineList, drawnIn, epicDated, epicStatus, focusEpic, focusOpener, focusTask, focusTimeline, headFigure, lanePieces, laneDates, laneEntry, laneFocus, laneModels, refocus,
   layoutLane, listAnchor, markCell, mountLanes, numbers, placeOfKey, resolveKey, roadmapLanes, roomAfterNow, setStyle, setTabStop, syncLaneEdges, textWidth,
 } from './timeline.js';
 
@@ -342,6 +342,13 @@ sortable({
 });
 
 // ---------- epic drawer ----------
+/** Show the panel of epic `id`, or none, once the page is next drawn. */
+export function setPeek(id) {
+  if (id && state.peek !== id) peekOpened();
+  state.peek = id;
+  if (id) roadmapSelection = `e:${id}`;
+}
+
 const actFeed = (list, limit) => (list || []).slice(-(limit || 8)).reverse().map((a) =>
   `<div class="act-row"><span class="act-dot"></span><span class="act-text"><b>${esc(userById(a.who)?.name||a.actorName||a.who)}</b> ${esc(a.text.replace(/[؜‎‏‪-‮⁦-⁩]/g,''))}</span><time class="act-time" datetime="${new Date(a.ts).toISOString()}" aria-label="${formatInstant(a.ts)}" data-tip="${esc(formatInstant(a.ts))}">${ago(a.ts)}</time></div>`).join('')
   || '<div class="empty-note inline">nothing yet</div>';
@@ -712,10 +719,15 @@ function roadmapScaleHtml() {
   return `<div class="seg roadmap-scale" role="group" aria-label="Timeline scale">${ROADMAP_SCALES.map((scale) => `<button type="button" data-scale="${esc(scale.key)}" class="${pressedScale === scale.key ? 'on' : ''}" aria-pressed="${pressedScale === scale.key}" aria-keyshortcuts="${esc(scale.shortcut)}" ${UIAction('setRoadmapScale', scale.key)}>${scale.label}</button>`).join('')}</div>`;
 }
 
+/** Name what the Roadmap shows in its address: a picked scale, and the epic whose panel is open. */
+export function syncRoadmapAddress() {
+  // A zoom step can run after Back or a link moved the tab to another page: that address stays.
+  if (state.view === 'roadmap' && pageOf(location.hash, D.projects) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
+}
+
 /** Show the zoom's scale as pressed in the header, and a picked scale in the address. */
 function syncRoadmapScale() {
-  // A zoom step can run after Back or a link moved the tab to another page: that address stays.
-  if (pageOf(location.hash, D.projects) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
+  syncRoadmapAddress();
   const current = roadmapScale()?.key ?? null;
   if (current === pressedScale) return;
   pressedScale = current;
@@ -1408,7 +1420,14 @@ Object.assign(App, {
     clearTimeout(EPIC_TIP.showTimer); clearTimeout(EPIC_TIP.hideTimer);
     EPIC_TIP.hideTimer = setTimeout(hideEpicTip, 140);
   },
-  openPeek(id) { if(!canReadProject(trackById(epicById(id)?.trackId)?.projectId)){App.toast('This project is unavailable','error');return;}if (state.peek !== id) peekOpened(); state.peek = id; roadmapSelection = `e:${id}`; App.refreshOverlays(); },
+  openPeek(id) { if(!canReadProject(trackById(epicById(id)?.trackId)?.projectId)){App.toast('This project is unavailable','error');return;}setPeek(id); App.refreshOverlays(); },
+  /** Close the open list of a mark's tasks. Focus in it goes back to the mark. */
+  closeTimelineList() { closeTimelineList({ focusAnchor: !!document.getElementById('roadmap-list')?.contains(document.activeElement) }); },
+  /** Focus epic `id` on the Roadmap and bring it into view. Returns whether it shows there. */
+  focusEpic(id) {
+    const view = mountedRoadmap, epic = epicById(id);
+    return state.view === 'roadmap' && !!view?.sc.isConnected && !!epic && focusEpic(view.sc, epic, RAIL, lanesOf(view));
+  },
   trackMenu(ev, id) {
     ev.stopPropagation();
     if (!App.require('manage_roadmap')) return;

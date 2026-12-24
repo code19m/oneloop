@@ -8,7 +8,10 @@ use std::{
     time::Duration,
 };
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::{
+    sync::{Notify, OwnedSemaphorePermit, Semaphore},
+    time::Instant,
+};
 
 use crate::{AppError, AppResult};
 
@@ -81,6 +84,8 @@ impl Turn {
 #[derive(Clone)]
 pub(crate) struct PerPerson {
     people: Arc<Mutex<HashSet<String>>>,
+    /// Wakes those who wait for a place when one is given back.
+    freed: Arc<Notify>,
     /// The most people with a place at once.
     max: usize,
 }
@@ -88,6 +93,7 @@ pub(crate) struct PerPerson {
 /// A person's place, until it is dropped.
 pub(crate) struct Place {
     people: Arc<Mutex<HashSet<String>>>,
+    freed: Arc<Notify>,
     user_id: String,
 }
 
@@ -103,6 +109,7 @@ impl PerPerson {
     pub(crate) fn new(max: usize) -> Self {
         Self {
             people: Arc::default(),
+            freed: Arc::default(),
             max,
         }
     }
@@ -118,8 +125,27 @@ impl PerPerson {
         people.insert(user_id.to_owned());
         Ok(Place {
             people: self.people.clone(),
+            freed: self.freed.clone(),
             user_id: user_id.to_owned(),
         })
+    }
+
+    /// The place, once the person gives back the one they have, until
+    /// `deadline`. When all places are taken, the answer comes at once.
+    pub(crate) async fn claim_by(&self, user_id: &str, deadline: Instant) -> Result<Place, Taken> {
+        loop {
+            // Listen before looking, so a place given back meanwhile counts.
+            let freed = self.freed.notified();
+            tokio::pin!(freed);
+            freed.as_mut().enable();
+            match self.claim(user_id) {
+                Err(Taken::Mine) => {}
+                claimed => return claimed,
+            }
+            if tokio::time::timeout_at(deadline, freed).await.is_err() {
+                return Err(Taken::Mine);
+            }
+        }
     }
 }
 
@@ -129,6 +155,7 @@ impl Drop for Place {
             .lock()
             .expect("per-person lock")
             .remove(&self.user_id);
+        self.freed.notify_waiters();
     }
 }
 

@@ -323,7 +323,7 @@ test('a link to a block that is resolved opens the row that it happened in and g
     prepare: (_D, w) => { const { bind } = w.OneloopCollaboration; w.OneloopCollaboration.bind = (app, value) => { facade = value; return bind(app, value); }; },
   });
   assert.equal(t.row('event-blocked'), undefined);
-  facade.target({ blockId: 'block-1' }); t.A.refresh();
+  facade.showTarget({ blockId: 'block-1' });
   assert.equal(t.d.activeElement, t.row('event-blocked')); assert(t.d.activeElement.classList.contains('is-found'));
   assert.equal(t.row('earlier-progress').textContent, 'Show 1 earlier event');
 });

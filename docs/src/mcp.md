@@ -276,7 +276,8 @@ and deleting needs `destructive` too.
 | `list_projects` | Lists the selected projects, what you may manage there, and the instance time zone | Read |
 | `list_project_members` | Lists a project's members and their permissions | Read |
 | `read_roadmap` | Reads a project's tracks, epics and milestones | Read |
-| `search_tasks` | Searches a project's tasks by status, track, epic or no epic, assignee or blocked state | Read |
+| `search_work` | Finds tasks and epics in every selected project by words in their titles, descriptions, checklists and comments, or a task by its key | Read |
+| `search_tasks` | Lists a project's tasks by words in their key and title, status, track, epic or no epic, assignee or blocked state | Read |
 | `read_task` | Reads one task and its checklist by ID or task key, such as `WEB-042` | Read |
 | `read_epic` | Reads an epic's tasks and activity | Read |
 | `read_pool` | Reads the Team Pool, or your My Pool | Read |
@@ -315,7 +316,9 @@ schema describes the payload of each operation.
   prefixes in `earlierPrefixes`.
 - **Links.** A task's page is at oneloop's web address, which `get_identity`
   returns, followed by `/#/task/` and the task's key, such as
-  `https://tasks.example.com/#/task/WEB-042`.
+  `https://tasks.example.com/#/task/WEB-042`. With `?comment=` and a comment's
+  ID after the key, it opens at that comment. An epic opens on its Roadmap, at
+  `/#/roadmap/`, its project's prefix, `?epic=` and the epic's ID.
 - **Retries.** Every write takes an `idempotencyKey` of 1 to 128 visible ASCII
   characters. If you retry with the same key and the same input, oneloop applies
   the change only once. The same key with different input fails with
@@ -330,7 +333,17 @@ schema describes the payload of each operation.
 - **Pages.** List tools return a `nextCursor`. Pass it back as `cursor`, with
   the same filters, to get the next page. [Limits](reference.md#limits) gives
   the page sizes. If the tasks change between pages, the call fails with
-  `cursor_stale`; start again from the first page.
+  `cursor_stale`; start again from the first page. Only `search_work` goes on:
+  a task or epic that changes between its pages can be missing or come twice.
+- **Searching.** `search_work` finds the tasks and epics that have every word
+  of `query`, each at the start of a word, in any order and in any of their
+  texts. The best matches come first, and those in `projectId` before equal
+  ones elsewhere. `foundIn` says where the words are, `excerpt` shows them, and
+  a match in a comment has its `commentId`. The results come in the groups
+  `tasks`, `epics` and, when no key or title matches, `close`, for tasks and
+  epics with [similar words](reference.md#limits). Each group has its own
+  `total` and `nextCursor`, and a cursor continues its own group only. To list
+  a project's tasks by status, assignee or epic, use `search_tasks`.
 - **Statuses and dates.** Task statuses are `planning`, `in_progress`,
   `in_review` and `done`. `search_tasks` without a status returns the first page
   of each. Dates are `YYYY-MM-DD` in the instance time zone that `list_projects`

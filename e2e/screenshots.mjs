@@ -344,6 +344,8 @@ async function backdate(log) {
   const shifts = log.slice(0, -1).map((entry, i) => ({ from: entry.start, to: log[i + 1].start, by: entry.start - (now - entry.ago) }));
   const shifted = column => `CASE ${shifts.map(({ from, to, by }) => `WHEN ${column} >= ${from} AND ${column} < ${to} THEN ${column} - ${by}`).join(' ')} ELSE ${column} END`;
   const db = new DatabaseSync(join(dataDir, 'oneloop.sqlite3'));
+  // The triggers that index texts name these functions of the server. No text changes here, so they never call them.
+  for (const name of ['oneloop_fold', 'oneloop_words']) db.function(name, text => text);
   try {
     db.exec('BEGIN');
     for (const { name: table } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {
@@ -420,7 +422,7 @@ async function capture(browser, url, password, taskKey) {
 /** Compress with pngquant and oxipng when they are installed; otherwise keep the originals. */
 function optimize(file) {
   const installed = tool => spawnSync(tool, ['--version'], { stdio: 'ignore' }).status === 0;
-  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-98', '--output', file, file]);
+  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-100', '--output', file, file]);
   if (installed('oxipng')) spawnSync('oxipng', ['--opt', '4', '--strip', 'safe', file]);
 }
 

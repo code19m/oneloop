@@ -269,7 +269,7 @@ test('keyboard menus, refresh focus and titles stay contextual across navigation
   await expect(actions).toBeFocused();
   await page.locator('.nav-item[title="Board"]').click();
   await expect(page).toHaveTitle(`Board · ${primary.project.name} · oneloop`);
-  const search = page.getByLabel('Search tasks', { exact: true });
+  const search = page.getByLabel('Filter tasks', { exact: true });
   await search.fill('UIA');
   await expect(search).toBeFocused();
   // Trigger a genuine other-client change and let the live view reconcile.

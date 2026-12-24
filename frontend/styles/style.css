@@ -1265,12 +1265,12 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .pdf-surface { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px; }.pdf-surface canvas { display:block;margin:auto;background:white;box-shadow:0 2px 12px #0002; }.file-preview-content>.access-note { padding:0 20px;flex-shrink:0; }
 
 
-.inbox-icon .inbox-dot:not([hidden]){display:block;right:5px;top:5px;box-shadow:0 0 0 2px var(--surface-sidebar)}
+.inbox-nav .inbox-dot:not([hidden]){display:block;right:5px;top:5px;box-shadow:0 0 0 2px var(--surface-sidebar)}
 
-/* Approved placement: Inbox beside the brand, above project context. */
-.sidebar-brand.has-inbox{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}.sidebar-brand.has-inbox .logo{flex-shrink:0}.sidebar-brand .inbox-icon{flex:0 0 36px;width:36px;height:36px;min-height:36px;padding:8px;margin-block:-6px;border-radius:8px;justify-content:center;color:var(--ink-muted)}.sidebar-brand .inbox-icon.on{background:transparent;color:var(--ink)}.sidebar-brand .inbox-icon:hover,.sidebar-brand .inbox-icon:focus-visible{background:var(--fill-hover);color:var(--ink)}
-@media(min-width:901px){#app.rail .sidebar-brand.has-inbox{flex-direction:column;gap:6px}#app.rail .sidebar-brand.has-inbox .logo{justify-content:center;padding:0;width:100%}#app.rail .sidebar-brand.has-inbox .logo .lbl{display:none}#app.rail .sidebar-brand .inbox-icon{margin-block:0}}
-@media(pointer:coarse){.sidebar-brand .inbox-icon{flex-basis:44px;width:44px;height:44px;min-height:44px;margin-block:-10px}}
+/* Approved placement: Search and the Inbox, which span projects, beside the brand and above project context. */
+.sidebar-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}.sidebar-brand .logo{flex-shrink:0}.brand-actions{display:flex;gap:2px}.brand-actions .nav-item{flex:0 0 36px;width:36px;height:36px;min-height:36px;padding:8px;margin-block:-6px;border-radius:8px;justify-content:center;color:var(--ink-muted)}.brand-actions .nav-item.on{background:transparent;color:var(--ink)}.brand-actions .nav-item:hover,.brand-actions .nav-item:focus-visible{background:var(--fill-hover);color:var(--ink)}
+@media(min-width:901px){#app.rail .sidebar-brand,#app.rail .brand-actions{flex-direction:column;gap:6px}#app.rail .sidebar-brand .logo{justify-content:center;padding:0;width:100%}#app.rail .sidebar-brand .logo .lbl{display:none}#app.rail .brand-actions .nav-item{margin-block:0}}
+@media(pointer:coarse){.brand-actions .nav-item{flex-basis:44px;width:44px;height:44px;min-height:44px;margin-block:-10px}}
 
 .block-mention-hint{color:var(--warn);font-size:var(--text-xs)}.block-mention-feedback{color:var(--err);font-size:var(--text-sm)}.block-mention-hint:empty,.block-mention-feedback:empty{display:none}.task-block:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
 

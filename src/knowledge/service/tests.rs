@@ -67,8 +67,8 @@ async fn html_that_older_syncs_stored_without_a_preview_previews_at_once() {
         .transaction(|tx| {
             tx.execute(
                 "INSERT INTO knowledge_files(project_id,path,size,media_type,preview_kind,checksum,updated_at,content)
-                 VALUES('p','report.html',13,'text/html',NULL,'sum',1,'<p>Report</p>')",
-                [],
+                 VALUES('p','report.html',13,'text/html',NULL,'sum',1,?1)",
+                [b"<p>Report</p>"],
             )?;
             Ok(())
         })

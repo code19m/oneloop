@@ -192,6 +192,18 @@ Tasks load the original file for other images, such as GIFs, and for images
 that oneloop can't read or that are over these limits. A new image has its
 thumbnail a moment after the upload.
 
+**Search**
+
+| Limit | Value |
+| --- | --- |
+| Query | From 2 letters or 1 digit; the first 8 words and 200 characters count |
+| Close matches | For words of 4 letters or more without digits: one letter wrong, missing, extra or swapped with the next, or two in a word of 8 letters or more. The first letter must be right |
+| Searches at once | One per person, and four in total. The next one waits, and after 5 seconds gets "try again" |
+
+Every search and text filter ignores letter case, accents and apostrophes, so
+`dokon` finds "Doʻkon". The Board's text filter finds its words anywhere in a
+task's key or title.
+
 **Knowledge**
 
 | Limit | Value |
@@ -203,14 +215,14 @@ thumbnail a moment after the upload.
 | File path | 1,024 bytes |
 | Sync | Checks the branch every minute; after a failure, every 5 minutes |
 | Sync time | A check stops after 30 seconds, a download after 5 minutes |
-| Search | 8 words and 200 characters. One search runs at a time, and each person can have one search that runs or waits. Another search of the same person gets "try again" at once, and a search that waits 5 seconds gets it too |
+| Search | The first 8 words and 200 characters. One search runs at a time, and a person's next one waits for their previous one. A search that waits 5 seconds gets "try again" |
 | Searchable text | Markdown and text files up to 1 MiB; only the first 5,000 lines of plain-text files and the first 5,000 sections of Markdown files, and the first 1 KiB of each heading; in path order, as much as fits in the project's 64 MiB search index |
 
 All query words must occur in the same file or folder path, Markdown section,
-or plain-text line. Matching ignores letter case. Files outside the searchable
-text limits can still be found by name. When some files' text doesn't fit in
-the search index, the search says that some files are searched by name only,
-and MCP replies include `"partial": true`.
+or plain-text line. Files outside the searchable text limits can still be
+found by name. When some files' text doesn't fit in the search index, the
+search on the **Knowledge** page says that some files are searched by name
+only, and MCP replies include `"partial": true`.
 
 **Text**
 
@@ -259,7 +271,7 @@ Some emoji count as two characters.
 | --- | --- |
 | `@everyone` | Once a minute per person in each project |
 | Archived Inbox items | Removed after 90 days; cannot be restored |
-| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files, comment text and events |
+| Undo of a deletion | Within 5 minutes; within about a minute after that, oneloop removes the deleted files, comment text and events, and within about an hour the text's words from the search index |
 | Activity | Edits by one person to the same field within 5 minutes show as one entry; a task's own page shows each move of its card, except one taken back within 5 minutes. History is kept forever. |
 | Work after one event | 2 hours; the time after that, until the next event, is **No activity** |
 
@@ -271,7 +283,7 @@ Some emoji count as two characters.
 | App registrations | 10 per hour from one address; 300 per hour in total |
 | Connection requests | 10 waiting for approval per person; another one ends the oldest. An app's `state` value may be up to 4,096 bytes |
 | File tickets | Work once and expire after 5 minutes |
-| Items per page | 50 (100 for comments, activity and the Inbox) |
+| Items per page | 50 (100 for comments, activity and the Inbox). `search_work` returns 10 of each group, or up to 50 with its `limit` |
 | Retry keys | Remembered for 24 hours |
 | Knowledge overview | 200 files, and 20,000 characters of the README |
 | Knowledge file | 100,000 characters. Headings and sections come from the first 1 MiB of a Markdown file, up to 5,000 sections, and from the first 1 KiB of each heading. One file is read at a time; a read that waits 5 seconds gets "try again" |

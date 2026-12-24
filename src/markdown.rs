@@ -1,4 +1,4 @@
-//! A small reading of Markdown structure for search and MCP: headings,
+//! A small reading of Markdown structure for searches and MCP: headings,
 //! sections and plain text. Rendering stays in the browser, which gives
 //! headings the same anchors with a port of these rules (`file-views.js`).
 
@@ -31,6 +31,21 @@ pub(crate) struct Section {
 /// but never starts a section.
 pub(crate) fn sections(source: &str) -> Vec<Section> {
     split(source, true)
+}
+
+/// A document's text in one line, as a reader sees it, headings included.
+pub(crate) fn plain_text(source: &str) -> String {
+    let mut plain = String::with_capacity(source.len());
+    for section in sections(source) {
+        let heading = section.heading.map(|heading| heading.text);
+        for part in heading.into_iter().chain([section.text]) {
+            if !plain.is_empty() && !part.is_empty() {
+                plain.push(' ');
+            }
+            plain.push_str(&part);
+        }
+    }
+    plain
 }
 
 /// The sections of a document without their text, for readers that need only
@@ -718,6 +733,16 @@ mod tests {
     }
 
     #[test]
+    fn a_documents_plain_text_is_one_line_with_its_headings() {
+        let source = "Intro with **marks**.\n\n## Steps\n\n- [ ] Check the [totals](x.md)\n- Pay\n\n## Notes\n";
+        assert_eq!(
+            plain_text(source),
+            "Intro with marks. Steps Check the totals Pay Notes"
+        );
+        assert_eq!(plain_text(""), "");
+    }
+
+    #[test]
     fn a_section_includes_its_subsections() {
         let sections = sections(DOC);
         let source = section_source(DOC, &sections, "short months").unwrap();
@@ -870,7 +895,7 @@ mod tests {
     #[test]
     fn anchors_match_the_shared_browser_fixture() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../frontend/tests/support/fixtures/heading-anchors.json"
+            "../frontend/tests/support/fixtures/heading-anchors.json"
         ))
         .unwrap();
         let source = fixture["source"].as_str().unwrap();

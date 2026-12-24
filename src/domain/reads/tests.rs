@@ -7,8 +7,11 @@ use super::lanes::{
     REACH_SQL, SECTION_COUNTS_SQL, SECTION_DONE_SQL, SECTION_OPEN_SQL, SECTION_PLANS_SQL, timeline,
 };
 use super::roadmap::{EPIC_SUMMARY_SQL, epics_on, local_midnight};
+use super::search::ITEM_TEXTS_SQL;
 use super::*;
+use crate::auth::ActorSource;
 use crate::db::{query_plan, query_plan_with};
+use crate::domain::service::SEARCHES;
 use jiff::{Timestamp, civil::date};
 
 #[test]
@@ -282,21 +285,24 @@ fn analyzed_tracks() -> (tempfile::TempDir, rusqlite::Connection) {
 }
 
 thread_local! {
-    static STATEMENTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static STATEMENTS: std::cell::RefCell<Vec<(String, i32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The SQL of each statement that `run` makes `connection` execute.
+/// The SQL of each statement that `run` makes `connection` execute, and how
+/// many steps of SQLite's virtual machine it took.
 fn statements(
     connection: &mut rusqlite::Connection,
     run: impl FnOnce(&rusqlite::Connection),
-) -> Vec<String> {
+) -> Vec<(String, i32)> {
     STATEMENTS.with_borrow_mut(Vec::clear);
     connection
         .trace_v2(
             rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE,
             Some(|event: rusqlite::trace::TraceEvent<'_>| {
                 if let rusqlite::trace::TraceEvent::Profile(statement, _) = event {
-                    STATEMENTS.with_borrow_mut(|sql| sql.push(statement.sql().into_owned()));
+                    let steps = statement.get_status(rusqlite::StatementStatus::VmStep);
+                    STATEMENTS
+                        .with_borrow_mut(|all| all.push((statement.sql().into_owned(), steps)));
                 }
             }),
         )
@@ -338,9 +344,9 @@ fn reads_of_a_tracks_tasks_use_the_track_index_whatever_the_statistics() {
         page = Some(board::board_page_with_total(c, &query, None, generation).unwrap());
     });
     assert_eq!(page.unwrap().total, 33);
-    let filtered = sql
+    let (filtered, _) = sql
         .iter()
-        .find(|sql| sql.contains("track_id IN"))
+        .find(|(sql, _)| sql.contains("track_id IN"))
         .expect("the track filter");
     let plan = query_plan_with(&c, filtered, params!["p", "in_progress", r#"["a"]"#, 51]);
     assert!(
@@ -506,4 +512,141 @@ fn the_roadmap_read_runs_the_same_statements_for_any_number_of_tracks_and_tasks(
     assert!(large_read.open.len() <= 18);
     assert_eq!(marks(&large_read), 2);
     assert_eq!(small_count, large_count);
+}
+
+fn person(id: &str, is_admin: bool) -> Actor {
+    Actor {
+        user_id: id.into(),
+        username: id.into(),
+        display_name: id.into(),
+        is_admin,
+        must_change_password: false,
+        authenticated_at: 1,
+        source: ActorSource::BrowserSession {
+            session_id: id.into(),
+        },
+    }
+}
+
+fn search_query(query: &str) -> SearchQuery {
+    SearchQuery {
+        query: query.into(),
+        project_id: None,
+        cursor: None,
+        limit: None,
+    }
+}
+
+#[test]
+fn the_texts_that_a_search_shows_are_read_through_their_indexes() {
+    let (_root, fresh) = crate::db::migrated_connection();
+    let (_root_too, analyzed) = analyzed_tracks();
+    for c in [&fresh, &analyzed] {
+        // The texts of a page of results, and of one task when it is written.
+        for sql in [
+            ITEM_TEXTS_SQL,
+            "SELECT source_id,place,item_id FROM search_texts WHERE source_id=?1",
+        ] {
+            let plan = query_plan(c, sql);
+            for table in ["tasks", "task_checklist_items", "comments"] {
+                assert!(
+                    plan.contains(&format!("SEARCH {table} "))
+                        && !plan.contains(&format!("SCAN {table}")),
+                    "{plan}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_search_costs_as_much_as_it_finds_whatever_the_statistics() {
+    const TASK: &str = "INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,position,created_at,updated_at)
+        VALUES('t'||?1,'p','a',?1,'ONE-'||?1,'Payment',?1,1,1)";
+    const EPIC: &str =
+        "INSERT INTO epics(id,project_id,track_id,title,start_date,position,created_at,updated_at)
+        VALUES('e'||?1,'p','a','Payment','2026-01-01',?1,1,1)";
+    // A connection keeps the statistics from when it opened, also those of a
+    // database that had a single task or epic then.
+    for (insert, analyzed) in [(TASK, 1), (TASK, 200), (EPIC, 1), (EPIC, 200)] {
+        let (_root, mut c) = crate::db::migrated_connection();
+        c.execute_batch("INSERT INTO projects(id,name,task_prefix,created_at,updated_at) VALUES('p','Project','ONE',1,1);
+            INSERT INTO tracks(id,project_id,name,position,created_at,updated_at) VALUES('a','p','A',0,1,1);").unwrap();
+        let add = |c: &rusqlite::Connection, numbers: std::ops::RangeInclusive<i64>| {
+            for number in numbers {
+                c.execute(insert, [number]).unwrap();
+            }
+        };
+        let cost = |c: &mut rusqlite::Connection| {
+            c.flush_prepared_statement_cache();
+            let mut found = 0;
+            let ran = statements(c, |c| {
+                let query = search_query("payment");
+                let results = search_connection(c, &person("ann", true), query).unwrap();
+                found = results.tasks.unwrap().page.total + results.epics.unwrap().page.total;
+            });
+            (found, ran.iter().map(|(_, steps)| steps).sum::<i32>())
+        };
+        add(&c, 1..=analyzed);
+        c.execute_batch("ANALYZE").unwrap();
+        add(&c, analyzed + 1..=200);
+        let (some, cost_of_some) = cost(&mut c);
+        add(&c, 201..=400);
+        let (twice, cost_of_twice) = cost(&mut c);
+        assert_eq!((some, twice), (200, 400));
+        assert!(
+            cost_of_twice < cost_of_some * 3,
+            "{cost_of_some} steps for {some}, {cost_of_twice} for {twice}: {insert}, {analyzed} analyzed"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_persons_searches_take_turns_and_a_few_people_search_at_once() {
+    let (_root, db) = crate::db::migrated_db();
+    let now = crate::clock::unix_now().unwrap();
+    db.transaction(move |tx| {
+        for person in ["ann", "bob"] {
+            tx.execute(
+                "INSERT INTO users(id,username,display_name,password_hash,password_changed_at,created_at,updated_at)
+                 VALUES(?1,?1,?1,'hash',1,1,1)",
+                [person],
+            )?;
+            tx.execute(
+                "INSERT INTO sessions(id,user_id,token_hash,created_at,last_activity_at,authenticated_at,idle_expires_at,absolute_expires_at)
+                 VALUES(?1,?1,?1,1,1,1,?2,?2)",
+                params![person, now + 3600],
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let service = DomainService::new(db, TimeZone::built_in("UTC").unwrap());
+    let search = async |id: &str| {
+        service
+            .search(&person(id, false), search_query("schedule"))
+            .await
+    };
+    let waits = async |id: &str| {
+        tokio::time::pause();
+        let waited = search(id).await;
+        tokio::time::resume();
+        assert!(
+            matches!(waited, Err(AppError::Unavailable(_))),
+            "{id}: {waited:?}"
+        );
+    };
+    let running = service.searchers.claim("ann").ok().unwrap();
+    search("bob").await.unwrap();
+    waits("ann").await;
+    drop(running);
+    search("ann").await.unwrap();
+    let mut running = Vec::new();
+    for _ in 0..SEARCHES {
+        running.push(service.searches.turn().await);
+    }
+    waits("bob").await;
+    running.pop();
+    search("bob").await.unwrap();
 }

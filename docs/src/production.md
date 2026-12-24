@@ -9,7 +9,10 @@ Before your team uses oneloop, set up three things:
 Give oneloop at least 512 MB of memory. It uses about 50 MiB when idle, and up
 to about 200 MiB more while it decodes an image for a thumbnail or an avatar,
 one image at a time. Knowledge search keeps up to 64 MiB of indexes, and
-needs up to about 100 MiB more while it builds one.
+needs up to about 100 MiB more while it builds one. Up to four searches across
+projects run at once. One that finds 100,000 tasks takes about 35 MiB, and
+oneloop keeps much of it for the next ones, so with that many tasks give it
+1 GB.
 
 ## HTTPS with a reverse proxy
 

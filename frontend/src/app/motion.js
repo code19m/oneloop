@@ -53,27 +53,32 @@ function ghost(el) {
   copy.inert = true; copy.setAttribute('aria-hidden', 'true'); return copy;
 }
 /**
- * Fade out a copy of `source` where it shows, so that the element itself can leave at once.
- * @param {Element|null} source
+ * Fade out a copy of `source` where it shows, so that the element itself can
+ * leave at once. The copy keeps the look of the original but no class that app
+ * styles or selectors could match. With `keepClasses` it does keep them, which
+ * takes much less time for a large element that nothing looks for by its classes.
+ * @param {Element|null} source @param {{keepClasses?:boolean}} [options]
  */
-function exit(source) {
+function exit(source, { keepClasses = false } = {}) {
   if (!can(source)) return;
   const rect = source.getBoundingClientRect();
   if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
-  // The copy keeps the look of the original but no class that app styles or selectors could match.
   const copy = ghost(source), originals = [source, ...source.querySelectorAll('*')], copies = /** @type {HTMLElement[]} */ ([copy, ...copy.querySelectorAll('*')]);
-  const properties = ['display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'padding', 'margin', 'border', 'border-radius', 'background', 'box-shadow', 'backdrop-filter', 'color', 'font', 'line-height', 'letter-spacing', 'text-align', 'white-space', 'overflow', 'text-overflow', 'flex', 'flex-direction', 'align-items', 'justify-content', 'gap', 'opacity'];
+  const properties = ['display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'padding', 'margin', 'border', 'border-radius', 'background', 'box-shadow', 'backdrop-filter', 'color', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-numeric', 'line-height', 'letter-spacing', 'text-align', 'white-space', 'overflow', 'text-overflow', 'flex', 'flex-direction', 'align-items', 'justify-content', 'gap', 'grid-template-columns', 'opacity'];
   copies.forEach((node, i) => {
-    const original = /** @type {any} */ (originals[i]), style = getComputedStyle(original);
+    const original = /** @type {any} */ (originals[i]);
+    if ('value' in original) /** @type {any} */ (node).value = original.value;
+    if (keepClasses) return;
+    const style = getComputedStyle(original);
     node.removeAttribute('class');
     properties.forEach(property => node.style.setProperty(property, style.getPropertyValue(property)));
-    if ('value' in original) /** @type {any} */ (node).value = original.value;
-    node.scrollTop = original.scrollTop;
   });
-  copy.className = 'motion-exit';
+  copy.classList.add('motion-exit');
   Object.assign(copy.style, { position: 'fixed', left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px', margin: '0', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', pointerEvents: 'none', zIndex: '96', animation: 'none' });
   if (exits.size >= 4) { const oldest = exits.values().next().value; cancel(oldest); oldest.remove(); exits.delete(oldest); }
   document.body.append(copy); exits.add(copy);
+  // Only an element in the page scrolls.
+  copies.forEach((node, i) => { if (originals[i].scrollTop) node.scrollTop = originals[i].scrollTop; });
   const animation = animate(copy, [{ opacity: getComputedStyle(source).opacity }, { opacity: 0 }], quick);
   const cleanup = () => { copy.remove(); exits.delete(copy); };
   if (animation) animation.finished.then(cleanup, cleanup); else cleanup();
