@@ -13,8 +13,10 @@
 .search-results { display:flex; flex-direction:column; min-height:0; border-top:1px solid var(--line); }
 .search-results > * { flex-shrink:0; }
 #search-options { position:relative; flex-shrink:1; overflow-y:auto; overscroll-behavior:contain; }
-/* Titles that answer an older query step back, and stay readable. */
+/* Rows that answer an older query step back, and stay readable. */
 .search-results[aria-busy="true"],.search-group[inert] { --ink:var(--ink-muted); }
+.search-results[aria-busy="true"] mark,.search-group[inert] mark { background:none; }
+.search-hit-title b,.search-hit mark { transition:color var(--motion-normal) var(--ease-out),background var(--motion-normal) var(--ease-out); }
 .search-group { padding:6px 8px; }
 .search-group:last-child { padding-bottom:10px; }
 .search-group + .search-group,#search-options + .search-group { border-top:1px solid var(--line-soft); }
@@ -35,7 +37,7 @@
 .search-hit-icon .knowledge-file-mark svg { width:18px; height:18px; }
 .search-hit-title { display:flex; align-items:baseline; gap:10px; min-width:0; }
 .search-hit-title .mono { flex-shrink:0; min-width:54px; font-size:var(--text-xs); color:var(--ink-faint); }
-.search-hit-title b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; font-size:var(--text-body); font-weight:500; transition:color var(--motion-normal) var(--ease-out); }
+.search-hit-title b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; font-size:var(--text-body); font-weight:500; }
 .search-hit-title.done b { color:var(--ink-muted); }
 .search-hit-where { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; font-size:var(--text-sm); color:var(--ink-faint); }
 .search-hit-text { grid-column:2/-1; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-label); color:var(--ink-muted); }
