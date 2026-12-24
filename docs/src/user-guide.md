@@ -30,8 +30,8 @@ still comment. See [Permissions](admin-guide.md#permissions).
 
 ## Search
 
-Press Ctrl+K (Cmd+K on macOS) on any page, or choose **Search** in the
-sidebar. Search finds:
+Press Ctrl+K (Cmd+K on macOS) on any page, or choose the magnifier next to the
+oneloop logo. Search finds:
 
 - tasks of all your projects, by key, title, description, checklist and
   comments;
@@ -357,7 +357,7 @@ read-only Board.
 ## Inbox
 
 The Inbox shows what needs your attention in all your projects. Open it with the
-icon next to the oneloop logo. A dot means you have unread items. Nobody else
+tray next to the oneloop logo. A dot means you have unread items. Nobody else
 can see your Inbox, not even an admin.
 
 You get a notification when:

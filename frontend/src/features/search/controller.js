@@ -3,7 +3,7 @@
 /**
  * Search: a window over any page that finds tasks and epics in every project
  * someone can open, and Knowledge of the project on screen. ⌘K or Ctrl+K and
- * the sidebar open it. results.js says what it shows.
+ * the icon beside the brand open it. results.js says what it shows.
  */
 
 import { ICONS } from '../../app/icons.js';

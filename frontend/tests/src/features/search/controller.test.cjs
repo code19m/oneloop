@@ -46,7 +46,7 @@ function boot(ctx, options = {}) {
 }
 const unavailable = () => new ApiError('Unavailable', { status: 503, code: 'unavailable' });
 
-test('the shortcut and the sidebar open Search, and it closes back to where focus was', ctx => {
+test('the shortcut and the icon beside the brand open Search, and it closes back to where focus was', ctx => {
   const t = boot(ctx), filter = t.d.querySelector('[aria-label="Filter tasks"]'), app = t.d.getElementById('app');
   filter.focus();
   assert(t.openSearch().defaultPrevented);
@@ -56,7 +56,8 @@ test('the shortcut and the sidebar open Search, and it closes back to where focu
   // The key in the K place of a keyboard without Latin letters.
   t.key('л', { ctrlKey: true, code: 'KeyK' }); assert(t.window());
   t.openSearch(); assert.equal(t.window(), null, 'the shortcut closes it too');
-  const button = [...t.d.querySelectorAll('.nav-item')].find(item => item.textContent.startsWith('Search'));
+  const button = t.d.querySelector('.sidebar-brand [aria-label="Search"]');
+  assert.equal(button.title, 'Search · Ctrl+K');
   t.click(button); assert(t.window()); t.click(t.d.querySelector('.search-layer .scrim'));
   assert.equal(t.window(), null); assert.equal(t.d.activeElement, button);
   t.openSearch(); t.click(t.d.querySelector('[data-search-cancel]')); assert.equal(t.window(), null);
@@ -78,7 +79,7 @@ test('on Apple devices only Command opens Search', ctx => {
   const t = boot(ctx, { setup: w => Object.defineProperty(w.navigator, 'platform', { value: 'MacIntel' }) });
   assert(!t.openSearch().defaultPrevented, 'Ctrl+K deletes the rest of the line'); assert.equal(t.window(), null);
   assert(t.key('k', { metaKey: true }).defaultPrevented); assert(t.window());
-  assert.equal(t.d.querySelector('.nav-key').textContent, '⌘K');
+  assert.equal(t.d.querySelector('.sidebar-brand [aria-label="Search"]').title, 'Search · ⌘K');
 });
 
 test('a pause in typing searches tasks, epics and the Knowledge of the project on screen', async ctx => {

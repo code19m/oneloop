@@ -16,9 +16,9 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Added
 
-- **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or choose **Search**
-  in the sidebar, to find tasks and epics in all your projects, and Knowledge
-  of the project on screen. It looks in titles, descriptions, checklists and
+- **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or the magnifier next
+  to the oneloop logo, to find tasks and epics in all your projects, and
+  Knowledge of the project on screen. It looks in titles, descriptions, checklists and
   comments, finds words by their beginnings in any order, and lists close
   matches when a word has a typo. A result opens at the comment, the epic or
   the section with the words. See

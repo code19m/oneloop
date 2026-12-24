@@ -269,11 +269,10 @@ function renderContent() {
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="side-scrim" ${UIAction('toggleSidebar', false)}></div>
     <nav class="sidebar" aria-label="Main navigation" ${window.innerWidth <= 900 && !state.sideOpen ? 'inert' : ''}>
-      <div class="sidebar-brand has-inbox"><div class="logo" role="img" aria-label="oneloop">${I.logo}<span class="lbl">${I.wordmark}</span></div>${inboxNav(state.view)}</div>
+      <div class="sidebar-brand"><div class="logo" role="img" aria-label="oneloop">${I.logo}<span class="lbl">${I.wordmark}</span></div><div class="brand-actions"><button type="button" class="nav-item" ${UIAction('openSearch')} title="Search · ${SEARCH_KEY.label}" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="${SEARCH_KEY.aria}">${I.search}</button>${inboxNav(state.view)}</div></div>
       <div class="switcher"><button class="switcher-btn btn" ${!project()&&!isAdmin()?'disabled':''} ${UIAction('projectMenu', UIAction.event)} title="${esc(p.name)}" aria-label="Project: ${esc(p.name)}" aria-expanded="${!!state.menu?.projectMenu}" aria-controls="project-switcher-menu">
         <span class="project-identity"><span class="avatar">${esc(p.name[0].toUpperCase())}</span><span class="lbl project-name">${esc(p.name)}</span></span><span class="lbl project-chevron">${I.chev}</span></button></div>
       <div class="nav">
-        <button class="nav-item" ${UIAction('openSearch')} title="Search ${SEARCH_KEY.label}" aria-haspopup="dialog" aria-keyshortcuts="${SEARCH_KEY.aria}">${I.search}<span class="lbl">Search</span><kbd class="end lbl nav-key" aria-hidden="true">${SEARCH_KEY.label}</kbd></button>
         <button class="nav-item ${state.view === 'roadmap' ? 'on' : ''}" ${state.view === 'roadmap' ? 'aria-current="page"' : ''} ${UIAction('nav', 'roadmap')} title="Roadmap">${I.roadmap}<span class="lbl">Roadmap</span></button>
         <button class="nav-item ${state.view === 'board' || state.view === 'task' ? 'on' : ''}" ${state.view === 'board' || state.view === 'task' ? 'aria-current="page"' : ''} ${UIAction('nav', 'board')} title="Board">${I.board}<span class="lbl">Board</span><span class="end lbl mono subtle">${c.open}</span></button>
         <button class="nav-item ${state.view === 'knowledge' ? 'on' : ''}" ${state.view === 'knowledge' ? 'aria-current="page"' : ''} ${UIAction('nav', 'knowledge')} title="Knowledge">${I.knowledge}<span class="lbl">Knowledge</span></button>
