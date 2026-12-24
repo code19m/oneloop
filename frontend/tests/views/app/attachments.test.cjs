@@ -533,17 +533,17 @@ test('Previous and Next say which file shows, keep the focus and follow the task
 /** What the page's width queries answer in a window `width` pixels wide. */
 const windowOf = width => query => width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1]);
 
-test('the way to other files stays at one place in the bar, and a phone finds room for it by what else shows', async () => {
+test('the way to other files and to a new tab stays at one place in the bar, and a phone finds room for it by what else shows', async () => {
   const files = [serverFile('notes', 'notes.md', 'markdown'), serverFile('receipt', 'receipt.pdf', 'pdf'), serverFile('photo', 'photo.png', 'image')];
+  const bar = 'header > .file-navigation + [data-file-tab] + [data-file-details]', panel = '.file-info-tools';
   for (const [width, ...places] of [
-    [1280, 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]'],
-    [768, 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]', 'header > .file-navigation + [data-file-details]'],
-    [390, '.file-info > .file-toolbar > .file-tools + .file-navigation', '.file-info > .file-navigation', 'header > .file-toolbar > .file-navigation + .file-tools'],
+    [1280, bar, bar, bar], [768, bar, bar, bar],
+    [390, `${panel} > .file-toolbar + .file-navigation + [data-file-tab]`, `${panel} > .file-navigation + [data-file-tab]`, `:has(${panel} > [data-file-tab]:only-child) header > .file-toolbar > .file-navigation + .file-tools`],
   ]) {
     const { d, A } = await withServerFiles(files, {}, { media: windowOf(width) });
     A.previewAttachment('BIR-079', 'notes');
     for (const [index, place] of places.entries()) {
-      assert(d.querySelector(`.file-dialog ${place}`), `${files[index].name} at ${width}px`); d.querySelector('[data-file-next]').click();
+      assert(d.querySelector(`.file-dialog${place.startsWith(':') ? '' : ' '}${place}`), `${files[index].name} at ${width}px`); d.querySelector('[data-file-next]').click();
     }
     assert(d.querySelector('header .file-toolbar .image-controls'), 'a picture is read with its tools');
   }

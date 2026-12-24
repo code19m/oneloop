@@ -1207,7 +1207,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-preview-heading h2 { font-size:var(--text-ui);font-weight:500;line-height:1.4;margin:0;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap; }
 .file-preview-heading>span { display:block;margin-top:1px;color:var(--ink-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .file-dialog>header>.btn { height:var(--file-action);min-height:var(--file-action);border-radius:8px;font-size:13px;gap:7px;white-space:nowrap;text-decoration:none;flex-shrink:0; }
-.file-dialog>header>.btn.icon { width:var(--file-action);padding:0; }.file-dialog>header>[data-file-close] { margin-left:4px; }
+.file-dialog>header>:is(.btn.icon,[data-file-tab]) { width:var(--file-action);padding:0; }.file-dialog>header>[data-file-tab]>span { display:none; }.file-dialog>header>[data-file-close] { margin-left:4px; }
 .file-details-toggle[aria-expanded=true] { background:var(--fill-selected);color:var(--ink); }
 /* The tools of the file's format, then the step to another file, which stays at one place while the tools change. */
 .file-toolbar { display:flex;align-items:center;gap:16px;margin-right:8px;flex-shrink:0; }
@@ -1226,7 +1226,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .file-preview-content:focus-visible { outline:2px solid var(--focus-ring);outline-offset:-3px; }
 .file-info { width:var(--file-details-width);min-width:0;padding:24px;border-left:1px solid var(--line-strong);overflow:auto;overscroll-behavior:contain;background:var(--surface-raised); }
 .file-info[hidden] { display:none; }.file-info dl { margin:0 0 24px;font-size:var(--text-label);line-height:1.5; }.file-info dt { color:var(--ink-muted);margin-top:20px; }.file-info dd { margin:4px 0;overflow-wrap:anywhere; }.file-checksum { font-family:var(--font-mono);font-size:var(--text-xs); }
-.file-info>:is(.file-toolbar,.file-navigation) { margin:0 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line); }.file-info .file-toolbar { flex-direction:column;align-items:stretch;gap:12px; }.file-info .file-navigation { justify-content:space-between; }
+.file-info-tools { display:flex;flex-direction:column;gap:12px;margin:0 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line); }.file-info-tools:empty { display:none; }.file-info-tools>:is(.file-toolbar,.file-navigation) { margin:0;justify-content:space-between; }.file-info-tools .file-tools { flex:1; }.file-info-tools>[data-file-tab] { height:var(--file-action);padding:0 12px;justify-content:flex-start;text-decoration:none; }
 .file-preview-content pre { white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.75 var(--font-mono);margin:0;padding:28px 32px;overflow:auto;overscroll-behavior:contain;min-height:0;flex:1;tab-size:4; }
 .file-preview-content .btn { border-radius:6px;font-size:13px;min-height:32px;height:32px;padding:5px 10px; }
 .image-stage { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:none; }.image-stage.is-zoomed { cursor:grab; }.image-stage.is-zoomed:active { cursor:grabbing; }
@@ -1236,17 +1236,17 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .preview-unavailable { margin:auto;padding:32px;max-width:44ch;text-align:center;color:var(--ink-muted);font-size:14px;line-height:1.6; }
 /* A narrower bar keeps its icons. */
 @media(max-width:1180px) {
-  .file-dialog>header>.btn:is([data-file-details],[data-file-download]) { width:var(--file-action);padding:0; }.file-dialog>header>.btn>span,.file-dialog>header .file-position-word { display:none; }
+  .file-dialog>header>.btn:is([data-file-details],[data-file-download]) { width:var(--file-action);padding:0; }.file-dialog>header>.btn>span,.file-dialog>header .file-position-word,.file-preview-symbol { display:none; }
   .file-navigation .preview-position { min-width:48px; }
   .file-preview-body { --file-details-width:250px; }
 }
 /* A picture or PDF is read with its tools, so they get a row of their own where the bar has no room. It scrolls, with space for the focus rings that this would cut. */
-@media(max-width:1024px) {
+@media(max-width:900px) {
   .file-dialog.keeps-tools>header { flex-wrap:wrap;row-gap:4px; }.keeps-tools .file-toolbar { order:1;width:calc(100% + 8px);margin:-4px;padding:4px;overflow-x:auto; }.keeps-tools .file-tools { flex:1; }.keeps-tools .image-controls { justify-content:flex-end; }
 }
 /* On a phone the details cover the file. */
 @media(max-width:600px) {
-  .file-dialog { --file-action:40px;--file-tool:40px; }.file-dialog>header { padding:8px 12px;column-gap:6px; }.file-dialog>header>[data-file-close] { margin:0; }.file-preview-symbol { display:none; }
+  .file-dialog { --file-action:40px;--file-tool:40px; }.file-dialog>header { padding:8px 12px;column-gap:6px; }.file-dialog>header>[data-file-close] { margin:0; }
   .file-toolbar { gap:8px; }.preview-control-group,.keeps-tools .file-navigation { gap:0; }.file-dialog>header .preview-position { min-width:36px; }.pdf-controls .btn span span { display:none; }
   .file-preview-body,.file-preview-body.has-details { display:block; }.file-preview-body>.file-preview-content { height:100%; }.file-info { position:absolute;inset:0;z-index:2;width:100%;height:100%;padding:20px;border:0; }
   .file-preview-content pre { padding:20px 16px;font-size:13px; }.file-preview-content .btn { height:40px;min-height:40px; }

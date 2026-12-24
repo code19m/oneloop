@@ -30,7 +30,7 @@ export const fileExtension=file=>file.name.split('.').pop().toLowerCase();
 export const canPreview=file=>Object.hasOwn(file,'previewKind')?!!file.previewKind:['png','jpg','jpeg','webp','gif','avif','pdf','html','htm'].includes(fileExtension(file))||textExtensions.has(fileExtension(file))||textNames.has(file.name.toLowerCase());
 const icon=paths=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 /** The icons of files and their actions. */
-export const fileIcons={plus:icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),grip:icon('<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>'),close:icon('<path d="m6 6 12 12M6 18 18 6"/>'),info:icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>'),left:icon('<path d="m14 6-6 6 6 6"/>'),right:icon('<path d="m10 6 6 6-6 6"/>'),clock:icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),document:icon('<path d="M14 2H5v20h14V7L14 2Z"/><path d="M14 2v6h5M8 12h8M8 16h6"/>'),preview:icon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),download:icon('<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'),remove:icon('<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>')};
+export const fileIcons={plus:icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),grip:icon('<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>'),close:icon('<path d="m6 6 12 12M6 18 18 6"/>'),info:icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>'),left:icon('<path d="m14 6-6 6 6 6"/>'),right:icon('<path d="m10 6 6 6-6 6"/>'),clock:icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),document:icon('<path d="M14 2H5v20h14V7L14 2Z"/><path d="M14 2v6h5M8 12h8M8 16h6"/>'),preview:icon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),download:icon('<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'),newTab:icon('<path d="M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/>'),remove:icon('<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>')};
 
 /** Recently shown files, by id, so going back to one shows it at once. */
 const sources=new Map();
@@ -115,19 +115,20 @@ const stepBack=()=>{if(!preview.hideRetentionHelp?.())closePreview();};
 const unavailable=(host,text)=>setTrustedHTML(host,`<div class="preview-unavailable">${text}</div>`);
 
 /** The file view: one bar, and under it the file and its details. */
-const viewHtml=({file,place,details})=>`<section class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
+const viewHtml=({file,address,place,details})=>`<section class="file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
   <header>
     <span class="file-preview-symbol" aria-hidden="true">${fileIcons.document}</span>
     <div class="file-preview-heading"><h2 id="file-preview-title" dir="auto" data-tip="${escape(file.name)}" data-tip-overflow>${escape(file.name)}</h2><span data-file-meta>${metaHtml(place,fileExtension(file).toUpperCase(),byteSize(file.size))}</span></div>
     <div class="file-toolbar"><div class="file-tools"></div></div>
     <div class="file-navigation" role="group" aria-label="Attachment navigation"><button class="btn icon" aria-label="Previous file" title="Previous file" data-file-prev>${fileIcons.left}</button><span class="preview-position" data-file-position></span><button class="btn icon" aria-label="Next file" title="Next file" data-file-next>${fileIcons.right}</button></div>
+    <a class="btn quiet" href="${escape(address)}" target="_blank" rel="noopener" aria-label="Open in new tab" title="Open in new tab" data-file-tab>${fileIcons.newTab}<span>Open in new tab</span></a>
     <button class="btn quiet file-details-toggle" aria-label="File details" aria-expanded="false" aria-controls="file-preview-details" data-tip="Details" data-tip-overflow data-file-details>${fileIcons.info}<span>Details</span></button>
     <a class="btn primary" href="${escape(file.downloadUrl||file.url||'#')}" download="${escape(file.name)}" aria-label="Download ${escape(file.name)}" data-tip="Download" data-tip-overflow data-file-download>${fileIcons.download}<span>Download</span></a>
     <button class="btn icon" aria-label="Close file preview" title="Close preview (Esc)" data-file-close>${fileIcons.close}</button>
   </header>
   <div class="file-preview-body">
     <div class="file-preview-content"></div>
-    <aside class="file-info" id="file-preview-details" hidden><h3>File details</h3><dl>${details}</dl>${file.checksum?`<div class="file-integrity"><button type="button" class="file-integrity-toggle" aria-expanded="false" aria-controls="file-checksum-value"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m4 2 5 4-5 4z"/></svg>File checksum</button><div class="file-integrity-content" id="file-checksum-value" aria-hidden="true" inert><div><div class="file-checksum">${escape(file.checksum)}</div></div></div></div>`:''}</aside>
+    <aside class="file-info" id="file-preview-details" hidden><div class="file-info-tools"></div><h3>File details</h3><dl>${details}</dl>${file.checksum?`<div class="file-integrity"><button type="button" class="file-integrity-toggle" aria-expanded="false" aria-controls="file-checksum-value"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m4 2 5 4-5 4z"/></svg>File checksum</button><div class="file-integrity-content" id="file-checksum-value" aria-hidden="true" inert><div><div class="file-checksum">${escape(file.checksum)}</div></div></div></div>`:''}</aside>
   </div>
   <p class="sr-only" role="status" data-file-status></p>
 </section>`;
@@ -207,19 +208,20 @@ export function followFiles(files){
  * phone it covers the file, until one of them is used.
  */
 function mountDetails(layer,owner,kind,phone,open){
-  const button=find(layer,'[data-file-details]'),panel=find(layer,'.file-info'),body=find(layer,'.file-preview-body'),host=find(layer,'.file-preview-content'),toolbar=find(layer,'.file-toolbar'),navigation=find(layer,'.file-navigation');
+  const button=find(layer,'[data-file-details]'),panel=find(layer,'.file-info'),body=find(layer,'.file-preview-body'),host=find(layer,'.file-preview-content'),toolbar=find(layer,'.file-toolbar'),navigation=find(layer,'.file-navigation'),newTab=find(layer,'[data-file-tab]'),tools=find(layer,'.file-info-tools');
   const narrow=matchMedia('(max-width:800px)');
   const cover=()=>{const covered=phone.matches&&owner.detailsOpen;host.inert=covered;if(covered)host.setAttribute('aria-hidden','true');else host.removeAttribute('aria-hidden');};
   const setOpen=(/** @type {boolean} */ value)=>{owner.detailsOpen=value;button.setAttribute('aria-expanded',String(value));body.classList.toggle('has-details',value);cover();};
   const arrange=()=>{
     const moved=narrow.matches&&!owner.keepsTools,focused=/** @type {HTMLElement} */ (document.activeElement);
-    if(moved)panel.prepend(toolbar);else find(layer,'.file-preview-heading').after(toolbar);
-    // The way to other files stays at one place in the bar, whatever file
-    // shows. A phone has no room for it there: it goes to the panel, after the
-    // file's own tools, or beside those of a picture.
-    if(!phone.matches)button.before(navigation);else if(moved)toolbar.append(navigation);else if(kind==='pdf')panel.prepend(navigation);else toolbar.prepend(navigation);
+    if(moved)tools.prepend(toolbar);else find(layer,'.file-preview-heading').after(toolbar);
+    // The way to other files and to a new tab stays at one place in the bar,
+    // whatever file shows. A phone has no room for it there: it goes to the
+    // panel, though the step stays beside the tools of a picture.
+    if(phone.matches)tools.append(navigation,newTab);else button.before(navigation,newTab);
+    if(phone.matches&&kind==='image')toolbar.prepend(navigation);
     // A control that moved lost the focus. One that is now in the closed panel leaves it to the button that opens this.
-    if(toolbar.contains(focused)||navigation.contains(focused))(panel.contains(focused)&&!owner.detailsOpen?button:focused).focus({preventScroll:true});
+    if([toolbar,navigation,newTab].some(moving=>moving.contains(focused)))(panel.contains(focused)&&!owner.detailsOpen?button:focused).focus({preventScroll:true});
     cover();
   };
   panel.hidden=!open;setOpen(open);arrange();
@@ -243,7 +245,7 @@ export function offerNewVersion(show){
     button=document.createElement('button');button.type='button';button.className='btn primary';button.textContent='Show new version';button.setAttribute('data-file-new-version','');
     if(preview.detailsOpen)preview.showDetails(false);
     preview.outdated=true;preview.detailsOff();find(layer,'[data-file-details]').remove();find(layer,'[data-file-download]').replaceWith(button);
-    find(layer,'.file-navigation').remove();
+    find(layer,'.file-navigation').remove();find(layer,'[data-file-tab]').remove();
     if(preview.keepsTools||find(layer,'.html-source:not([hidden])')){
       find(layer,'[data-html-restart]')?.remove();find(layer,'.file-preview-heading').after(toolbar);find(layer,'.file-dialog').classList.add('keeps-tools');
     }else toolbar.remove();
