@@ -10,8 +10,8 @@ All notable changes to oneloop are recorded here. The format follows
 
 - Stop oneloop, install the new version, and run
   `oneloop db migrate --backup-dir <directory>`. It saves a backup first, then
-  upgrades the database from schema 10 to schema 11. Older versions refuse a
-  schema 11 database. To go back to one, restore the backup that `db migrate`
+  upgrades the database from schema 10 to schema 12. Older versions refuse a
+  schema 12 database. To go back to one, restore the backup that `db migrate`
   made.
 - Tasks from before the upgrade show the time of their stages too, from the
   history of their moves and blocks.
@@ -22,6 +22,15 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Added
 
+- **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or the magnifier next
+  to the oneloop logo, to find tasks and epics in all your projects, and
+  Knowledge of the project on screen. It looks in titles, descriptions,
+  checklists and comments, finds words by their beginnings in any order, and
+  lists close matches when a word has a typo. A result opens at the comment,
+  the epic or the section with the words. See
+  [Search](https://code19m.github.io/oneloop/user-guide.html#search).
+- The MCP tool `search_work` finds tasks and epics the same way, in every
+  project selected for the connection.
 - A task's **Activity** shows where its time went. A strip has a box for each
   stage, **Plan**, **Build**, **Test**, **Review** and **Ship**, with how long
   someone worked and how long the task waited. Times count from the moves of the
@@ -69,6 +78,17 @@ All notable changes to oneloop are recorded here. The format follows
   panel on a task's page have a thick amber line on all four sides, not only on
   the left. The **Blocked** badge is solid amber, and on a card it follows the
   task ID.
+- The Board's text filter, now called **Filter tasks**, finds words in any
+  order: `invoice export` finds "Export an invoice". The MCP tool
+  `search_tasks` does the same.
+- The Board's filter, `search_tasks`, Knowledge search and the lists you search
+  in, such as assignees, epics and mentions, ignore accents and apostrophes, so
+  `dokon` finds "Doʻkon".
+- A new Knowledge search waits for your previous one to end instead of failing
+  at once.
+- The page's address names the epic you have open on the **Roadmap**, and the
+  comment you opened from **Search** or the **Inbox**, so a refresh or a link
+  shows it again.
 
 ### Fixed
 
@@ -86,6 +106,14 @@ All notable changes to oneloop are recorded here. The format follows
   marked for a moment too.
 - Blocking or unblocking a task elsewhere, such as in another tab, no longer
   takes focus off its card's **⋮** button on the **Board**.
+- A link to a section of the **Knowledge** file that is already open scrolls to
+  that section.
+- When someone deletes the epic you have open on the **Roadmap**, its panel
+  closes and says so. The whole page turned into **Page not found** before.
+- Saving an epic, a track or a milestone that someone deleted while you edited
+  it says so. It made a new one before.
+- A dialog or panel that you scrolled no longer jumps to its top while it fades
+  out, and the calendar of a date field no longer loses its columns.
 
 ### Security
 

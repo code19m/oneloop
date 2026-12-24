@@ -307,7 +307,7 @@ export function boardTopbarHtml() {
   }, extra || {}));
   return `<h1>Board</h1>
   <div class="right board-filters">
-    <input class="ctl board-search" data-board-search aria-label="Search tasks" placeholder="Search tasks" value="${esc(state.boardQ)}" ${UIAction.on('input', 'setBoardQ', UIAction.value, UIAction.event)} ${UIAction.on('keydown', 'boardSearchKey', UIAction.event)}>
+    <input class="ctl board-search" data-board-search aria-label="Filter tasks" placeholder="Filter tasks" value="${esc(state.boardQ)}" ${UIAction.on('input', 'setBoardQ', UIAction.value, UIAction.event)} ${UIAction.on('keydown', 'boardSearchKey', UIAction.event)}>
     ${mk('fTrack', state.boardTracks, 'All tracks', 'tracks', trackOptions(), { width: 140 })}
     ${mk('fEpic', state.boardEpics, 'All epics', 'epics', epicChoices(), { search: true, width: 180 })}
     ${mk('fAssignee', state.boardAssignees, 'All assignees', 'assignees', assigneeChoices(), { search: true, width: 150 })}

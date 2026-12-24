@@ -196,6 +196,13 @@ test('a comment sends the mentions it shows, and quoted or code text mentions no
  typeComment(t,'> @eve');assert(!t.d.querySelector('.mention-picker'));typeComment(t,'```\n@eve');assert(!t.d.querySelector('.mention-picker'));
 });
 
+test('a mention finds a person by their name with or without its accents and apostrophes', () => {
+ for(const typed of ['@sofia','@Sofí',"@o'k",'@Oʻk','@O‘K','@İ']){
+  const t=boot(D=>{D.users.find(user=>user.id==='robin').name='Sofía Oʻktam';});
+  assert.equal(mention(t,`Thanks ${typed}`,'Sofía').value,'Thanks @robin ',typed);
+ }
+});
+
 test('Clean up now asks the server, and Storage is for instance administrators only', async () => {
  const usage={budgetBytes:100,highWatermarkBytes:80,lowWatermarkBytes:70,usedBytes:90,permanentBytes:0,temporaryBytes:90,cleanedRecords:0,reservedBytes:0,projects:[],recentCleanup:[]};
  const s=bootApp({route:'storage',api:{storageUsage:async()=>usage,cleanupStorage:async()=>({temporaryFilesCleaned:1,bytesReclaimed:90})}});await settle();
@@ -598,6 +605,115 @@ test('a task page shows its comments and activity when the task read lands befor
  const activity=()=>t.d.querySelector('.task-activity').textContent;
  await waitFor(()=>activity().includes('Arrived late'),'the comment shows');
  assert.doesNotMatch(activity(),/Loading activity/);
+});
+
+/** What the server sends of a comment of BIR-079 whose text is its ID. */
+const sentComment=id=>({id,projectId:'p1',taskId:'bir-079',authorId:'taylorwu',authorName:'Taylor Wu',rootId:id,replyToId:null,content:id,mentions:[],createdAt:id==='newest'?30:20,editedAt:null,deletedAt:null,revision:1});
+/**
+ * Boot at `route` with a task whose page has one comment, `newest`; any other
+ * id is an older comment, but `gone` is none. `reads` names what was asked.
+ */
+function olderComments(route,api={},options={}) {
+ const reads=[];
+ const t=bootApp({route,api:{
+  comments:async()=>{reads.push('page');return {items:[sentComment('newest')],nextCursor:'more'};},
+  comment:async(_task,id)=>{reads.push(id);if(id==='gone')throw new ApiError('Not found',{status:404,code:'not_found'});return {items:[sentComment(id)],context:[]};},
+  taskActivity:async()=>({visits:[]}),attachments:async()=>({items:[]}),...api,
+ },...options});
+ return {...t,read:()=>reads.splice(0).sort(),focused:()=>t.d.activeElement.dataset.comment??t.d.activeElement.id,toasts:()=>t.d.getElementById('toast-region').textContent};
+}
+
+test('an address that names a comment leads to it once, however old it is, and says when it is gone', async () => {
+ const t=olderComments('task/BIR-079?comment=older');
+ await waitFor(()=>t.focused()==='older','the visit leads to the comment');
+ assert(t.d.activeElement.classList.contains('is-found'));
+ assert.deepEqual(t.read(),['older','page'],'both come at once');
+ t.d.activeElement.blur();t.A.refresh();await settle();
+ assert.notEqual(t.focused(),'older','a redraw leaves the person where they are');
+ for(const [id,reads] of [['newest',[]],['oldest',['oldest','page']]]){
+  await t.bridge.followLink(`#/task/BIR-079?comment=${id}`);await waitFor(()=>t.focused()===id,id);
+  assert.deepEqual(t.read(),reads,id);
+ }
+ await t.bridge.followLink('#/task/BIR-079?comment=gone');
+ await waitFor(()=>t.toasts().includes('This comment is no longer available'),'oneloop says that it is gone');await settle();
+ assert.deepEqual(t.read(),['gone','page'],'asked for once');assert.equal(t.A.context().view,'task');
+ const heading=t.d.querySelector('.topbar h1');assert.equal(t.d.activeElement,heading,'focus is on the page, not lost');
+ // The task alone leads to its page.
+ heading.blur();await t.bridge.followLink('#/task/BIR-079');assert.equal(t.d.activeElement,heading);
+});
+
+test('an address that spells the task\'s key another way still leads to its comment', async () => {
+ const t=olderComments('task/Bir-079?comment=older',{},{reads:{task:async()=>({stale:false,task:t.D.tasks.find(task=>task.id==='BIR-079')})}});
+ await t.bridge.loadCurrentRoute();
+ await waitFor(()=>t.focused()==='older','the visit leads to the comment');
+ assert.equal(t.w.location.hash,'#/task/BIR-079?comment=older');
+});
+
+test('after a comment that failed to load, Retry leads to it, and so does another one that is chosen', async () => {
+ for(const next of ['retry','oldest']){
+  let fails=true;
+  const t=olderComments('task/BIR-079',{comment:async(_task,id)=>{if(fails)throw new ApiError('Unavailable',{status:503,code:'unavailable'});return {items:[sentComment(id)],context:[]};}},{actions:true});
+  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+  await t.bridge.followLink('#/task/BIR-079?comment=older');
+  const retry=()=>t.d.querySelector('[data-action="retryTaskActivity"]');
+  await waitFor(retry,'the page offers to try again');fails=false;
+  if(next==='retry'){retry().focus();retry().click();}else await t.bridge.followLink('#/task/BIR-079?comment=oldest');
+  const comment=next==='retry'?'older':next;await waitFor(()=>t.focused()===comment,comment);
+ }
+});
+
+test('an older comment comes also when it is chosen while a live change is read', async () => {
+ for(const when of ['queued','running']){
+  let live=null,running=false;
+  const t=olderComments('task/BIR-079',{comments:async()=>{running=!!live;await live?.promise;return {items:[sentComment('newest')],nextCursor:'more'};}});
+  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+  live=deferred();t.events.at(-1).emit('hint',{kind:'activity.changed',projectId:'p1',taskId:'bir-079',entityType:'comment',entityId:'newest',entityRevision:2});
+  if(when==='running')await waitFor(()=>running,'the live change is read');
+  await t.bridge.followLink('#/task/BIR-079?comment=older');await settle();live.resolve();
+  await waitFor(()=>t.focused()==='older',when);
+ }
+});
+
+test('a late answer that a comment is gone says nothing once the page goes elsewhere, and another comment still opens', async () => {
+ for(const [next,focused] of [['#/task/BIR-079?comment=older','older'],['#/task/BIR-079','']]){
+  const gone=deferred(),t=olderComments('task/BIR-079',{comment:(_task,id)=>id==='gone'?gone.promise:Promise.resolve({items:[sentComment(id)],context:[]})});
+  await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+  await t.bridge.followLink('#/task/BIR-079?comment=gone');await settle();await t.bridge.followLink(next);await settle();
+  gone.reject(new ApiError('Not found',{status:404,code:'not_found'}));await settle();
+  await waitFor(()=>t.focused()===focused,next);assert.equal(t.toasts(),'',next);
+ }
+});
+
+test('a page left at its task alone stays where it is when the comment of the address before comes', async () => {
+ const older=deferred(),t=olderComments('task/BIR-079',{comment:()=>older.promise});
+ await waitFor(()=>t.d.querySelector('[data-comment="newest"]'),'the page');
+ t.w.location.hash='#/task/BIR-079?comment=older';await waitFor(()=>t.focused()!=='cmtIn'&&t.w.history.length===2,'the address is followed');await settle();
+ t.w.history.back();await waitFor(()=>t.w.location.hash==='#/task/BIR-079','Back');await settle();
+ older.resolve({items:[sentComment('older')],context:[]});
+ await waitFor(()=>t.d.querySelector('[data-comment="older"]'),'the comment comes');await settle();
+ assert.notEqual(t.focused(),'older');
+});
+
+test('going to a comment never takes over what the person does or writes', async () => {
+ const menu=deferred(),busy=olderComments('task/BIR-079?comment=older',{comment:()=>menu.promise},{actions:true});
+ await settle();
+ const picker=busy.d.querySelector('.task-page [data-action="popSelect"]');picker.focus();picker.click();
+ const option=busy.d.activeElement;assert(busy.d.querySelector('.pop').contains(option));
+ menu.resolve({items:[sentComment('older')],context:[]});
+ await waitFor(()=>busy.d.querySelector('[data-comment="older"]'),'the comment comes');
+ assert.equal(busy.d.activeElement,option,'a picker they opened stays');
+ const older=deferred(),t=olderComments('task/BIR-079?comment=older',{comment:()=>older.promise});
+ await settle();
+ // They start to write before the comment comes.
+ const box=t.d.getElementById('cmtIn');box.focus();box.value='Half a thought';
+ older.resolve({items:[sentComment('older')],context:[]});
+ await waitFor(()=>t.d.querySelector('[data-comment="older"]'),'the comment comes');
+ assert.equal(t.focused(),'cmtIn');assert.equal(t.d.getElementById('cmtIn').value,'Half a thought');
+ // An open edit stays open, with its text, while the page reads the comment they go to.
+ const edited=olderComments('task/BIR-079');await waitFor(()=>edited.d.querySelector('[data-comment="newest"]'),'the page shows its comment');
+ edited.A.editComment('BIR-079','newest');edited.d.getElementById('cmtIn').value='Changed';
+ await edited.bridge.followLink('#/task/BIR-079?comment=older');await waitFor(()=>edited.focused()==='older','they go to the comment');
+ assert.equal(edited.d.querySelector('[data-comment="newest"] #cmtIn').value,'Changed');
 });
 
 test('a block reason with extra spaces keeps its mention where the reason shows it', () => {

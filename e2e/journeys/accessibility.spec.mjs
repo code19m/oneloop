@@ -22,6 +22,12 @@ for (const theme of ['light', 'dark']) {
     await page.evaluate(value => Theme.set(value), theme);
     await expect(page.locator('.card .blocked-badge')).toBeVisible();
     await scan(page, 'Board');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const search = page.getByRole('dialog', { name: 'Search' });
+    await search.getByRole('combobox').fill('seeded api');
+    await expect(search.getByRole('option')).toHaveCount(1);
+    await scan(page, 'Search');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Task', exact: true }).click();
     const task = page.getByRole('dialog', { name: 'New task' });
     await expect(task).toBeVisible();

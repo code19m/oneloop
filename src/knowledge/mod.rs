@@ -8,7 +8,6 @@
 
 mod content;
 mod git;
-mod markdown;
 mod search;
 mod secrets;
 mod service;

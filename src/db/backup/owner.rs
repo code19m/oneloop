@@ -44,7 +44,7 @@ impl WorkOwner {
 }
 
 /// An owner record, kept open and locked while this process works.
-pub(super) struct OwnerLock(File);
+pub(super) struct OwnerLock(FileLock);
 
 impl OwnerLock {
     pub(super) fn create(path: &Path, owner: &WorkOwner) -> AppResult<Self> {
@@ -55,7 +55,7 @@ impl OwnerLock {
             .open(path)?;
         // Waits only while a later command inspects the new, still empty record.
         file.lock()?;
-        let lock = Self(file);
+        let lock = Self(FileLock(file));
         lock.write(owner)?;
         Ok(lock)
     }
@@ -63,7 +63,7 @@ impl OwnerLock {
     pub(super) fn write(&self, owner: &WorkOwner) -> AppResult<()> {
         let bytes = serde_json::to_vec(owner)
             .map_err(|error| AppError::internal(format!("serialize owner record: {error}")))?;
-        let mut file = &self.0;
+        let mut file: &File = &self.0;
         file.set_len(0)?;
         std::io::Seek::rewind(&mut file)?;
         file.write_all(&bytes)?;
@@ -75,22 +75,23 @@ impl OwnerLock {
 /// The lock and record of an owner file whose writer is gone: it ran on this
 /// host, nothing holds its lock and its process no longer exists. None when
 /// the work may still be in use, or when that can't be proven.
-pub(super) fn claim_abandoned(path: &Path) -> Option<(File, WorkOwner)> {
+pub(super) fn claim_abandoned(path: &Path) -> Option<(FileLock, WorkOwner)> {
     let file = fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(path)
         .ok()?;
     file.try_lock().ok()?;
+    let lock = FileLock(file);
     let mut text = String::new();
-    (&file)
+    (&*lock)
         .take(MAX_OWNER_BYTES)
         .read_to_string(&mut text)
         .ok()?;
     let owner: WorkOwner = serde_json::from_str(&text).ok()?;
     // A lock alone can't prove much on filesystems that ignore locks, or for
     // a process on another computer that shares the folder.
-    (owner.host == host_name() && !process_alive(owner.pid)).then_some((file, owner))
+    (owner.host == host_name() && !process_alive(owner.pid)).then_some((lock, owner))
 }
 
 pub(super) fn host_name() -> String {
@@ -191,7 +192,7 @@ pub(super) fn reclaim_partial_copies(parent: &Path) {
 /// still open under another name, which would keep the folder in place. When
 /// something can't be removed, the record stays, so that a later command can
 /// claim the folder again and finish.
-pub(super) fn remove_claimed(path: &Path, lock: File) -> std::io::Result<()> {
+pub(super) fn remove_claimed(path: &Path, lock: FileLock) -> std::io::Result<()> {
     for entry in fs::read_dir(path)? {
         let entry = entry?;
         if entry.file_name() == OWNER_FILE {
@@ -230,7 +231,7 @@ pub(super) fn names_claimed_file(path: &Path, claimed: &File) -> std::io::Result
 
 /// Closes a claimed restore marker and removes it (see `remove_claimed`),
 /// unless the path names another file by now.
-pub(super) fn remove_claimed_marker(marker: &Path, lock: File) -> std::io::Result<bool> {
+pub(super) fn remove_claimed_marker(marker: &Path, lock: FileLock) -> std::io::Result<bool> {
     let Some(aside) = set_aside_claimed_marker(marker, &lock)? else {
         return Ok(false);
     };

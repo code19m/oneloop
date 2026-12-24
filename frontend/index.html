@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/styles/activity.css">
   <link rel="stylesheet" href="/styles/pool.css">
   <link rel="stylesheet" href="/styles/knowledge.css">
+  <link rel="stylesheet" href="/styles/search.css">
   <!-- Every module start-up imports, so the browser fetches them at once
        instead of one import level at a time. Low priority keeps them behind
        the stylesheets. tests/index.test.js keeps this list exact. -->
@@ -36,6 +37,7 @@
   <link rel="modulepreload" fetchpriority="low" href="/src/features/collaboration/controller.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/features/knowledge/controller.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/features/recovery/controller.js">
+  <link rel="modulepreload" fetchpriority="low" href="/src/features/search/controller.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/projection-reload.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/address.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/trusted-types.js">
@@ -76,7 +78,10 @@
   <link rel="modulepreload" fetchpriority="low" href="/src/data/activity-mapper.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/data/board-filters.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/data/inbox-mapper.js">
+  <link rel="modulepreload" fetchpriority="low" href="/src/data/matching.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/markup.js">
+  <link rel="modulepreload" fetchpriority="low" href="/src/app/icons.js">
+  <link rel="modulepreload" fetchpriority="low" href="/src/app/keys.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/rows.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/text-links.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/app/sortable.js">
@@ -85,6 +90,7 @@
   <link rel="modulepreload" fetchpriority="low" href="/src/features/checklist/checklist.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/features/files/file-views.js">
   <link rel="modulepreload" fetchpriority="low" href="/src/features/knowledge/model.js">
+  <link rel="modulepreload" fetchpriority="low" href="/src/features/search/results.js">
   <link rel="modulepreload" fetchpriority="low" href="/views/app/drag.js">
   <link rel="modulepreload" fetchpriority="low" href="/views/app/pool.js">
 </head>

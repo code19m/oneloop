@@ -11,8 +11,8 @@ npm --prefix e2e run test:smoke   # the @smoke journeys, in Chromium
 npm --prefix e2e test             # every journey, in all three browsers
 ```
 
-The Knowledge journeys also need `git` 2.31 or later and `openssl` on your
-`PATH`.
+The Knowledge and Search journeys also need `git` 2.31 or later and `openssl`
+on your `PATH`.
 
 `claude-plugin.spec.mjs` is the exception: it opens the Claude Code plugin's Sight
 page and needs no oneloop server.
@@ -36,13 +36,15 @@ refuses unknown `ONELOOP_` variables, so a shell that exports it can't run
 ## Layout
 
 - `journeys/` groups tests by what a user does: `startup`, `board`, `roadmap`,
-  `task`, `attachments`, `pool`, `inbox`, `knowledge`, `administration`,
-  `accessibility`, `dates` and `integrations` (MCP and OAuth clients). Tag a
-  journey `{ tag: '@smoke' }` when it guards a core path and stays fast.
+  `task`, `attachments`, `pool`, `inbox`, `search`, `knowledge`,
+  `administration`, `accessibility`, `dates` and `integrations` (MCP and OAuth
+  clients). Tag a journey `{ tag: '@smoke' }` when it guards a core path and
+  stays fast.
 - Journeys import `test`, `expect`, `command` and the helpers below from
-  `support/test.mjs`. The Knowledge journeys also use `support/git-server.mjs`,
-  a local HTTPS Git host that runs `git http-backend` with a self-signed
-  certificate from `openssl`.
+  `support/test.mjs`. The Knowledge and Search journeys take `test` from
+  `support/knowledge.mjs`, which connects a project to a repository on
+  `support/git-server.mjs`: a local HTTPS Git host that runs `git http-backend`
+  with a self-signed certificate from `openssl`.
 - `playwright.config.mjs` is the single configuration. Traces, screenshots and
   reports go to `target/e2e-results` and `target/e2e-report`.
 
@@ -95,10 +97,11 @@ refuses unknown `ONELOOP_` variables, so a shell that exports it can't run
 
 `screenshots.mjs` regenerates the images in `docs/src/assets/screenshots/`. It
 seeds a fictional project into `target/screenshots/`, serves it on a port from
-19950 to 19954, captures the Board, the Roadmap and a task page in Chromium,
-and stops the server. Like the journeys, it runs `target/debug/oneloop` unless
-`ONELOOP_TEST_BINARY` is set, so it needs no release build. It compresses the
-images with pngquant and oxipng when they are installed.
+19950 to 19954, captures the Board, Search, the Roadmap and a task page in
+Chromium, and stops the server. Like the journeys, it runs
+`target/debug/oneloop` unless `ONELOOP_TEST_BINARY` is set, so it needs no
+release build. It compresses the images with pngquant and oxipng when they are
+installed.
 
 ```sh
 cargo test --locked --all-targets --no-run

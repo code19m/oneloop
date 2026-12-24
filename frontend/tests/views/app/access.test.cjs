@@ -122,6 +122,24 @@ test('project Settings bound member rows, update loading state in place and sear
   assert.equal(d.querySelectorAll('.member-access-row').length, 1); assert.match(d.querySelector('.member-access-row').textContent, /Member 204/);
 });
 
+test('lists of people find a name without its accents, by its words in any order', () => {
+  const people = [['sm', 'Sofía Marín'], ['sl', 'Sofía Lund'], ['sb', 'Sofía Berg']].map(([id, name]) => ({ id, username: id, name, active: true, admin: false }));
+  const boot = route => bootApp({ route, media: () => true, actions: true, prepare: D => {
+    D.users.push(...people); D.projects.find(p => p.id === 'p1').members.push({ userId: 'sm', permissions: [] }, { userId: 'sl', permissions: [] });
+  } });
+  const find = (t, input, text, rows) => {
+    input.value = text; input.setSelectionRange(text.length, text.length); input.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+    return [...t.d.querySelectorAll(rows)].map(row => row.textContent.trim());
+  };
+  const settings = boot('settings'), board = boot('board'), task = boot('task/BIR-079');
+  assert.deepEqual(find(settings, settings.d.getElementById('member-search'), 'marin sof', '.member-person b'), ['Sofía Marín']);
+  settings.d.getElementById('select-addMember').click();
+  assert.deepEqual(find(settings, settings.d.querySelector('.pop-search'), 'BERG sof', '.pop-opt'), ['Sofía Berg · sb']);
+  board.d.querySelector('[data-filter-key="fAssignee"]').click();
+  assert.deepEqual(find(board, board.d.querySelector('.pop-search'), 'marin sof', '.pop-opt .l'), ['Sofía Marín']);
+  assert.deepEqual(find(task, task.d.getElementById('cmtIn'), '@marin', '.mention-picker strong'), ['Sofía Marín']);
+});
+
 test('Storage failures offer a local Retry and keep loaded usage after a background failure', async () => {
   let fail=true;
   const t=bootWithLayout('storage',{api:{storageUsage:async()=>{if(fail)throw Error('Unavailable');return {budgetBytes:1000,usedBytes:125,pendingDeletionBytes:25,highWatermarkBytes:800,lowWatermarkBytes:700,permanentBytes:100,temporaryBytes:0,projects:[],recentCleanup:[],cleanedRecords:0,reservedBytes:0};}}});

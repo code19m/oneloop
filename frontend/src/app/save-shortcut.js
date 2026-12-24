@@ -5,18 +5,7 @@
  * editing, as its own save would, and never download the page.
  */
 
-/**
- * Whether `event` is Ctrl or Command with `letter` and no other modifier. On a
- * layout without Latin letters, the key in the letter's place counts too; on
- * others that place can hold another letter, such as the Y of a German
- * keyboard, so only the letter counts.
- * @param {KeyboardEvent} event @param {string} letter a lowercase Latin letter
- */
-export function commandKey(event, letter) {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
-  const key = String(event.key).toLowerCase();
-  return key === letter || !/^[a-z]$/.test(key) && event.code === `Key${letter.toUpperCase()}`;
-}
+import { commandKey } from './keys.js';
 
 /** Press `button` as a click would, unless it is disabled. @param {Element|null} button */
 function press(button) {

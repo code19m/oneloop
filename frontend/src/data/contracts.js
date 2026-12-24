@@ -16,9 +16,9 @@
  * @typedef {{
  *   context:()=>LegacyContext, refresh:()=>void, toast:(message:string,kind?:string,options?:{action?:{label:string,run:()=>void}})=>void,
  *   acceptMoreBoard:ViewMethod, acceptMoreUsers:ViewMethod, askToDiscard:ViewMethod, clearAddress:ViewMethod,
- *   clearTaskSaving:ViewMethod, closeOverlays:ViewMethod, composerDraft:ViewMethod, confirm:ViewMethod, fieldError:ViewMethod,
- *   followAddress:ViewMethod, isRendering:ViewMethod, keepKnownFilters:ViewMethod, namePage:ViewMethod, nav:ViewMethod, noteTaskSaved:ViewMethod, noteTaskSaving:ViewMethod,
- *   offerUndo:ViewMethod, openModal:ViewMethod, openPeek:ViewMethod, openTask:ViewMethod, pageAfterSwitch:ViewMethod, prepareBlock:ViewMethod,
+ *   clearTaskSaving:ViewMethod, closeOverlays:ViewMethod, closePeek:ViewMethod, composerDraft:ViewMethod, confirm:ViewMethod, fieldError:ViewMethod,
+ *   followAddress:ViewMethod, isRendering:ViewMethod, keepKnownFilters:ViewMethod, keepsPage:(address:string)=>boolean, makeWay:()=>(()=>void), namePage:ViewMethod, nav:ViewMethod, noteTaskSaved:ViewMethod, noteTaskSaving:ViewMethod,
+ *   offerUndo:ViewMethod, openModal:ViewMethod, openPeek:ViewMethod, openSearch:ViewMethod, openTask:ViewMethod, pageAfterSwitch:ViewMethod, prepareBlock:ViewMethod,
  *   redrawDialog:ViewMethod, refreshAfterDialog:ViewMethod, refreshBackground:ViewMethod, refreshBoard:ViewMethod,
  *   refreshCounts:ViewMethod, refreshEpic:ViewMethod, refreshPool:ViewMethod, refreshProfileAccess:ViewMethod,
  *   refreshRoadmap:ViewMethod, refreshTask:ViewMethod, refreshTaskActivity:ViewMethod, refreshTaskChecklist:ViewMethod, refreshTaskDrafts:ViewMethod,

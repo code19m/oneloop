@@ -92,6 +92,12 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
     return JSON.stringify([data.session?.id,data.session?.userId,pageOf(location.hash,data.projects),context.view,context.projectId,context.taskId]);
   };
 
+  /** The epic panel reads after its page, whose answer says which epics there are. @param {Promise<any>} page @param {{background:boolean}} options */
+  async function withPanel(page,options){
+    const result=await page,panel=result?.stale?null:await getBridge()?.readPanel(options);
+    return panel?.stale?panel:result;
+  }
+
   return async function reloadProjection(scope={}){
     const app=getApp(),recovery=getRecovery();
     if(scope.background){
@@ -115,11 +121,8 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       // view come too, and an open epic drawer reads its tasks and activity again.
       const structure=scope.hints?.length&&scope.hints.every(hint=>['track','epic','milestone'].includes(hint.entityType));
       if(structure&&previous?.view==='roadmap'&&previous.projectId&&scope.projectId===previous.projectId&&data.projects.some((item)=>item.id===previous.projectId)){
-        const epic=scope.hints.some(hint=>hint.entityType==='epic'),options={background:!!scope.background};
-        const views=[epic?reads.roadmap(previous.projectId,options):reads.roadmapStructure(previous.projectId,options)];
-        if(epic&&previous.peek&&data.epics.some((item)=>item.id===previous.peek))views.push(reads.epic(previous.peek,options));
-        const results=await Promise.all(views);
-        return complete(results.find((result)=>result?.stale)??results[0]);
+        const options={background:!!scope.background};
+        return complete(scope.hints.some(hint=>hint.entityType==='epic')?await withPanel(reads.roadmap(previous.projectId,options),options):await reads.roadmapStructure(previous.projectId,options));
       }
       if(scope.viewOnly&&app&&previous?.projectId&&data.projects.some((item)=>item.id===previous.projectId)){
         // Hints of tasks, their blocks and checklists patch their cards. A
@@ -131,11 +134,8 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
           // which read those tasks again with their counts. An open epic
           // drawer lists tasks, so it reads them again too. A live read waits
           // for a Load more someone started instead of cancelling it.
-          const named=scope.hints?.every(hint=>['task','task_block'].includes(hint.entityType)&&!hint.respaced&&(hint.taskId??hint.entityId))?scope.hints.map(hint=>hint.taskId??hint.entityId):null;
-          const views=[named?reads.patchRoadmap(previous.projectId,named,{background:!!scope.background}):reads.roadmap(previous.projectId,{background:!!scope.background})];
-          if(previous.peek&&data.epics.some((item)=>item.id===previous.peek))views.push(reads.epic(previous.peek,{background:!!scope.background}));
-          const results=await Promise.all(views);
-          return complete(results.find((result)=>result?.stale)??results[0]);
+          const named=scope.hints?.every(hint=>['task','task_block'].includes(hint.entityType)&&!hint.respaced&&(hint.taskId??hint.entityId))?scope.hints.map(hint=>hint.taskId??hint.entityId):null,options={background:!!scope.background};
+          return complete(await withPanel(named?reads.patchRoadmap(previous.projectId,named,options):reads.roadmap(previous.projectId,options),options));
         }
       }
       let loaded,destinationError;
@@ -164,7 +164,7 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       // drawer and the loaded account pages.
       const windows=[];
       if(current.modal?.type==='pool'||current.modal?.poolId)windows.push(reads.pool(current.projectId,toWireScope(current.poolTab),false,undefined,readOptions));
-      if(current.peek&&data.epics.some((item)=>item.id===current.peek))windows.push(reads.epic(current.peek,readOptions));
+      if(bridge&&!found)windows.push(bridge.readPanel(readOptions));
       // Its error page went with that, so when the load fails, the page says so again. Retry reports its own failure.
       if(found)windows.push(bridge.loadCurrentRoute({reuseBootstrap:true,...readOptions}).catch((error)=>{if(scope.background)recovery?.handleRouteError(error);throw error;}));
       else if(current.view==='board'&&data.projects.some((item)=>item.id===current.projectId)){

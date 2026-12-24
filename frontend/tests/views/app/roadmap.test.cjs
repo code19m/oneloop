@@ -1,7 +1,7 @@
 // views/app.js: the Roadmap's lanes of tasks, its epics and milestones, zoom, scales and track moves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bootApp, withRuntime, settle, tick, waitFor } = require('../../support/dom.cjs');
+const { bootApp, withRuntime, deferred, settle, tick, waitFor } = require('../../support/dom.cjs');
 const { ApiError } = require('../../../src/data/api-client.js');
 
 /** Sep 28, 2026, 14:00 in the fixture's time zone, Asia/Tashkent: the fixture's today. */
@@ -236,12 +236,18 @@ test('done work shows as dots at the day it finished; the work of one cell of da
   assert.equal(list.querySelector('.rt-pop-list').getAttribute('aria-busy'), 'true');
   assert.equal(list.querySelector('.rt-pop-note').textContent, 'Loading…');
   assert.deepEqual(asked, [['p1', { track: 't2', epic: 'e5', kind: 'done', from: '2026-09-22', to: '2026-09-22' }]]);
-  answer({ items: ['BIR-057', 'BIR-056'].map(id => D.tasks.find(task => task.id === id)), total: 2 });
+  const work = { items: ['BIR-057', 'BIR-056'].map(id => D.tasks.find(task => task.id === id)), total: 2 };
+  answer(work);
   await tick();
   assert.deepEqual([...list.querySelectorAll('.tid')].map(el => el.textContent), ['BIR-057', 'BIR-056'], 'as read');
   assert.equal(list.querySelector('.rt-pop-list').getAttribute('aria-busy'), 'false');
   list.querySelector('.rt-pop-row').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(d.getElementById('roadmap-list'), null);
+  assert.equal(d.activeElement, count);
+  // Search takes the list's place, and gives focus back to the count.
+  count.click(); answer(work); await tick(); d.querySelector('#roadmap-list .rt-pop-row').focus();
+  w.App.openSearch(); assert.equal(d.getElementById('roadmap-list'), null);
+  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(d.activeElement, count);
   // At Weeks they are far enough apart to show apart, except the two of Sep 22.
   w.App.setRoadmapScale('weeks'); await nextFrame(w);
@@ -1328,6 +1334,127 @@ test('the epic drawer names its status, gives its dates, and offers New task to 
   viewer.A.openPeek('e5');
   assert.deepEqual([...viewer.d.querySelectorAll('.peek-actions button')].map(button => button.textContent), []);
   assert.equal(viewer.d.querySelector('.peek-actions .access-note').textContent, 'Read only');
+});
+
+test('an address opens the epic it names, the address names the epic that is open, and closing it leaves focus on the epic', async () => {
+  const t = boot('roadmap/BIR?scale=months&epic=e9', { actions: true });
+  await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
+  assert.equal(t.d.querySelector('.peek-title').textContent, 'Reading reminder service');
+  assert.deepEqual(t.reads.calls.filter(([name]) => name === 'epic').map(([, id]) => id), ['e9'], 'its tasks and activity come with the page');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e9');
+  t.A.dismissOverlays();
+  assert.equal(t.d.querySelector('.peek'), null);
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months');
+  assert.equal(t.d.activeElement.dataset.epic, 'e9');
+  const bar = t.d.querySelector('[data-epic="e5"]'); bar.focus(); bar.click();
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e5');
+  assert.equal(t.w.history.length, 1, 'in place, as with the scale');
+  // Another epic that opens in its place, as from Search, is the one to go back to.
+  await t.bridge.followLink('#/roadmap/BIR?epic=e9'); t.A.dismissOverlays();
+  assert.equal(t.d.activeElement.dataset.epic, 'e9');
+});
+
+test('an epic opened on its own Roadmap shows in place and keeps the scale, and Back closes only one that a link in the page opened', async () => {
+  const t = boot(undefined, { actions: true }), loads = [], canvas = t.d.querySelector('.rm-canvas'), title = () => t.d.querySelector('.peek-title')?.textContent;
+  // boot.js loads a page's data from here.
+  t.w.addEventListener('hashchange', () => loads.push(t.w.location.hash));
+  t.d.querySelector('.lane .kebab').click(); assert(t.d.querySelector('.menu'));
+  await t.bridge.followLink('#/roadmap/BIR?epic=e9');
+  assert.equal(title(), 'Reading reminder service'); assert.equal(t.d.querySelector('.menu'), null);
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e9'); assert.equal(t.w.history.length, 1);
+  t.A.dismissOverlays();
+  t.w.location.hash = '#/roadmap/BIR?epic=e5';
+  await waitFor(title, 'a link in the page, or an address typed by hand, opens the panel too');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months&epic=e5');
+  t.w.history.back();
+  await waitFor(() => !title(), 'Back closes the panel');
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months');
+  assert.deepEqual(loads, []); assert.equal(t.d.querySelector('.rm-canvas'), canvas, 'the Roadmap stays as it is');
+});
+
+test('an epic that this page has not heard of opens once the Roadmap is read, and is gone only when the Roadmap lacks it', async () => {
+  for (const route of ['roadmap/BIR?scale=months', 'board/BIR']) for (const exists of [true, false]) {
+    const name = `${route}, ${exists ? 'added elsewhere' : 'deleted'}`;
+    const t = boot(route, { actions: true, reads: { roadmap: async () => {
+      if (exists) t.D.epics.push({ id: 'new', trackId: t.D.tracks[0].id, title: 'Added elsewhere', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+      t.A.refreshRoadmap(); return { stale: false };
+    } } });
+    t.w.addEventListener('hashchange', () => void t.bridge.loadCurrentRoute());
+    await t.bridge.followLink('#/roadmap/BIR?scale=months&epic=new');
+    const toast = () => t.d.getElementById('toast-region').textContent;
+    await waitFor(() => t.d.querySelector('.peek') || toast(), name);
+    assert.equal(t.d.querySelector('.peek-title')?.textContent, exists ? 'Added elsewhere' : undefined, name);
+    assert.equal(toast().includes('This epic is no longer available'), !exists, name);
+    assert.equal(t.w.location.hash, `#/roadmap/BIR?scale=months${exists ? '&epic=new' : ''}`, name);
+  }
+});
+
+test('the panel of an epic that someone deletes closes and says so, and a dialog over it keeps what is typed', async () => {
+  const gone = async () => { throw new ApiError('Not found', { status: 404, code: 'not_found' }); };
+  for (const known of [true, false]) for (const dialog of [true, false]) {
+    let read = async () => ({ stale: false });
+    const t = boot(undefined, { actions: true, reads: { epic: (...args) => read(...args) } }), name = JSON.stringify({ known, dialog });
+    const toast = () => t.d.getElementById('toast-region').textContent;
+    t.A.openPeek('e9');
+    if (dialog) { t.A.openModal('epic', 'e9'); t.d.querySelector('.modal [name="title"]').value = 'Half a title'; }
+    // The page can hear of the deletion from its own read, or from the epic's.
+    if (known) read = gone; else t.D.epics.splice(t.D.epics.findIndex(epic => epic.id === 'e9'), 1);
+    assert.deepEqual(await t.bridge.readPanel({ background: true }), { stale: false }, name);
+    assert(toast().includes('This epic is no longer available'), name);
+    if (dialog) { assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title', name); t.A.closeOverlays(); }
+    assert.equal(t.d.querySelector('.peek,.modal'), null, name);
+    assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=months', name);
+  }
+});
+
+test('an epic, track or milestone that someone deletes while it is edited is not saved as a new one', async () => {
+  for (const [type, list, field] of [['epic', 'epics', 'title'], ['track', 'tracks', 'name'], ['milestone', 'milestones', 'name']]) {
+    const t = boot(undefined, { actions: true }), { id } = t.D[list][0];
+    t.A.openModal(type, id);
+    const input = t.d.querySelector(`.modal [name="${field}"]`); input.value = 'Changed';
+    t.D[list].splice(0, 1);
+    t.d.querySelector('.modal form').requestSubmit(); await settle();
+    assert.deepEqual(t.commands, [], type);
+    assert.equal(t.d.querySelector('.modal .ferr')?.textContent, `This ${type} is no longer available.`);
+    assert.equal(input.value, 'Changed', type);
+  }
+});
+
+test('an epic that the Roadmap still reads opens only once a dialog closes, and never on another project', async () => {
+  for (const next of ['dialog', 'project']) {
+    const roadmap = deferred(); let reads = 0;
+    const t = boot('board/BIR', { actions: true, reads: { roadmap: () => { reads++; return roadmap.promise; } } });
+    t.w.addEventListener('hashchange', () => void t.bridge.loadCurrentRoute());
+    await t.bridge.followLink('#/roadmap/BIR?epic=new');
+    await waitFor(() => reads, 'the Roadmap reads');
+    if (next === 'dialog') { t.A.openModal('epic'); t.d.querySelector('.modal [name="title"]').value = 'Half a title'; }
+    else t.A.selectProject('p2');
+    t.D.epics.push({ id: 'new', trackId: t.D.tracks[0].id, title: 'Added elsewhere', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+    roadmap.resolve({ stale: false }); await settle();
+    if (next === 'dialog') {
+      assert.equal(t.d.querySelector('.modal [name="title"]').value, 'Half a title');
+      t.A.closeOverlays(); assert.equal(t.d.querySelector('.peek-title').textContent, 'Added elsewhere');
+    } else {
+      assert.equal(t.w.location.hash, '#/roadmap/ONE'); assert.equal(t.d.querySelector('.peek'), null);
+      assert.doesNotMatch(t.d.getElementById('toast-region').textContent, /no longer available/);
+    }
+  }
+});
+
+test('an epic of a project that isn\'t loaded opens once it is, or says that it is gone', async () => {
+  for (const [id, title, toast] of [['x1', 'Release 1.0', ''], ['gone', null, 'This epic is no longer available']]) {
+    const t = boot(`roadmap/ONE?epic=${id}`, { reloadBootstrap: async () => {
+      t.D.bootstrapProjectId = 'p2';
+      t.D.tracks.push({ id: 'x', projectId: 'p2', name: 'Releases', order: 0 });
+      t.D.epics.push({ id: 'x1', trackId: 'x', title: 'Release 1.0', desc: '', state: 'active', start: '2026-09-01', end: null, done: 0, total: 0, revision: 1 });
+      return { stale: false };
+    } });
+    assert.equal(t.d.querySelector('.peek'), null); assert.equal(t.w.location.hash, `#/roadmap/ONE?epic=${id}`);
+    await t.bridge.loadCurrentRoute({ reuseBootstrap: true });
+    assert.equal(t.d.querySelector('.peek-title')?.textContent ?? null, title);
+    assert(t.d.getElementById('toast-region').textContent.includes(toast));
+    assert.equal(t.w.location.hash, title ? '#/roadmap/ONE?epic=x1' : '#/roadmap/ONE');
+  }
 });
 
 test('Edit epic says that its tasks move with it to another track', () => {

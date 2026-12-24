@@ -109,11 +109,11 @@ test('Profile access refreshes keep the password field and focus', () => {
   t.A.refreshProfileAccess();assert.equal(input.value,'not submitted');assert.equal(t.d.activeElement,input);
 });
 
-test('a same-route hash change keeps Board search focus while other routes still navigate', () => {
+test('a same-route hash change keeps focus in the Board filter while other routes still navigate', () => {
   const t=boot('task/BIR-079');t.A.nav('board');
-  const boardURL=t.w.location.href,search=t.d.querySelector('[aria-label="Search tasks"]');search.value='UIA';search.focus();
+  const boardURL=t.w.location.href,search=t.d.querySelector('[aria-label="Filter tasks"]');search.value='UIA';search.focus();
   t.w.dispatchEvent(new t.w.HashChangeEvent('hashchange',{newURL:boardURL}));
-  assert.equal(t.d.activeElement,search);assert.equal(t.d.querySelector('[aria-label="Search tasks"]'),search);
+  assert.equal(t.d.activeElement,search);assert.equal(t.d.querySelector('[aria-label="Filter tasks"]'),search);
   t.A.refreshBoard();assert.equal(t.d.activeElement,search);
   t.w.location.hash='#/profile';t.w.dispatchEvent(new t.w.HashChangeEvent('hashchange',{newURL:t.w.location.href}));
   assert(t.d.querySelector('.profile-access'),'external hash should still navigate');

@@ -3,6 +3,7 @@
    member list. */
 
 import { UIMotion } from '../../src/app/motion.js';
+import { matchesText } from '../../src/data/matching.js';
 import { field, selectHtml } from './controls.js';
 import { I, UIAction, avatarHtml, esc, formatInstant, setHTML } from './format.js';
 import { App, D, knowledge, me, project, recovery, state, userById, userHandle, visibleProjects } from './model.js';
@@ -78,8 +79,7 @@ export function renderSettings() {
   const members = (p.members || []).map((record) => ({ record, user: userById(record.userId) })).filter((x) => x.user);
   const memberIds = new Set((p.members || []).map((member) => member.userId));
   const candidates = D.users.filter((u) => u.active && !memberIds.has(u.id));
-  const query=memberWindow.query.toLowerCase();
-  const matching=members.filter(({user})=>!query||`${user.name} ${userHandle(user)}`.toLowerCase().includes(query));
+  const {query}=memberWindow,matching=members.filter(({user})=>matchesText(query,user.name,userHandle(user)));
   return `<div class="settings settings-wide">
     <div class="section">
       <h2>Project</h2>

@@ -1,0 +1,74 @@
+/* Search: one window over any page. Its layer is openDialog's, as a confirmation's is. */
+.search-layer .confirmation-wrap { align-items:flex-start; padding:min(14vh,120px) 12px 16px; pointer-events:none; }
+.search-dialog { display:flex; flex-direction:column; width:min(680px,100%); max-height:min(620px,100%); overflow:hidden; border:1px solid var(--line-strong); border-radius:var(--radius-lg); background:var(--surface-glass); backdrop-filter:blur(var(--glass-blur)) saturate(110%); -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(110%); box-shadow:var(--shadow-modal); pointer-events:auto; }
+.search-field { display:flex; align-items:center; gap:12px; flex-shrink:0; padding:0 18px; color:var(--ink-faint); }
+.search-field svg { flex-shrink:0; width:18px; height:18px; }
+.search-field input { flex:1; min-width:0; height:56px; padding:0; border:0; outline:0; background:none; color:var(--ink); font:inherit; font-size:var(--text-heading); }
+.search-field input::placeholder { color:var(--ink-ghost); }
+.search-field input::-webkit-search-cancel-button { -webkit-appearance:none; display:none; }
+.search-field .btn { display:none; margin-inline:-8px; }
+
+/* The results scroll, and a failure stays in view below them. The groups carry
+   the padding, so that only a press on the scrollbar reaches the list itself. */
+.search-results { display:flex; flex-direction:column; min-height:0; border-top:1px solid var(--line); }
+.search-results > * { flex-shrink:0; }
+.search-options { position:relative; flex-shrink:1; overflow-y:auto; overscroll-behavior:contain; }
+/* Rows that answer an older query step back, and stay readable. */
+.search-results[aria-busy="true"],.search-group[inert] { --ink:var(--ink-muted); }
+.search-results[aria-busy="true"] mark,.search-group[inert] mark { background:none; }
+.search-hit-title b,.search-hit mark { transition:color var(--motion-normal) var(--ease-out),background var(--motion-normal) var(--ease-out); }
+.search-group { padding:6px 8px; }
+.search-group:last-child { padding-bottom:10px; }
+.search-group + .search-group,.search-options + .search-group { border-top:1px solid var(--line-soft); }
+.search-group-name { display:flex; align-items:baseline; gap:7px; padding:8px 10px 5px; font-size:var(--text-sm); font-weight:500; color:var(--ink-muted); }
+.search-group-name span { font-size:var(--text-xs); font-weight:400; font-variant-numeric:tabular-nums; color:var(--ink-faint); }
+/* The project that the group is from stands where a row says it, away from the count. */
+.search-group-name em { margin-left:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; font-style:normal; font-weight:400; color:var(--ink-faint); }
+/* Where the keys scroll to: a group's name comes with its first row, and the last row keeps off the edge. */
+.search-hit,.search-more { scroll-margin:8px 0 12px; }
+.search-group-name + .search-hit { scroll-margin-top:48px; }
+
+/* What a one-line row holds is centered in it. A title always shows whole. */
+.search-hit { display:grid; grid-template-columns:18px minmax(0,1fr) auto; column-gap:12px; align-items:baseline; align-content:center; min-height:40px; padding:8px 10px; border-radius:var(--radius-sm); color:var(--ink); text-decoration:none; }
+.search-hit[aria-selected="true"],.search-more[aria-selected="true"] { background:var(--fill-selected); }
+/* The faintest grey is too faint to read on the selection. */
+.search-hit[aria-selected="true"] { --ink-faint:var(--ink-muted); }
+.search-hit-icon,.search-hit-icon .knowledge-file-mark { display:flex; align-items:center; justify-content:center; width:18px; height:18px; color:var(--ink-muted); }
+.search-hit-icon { align-self:start; margin-top:3px; }
+.search-hit-icon svg { width:15px; height:15px; }
+.search-hit-icon .knowledge-file-mark svg { width:18px; height:18px; }
+.search-hit-title { display:flex; align-items:baseline; gap:10px; min-width:0; }
+.search-hit-title .mono { flex-shrink:0; min-width:58px; font-size:var(--text-xs); color:var(--ink-faint); }
+.search-hit-title b { overflow-wrap:anywhere; unicode-bidi:isolate; font-size:var(--text-body); font-weight:500; }
+.search-hit-title.done b { color:var(--ink-muted); }
+.search-hit-where { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; font-size:var(--text-sm); color:var(--ink-faint); }
+.search-hit-text { display:flex; gap:6px; grid-column:2/-1; min-width:0; margin-top:2px; white-space:nowrap; font-size:var(--text-label); color:var(--ink-muted); }
+.search-hit-text > * { overflow:hidden; text-overflow:ellipsis; }
+/* What the excerpt is from never pushes the first match out of the row. */
+.search-hit-text i { flex-shrink:0; max-width:40%; font-style:normal; color:var(--ink-faint); }
+.search-hit mark { border-radius:3px; background:var(--fill-selected); color:var(--ink); font-weight:600; }
+.search-more { display:flex; align-items:center; min-height:36px; padding:0 10px 0 40px; border-radius:var(--radius-sm); font-size:var(--text-label); color:var(--ink-muted); cursor:pointer; }
+
+/* In place of results: placeholders, no results, and a failure. */
+.search-hit .skeleton { height:14px; }
+.search-empty { display:flex; flex-direction:column; align-items:center; gap:14px; padding:44px 16px; text-align:center; font-size:var(--text-body); color:var(--ink); overflow-wrap:anywhere; }
+.search-failed { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:40px; padding:0 10px; font-size:var(--text-label); color:var(--ink-muted); }
+
+/* A phone gives the window the whole screen, and a title all of its row's width. The key and the project or folder come under it. */
+@media (max-width:600px) {
+  .search-layer .confirmation-wrap { padding:0; }
+  .search-dialog { width:100%; height:100%; max-height:none; border:0; border-radius:0; background:var(--surface-canvas); backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none; }
+  .search-field { padding:0 14px; }
+  .search-field input { font-size:var(--text-body); }
+  .search-field .btn { display:inline-flex; }
+  .search-group { padding-inline:4px; }
+  .search-hit { grid-template-columns:18px auto minmax(0,1fr); min-height:48px; }
+  .search-hit-title { display:contents; }
+  .search-hit-title b,.search-hit .skeleton + .skeleton { grid-column:2/-1; }
+  .search-hit-title .mono,.search-hit-where { grid-area:2/2; min-width:0; margin-top:2px; }
+  .search-hit-where { grid-column-end:-1; max-width:none; }
+  .search-hit-title:has(.mono) + .search-hit-where { grid-column:3; }
+  .search-more { min-height:44px; }
+}
+@media (prefers-reduced-transparency:reduce) { .search-dialog { background:var(--surface-raised); backdrop-filter:none; -webkit-backdrop-filter:none; } }
+@media (forced-colors:active) { .search-hit[aria-selected="true"],.search-more[aria-selected="true"] { outline:2px solid Highlight; outline-offset:-2px; } }

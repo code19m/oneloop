@@ -68,8 +68,38 @@ test('opening a notification scrolls only the task page and targets its comment'
   t.w.App.openNotification('n1');
   assert.deepEqual([t.commands[0].operation, t.commands[0].payload], ['inbox.markRead', { notificationId: 'n1' }]);
   t.commands[0].resolve({ entities: [], events: [] }); await settle();
-  assert.equal(t.w.location.hash, '#/task/BIR-064'); assert(t.d.querySelector('[data-comment="bir-064-comment-1"]'));
+  assert.equal(t.w.location.hash, '#/task/BIR-064?comment=bir-064-comment-1'); assert(t.d.querySelector('[data-comment="bir-064-comment-1"]'));
   assert(jumpScrollers.length > 0); assert(jumpScrollers.every(el => el.classList.contains('task-page')));
+});
+
+/** What the server sends of a card event of BIR-064. */
+const cardEvent = (id, more) => ({ card: { id, eventType: 'task.created', actorUserId: 'robin', actorName: 'Robin Vale', createdAt: 1700000000, ...more } });
+
+test('opening a notification about a block reason leads to it once the page has it', async () => {
+  const visits = [{ place: 'queue', entries: [cardEvent('a1'), cardEvent('a2', { eventType: 'task.blocked', after: { reason: 'No printer' }, metadata: { blockId: 'b1' } })] }];
+  let reads = 0;
+  const t = bootApp({ route: 'inbox', api: {
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }), taskActivity: async () => { reads++; return { visits }; },
+  } });
+  t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
+  t.w.App.openNotification('n1');
+  await waitFor(() => t.d.activeElement.dataset.feedKey === 'event-a2', 'the block takes focus');
+  assert(t.d.activeElement.textContent.includes('No printer')); assert.equal(reads, 1);
+  assert.equal(t.w.location.hash, '#/task/BIR-064');
+});
+
+test('a notification about a block reason that nothing tells of any more says so, and doesn\'t go on asking', async () => {
+  let reads = 0;
+  const t = bootApp({ route: 'inbox', api: {
+    comments: async () => ({ items: [], nextCursor: null }), attachments: async () => ({ items: [] }),
+    taskActivity: async () => { reads++; return reads > 9 ? new Promise(() => {}) : { visits: [{ place: 'queue', entries: [cardEvent('a1')] }] }; },
+  } });
+  t.answer('inbox', inboxPage([notice('n1', { eventType: 'task.blocked', blockId: 'b1', readAt: 1 })])); await settle();
+  t.w.App.openNotification('n1');
+  await waitFor(() => t.d.getElementById('toast-region').textContent.includes('This item is no longer available'), 'oneloop says so');
+  await settle(); await settle();
+  // The visit's own read, then one for the reason.
+  assert.equal(reads, 2);
 });
 
 test('Storage shows the capacity meter, instance totals and a row per project', async () => {

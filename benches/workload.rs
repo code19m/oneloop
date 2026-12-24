@@ -46,9 +46,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return outbox_burst(small).await;
     }
     let (tasks, events, clients, rounds) = if small {
-        (1_000, 10_000, 10, 13)
+        (1_000, 10_000, 10, 14)
     } else {
-        (100_000, 1_000_000, 100, 13)
+        (100_000, 1_000_000, 100, 14)
     };
     // Cargo's scratch folder inside the target directory, wherever that is.
     let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))?;
@@ -538,7 +538,12 @@ async fn exercise(
                 format!("/api/tasks/task-{client}/activity"),
             ),
             11 => ("delete", "/api/commands".to_owned()),
-            _ => ("board_view", "/api/projects/project/board-view".to_owned()),
+            12 => ("board_view", "/api/projects/project/board-view".to_owned()),
+            // Both words are in every title, so every task matches.
+            _ => (
+                "search_projects",
+                "/api/search?query=bench%20task&projectId=project&limit=5".to_owned(),
+            ),
         };
         let ordering_permit = if matches!(kind, "move" | "delete") {
             Some(ordering.acquire().await.expect("workload ordering gate"))

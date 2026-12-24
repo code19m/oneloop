@@ -1,6 +1,7 @@
 //! Removes expired transient rows, such as old sessions and used OAuth
-//! codes, a batch at a time. Audit history is never removed.
-use rusqlite::params;
+//! codes, and the words of deleted texts from the search index, a batch at a
+//! time. Audit history is never removed.
+use rusqlite::{Connection, params};
 
 use crate::{AppResult, Db};
 
@@ -78,10 +79,49 @@ pub async fn prune_transient_state(db: &Db, now: i64) -> AppResult<bool> {
     .await
 }
 
+/// Pages of the search index rewritten in one step, so other writes wait only
+/// shortly, and the most steps of one pass, which are enough for 800 MB.
+const INDEX_PAGES: i64 = 200;
+const INDEX_STEPS: usize = 1000;
+
+/// Rewrites the search index without the words of deleted texts and of texts
+/// before they were edited. No search finds them, but the index keeps them
+/// until it rewrites the part of itself that has them. When other writes cut a
+/// pass short, the next one does the rest.
+pub async fn clean_search_index(db: &Db) -> AppResult<()> {
+    for pages in index_steps(INDEX_PAGES) {
+        let more = db
+            .delivery_transaction(move |tx| rewrite_index_pages(tx, pages))
+            .await?;
+        if !more {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// What each step of a pass asks for. A negative number begins to rewrite the
+/// whole index. A positive one goes on, also after other writes, where another
+/// negative one begins again.
+fn index_steps(pages: i64) -> impl Iterator<Item = i64> {
+    std::iter::once(-pages).chain(std::iter::repeat_n(pages, INDEX_STEPS - 1))
+}
+
+/// Returns whether there was something to rewrite.
+fn rewrite_index_pages(connection: &Connection, pages: i64) -> AppResult<bool> {
+    let before = connection.total_changes();
+    connection.execute(
+        "INSERT INTO search_index(search_index,rank) VALUES('merge',?1)",
+        [pages],
+    )?;
+    // The command itself counts as one change.
+    Ok(connection.total_changes() - before > 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{migrated_connection, query_plan};
+    use crate::db::{migrated_connection, migrated_db, query_plan};
 
     #[test]
     fn indexed_prunes_read_their_retention_indexes() {
@@ -97,5 +137,75 @@ mod tests {
             }
         }
         assert_eq!(checked, 3, "a prune of an indexed table was not found");
+    }
+
+    #[tokio::test]
+    async fn words_of_deleted_texts_leave_the_search_index_while_others_write() {
+        fn add_task(connection: &Connection, number: i64, title: &str) -> AppResult<()> {
+            connection.execute(
+                "INSERT INTO tasks(id,project_id,track_id,task_number,task_key,title,position,created_at,updated_at)
+                 VALUES(?1,'p','t',?1,'ONE-'||?1,?2,?1,1,1)",
+                params![number, title],
+            )?;
+            Ok(())
+        }
+        // Searches leave deleted texts out, so only the index itself tells. It
+        // drops the letters that a word shares with the one before it.
+        fn holds(connection: &Connection, letters: &str) -> bool {
+            connection
+                .query_row(
+                    "SELECT count(*)>0 FROM search_index_data WHERE instr(block,CAST(?1 AS BLOB))>0",
+                    [letters],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        }
+        let (_root, db) = migrated_db();
+        db.run(|connection| {
+            connection.execute_batch(
+                "INSERT INTO projects(id,name,task_prefix,created_at,updated_at) VALUES('p','Project','ONE',1,1);
+                 INSERT INTO tracks(id,project_id,name,position,created_at,updated_at) VALUES('t','p','Track',0,1,1);",
+            )?;
+            // An index of many pages, rewritten before.
+            let tx = connection.transaction()?;
+            add_task(&tx, 1, "Zebra crossing")?;
+            for number in 2..500 {
+                let word =
+                    |place| format!("{:x}", (number * 8 + place) * 2_654_435_761 % (1 << 32));
+                let words: Vec<_> = (0..8).map(word).collect();
+                add_task(&tx, number, &words.join(" "))?;
+            }
+            tx.commit()?;
+            while rewrite_index_pages(connection, -INDEX_PAGES)? {}
+            connection.execute("UPDATE tasks SET title='Zebra' WHERE id='1'", [])?;
+            assert!(holds(connection, "ossing"));
+            let mut steps = 0;
+            for pages in index_steps(4) {
+                if !rewrite_index_pages(connection, pages)? {
+                    break;
+                }
+                steps += 1;
+                if steps == 1 {
+                    for number in 1000..1003 {
+                        add_task(connection, number, "Short note")?;
+                    }
+                }
+            }
+            assert!(!holds(connection, "ossing"));
+            assert!(steps > 2, "the index has too few pages for steps");
+            connection.execute("UPDATE tasks SET title='Horse' WHERE title='Short note'", [])?;
+            assert!(holds(connection, "note"));
+            Ok(())
+        })
+        .await
+        .unwrap();
+        clean_search_index(&db).await.unwrap();
+        db.run(|connection| {
+            assert!(!holds(connection, "note"));
+            assert!(holds(connection, "orse"));
+            Ok(())
+        })
+        .await
+        .unwrap();
     }
 }

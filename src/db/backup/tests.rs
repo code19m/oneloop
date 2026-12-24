@@ -153,19 +153,6 @@ fn plant(path: &Path, owner: &WorkOwner) {
     fs::write(path, serde_json::to_vec(owner).unwrap()).unwrap();
 }
 
-/// Retries `step` for up to two seconds until it reports success. A process
-/// that another test starts holds a copy of every lock this process holds
-/// until the child runs its program, so a lock released here can stay taken
-/// for a moment. Backup and restore start no processes.
-fn soon(mut step: impl FnMut() -> bool) -> bool {
-    (0..200).any(|_| {
-        step() || {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            false
-        }
-    })
-}
-
 #[test]
 fn only_a_writer_that_is_gone_from_this_host_gives_up_its_work() {
     let root = tempfile::tempdir().unwrap();
@@ -184,7 +171,7 @@ fn only_a_writer_that_is_gone_from_this_host_gives_up_its_work() {
         "the writer still holds its lock"
     );
     drop(writer);
-    assert!(soon(|| claim_abandoned(&record).is_some()));
+    assert!(claim_abandoned(&record).is_some());
     plant(&record, &owner("backup", std::process::id()));
     assert!(claim_abandoned(&record).is_none(), "the process still runs");
     let mut elsewhere = owner("backup", gone);
@@ -276,10 +263,8 @@ fn a_cleanup_that_stops_halfway_keeps_the_record_for_another_try() {
         );
     }
     unlock();
-    assert!(soon(|| {
-        reclaim_partial_copies(root.path());
-        copies.iter().all(|(copy, _)| !copy.exists())
-    }));
+    reclaim_partial_copies(root.path());
+    assert!(copies.iter().all(|(copy, _)| !copy.exists()));
 }
 
 #[test]
@@ -301,12 +286,8 @@ fn a_restore_removes_only_the_marker_it_claimed() {
     );
     // The marker this restore claimed goes.
     plant(&marker, &owner("restore", exited_pid()));
-    let mut claimed = None;
-    assert!(soon(|| {
-        claimed = claim_abandoned(&marker);
-        claimed.is_some()
-    }));
-    assert!(remove_claimed_marker(&marker, claimed.unwrap().0).unwrap());
+    let (lock, _) = claim_abandoned(&marker).unwrap();
+    assert!(remove_claimed_marker(&marker, lock).unwrap());
     assert!(!marker.exists());
 }
 
@@ -333,12 +314,8 @@ fn a_claimed_marker_leaves_its_path_before_its_lock_is_released() {
     // Removing a claimed marker leaves nothing behind.
     fs::remove_file(&marker).unwrap();
     plant(&marker, &owner("restore", exited_pid()));
-    let mut claimed = None;
-    assert!(soon(|| {
-        claimed = claim_abandoned(&marker);
-        claimed.is_some()
-    }));
-    assert!(remove_claimed_marker(&marker, claimed.unwrap().0).unwrap());
+    let (lock, _) = claim_abandoned(&marker).unwrap();
+    assert!(remove_claimed_marker(&marker, lock).unwrap());
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
 

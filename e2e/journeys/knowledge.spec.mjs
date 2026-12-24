@@ -2,14 +2,11 @@
 // host by the real `git` program, then read, searched and previewed.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { test as base, expect, openApp, command, scan } from '../support/test.mjs';
-import { startGitServer } from '../support/git-server.mjs';
+import { expect, openApp, command, scan } from '../support/test.mjs';
+import { test, connected } from '../support/knowledge.mjs';
 
 const png = readFileSync(new URL('../../frontend/icons/icon-192.png', import.meta.url));
 const pdf = readFileSync(new URL('../support/fixtures/document.pdf', import.meta.url));
-const scratch = fileURLToPath(new URL('../../target/e2e-instances/', import.meta.url));
 
 const handbook = {
   'docs/README.md': '# Handbook\n\nStart with [onboarding](guides/onboarding.md).\n\n![Logo](logo.png)\n\n## Setup\n\nInstall the tools.\n',
@@ -20,27 +17,6 @@ const handbook = {
   'docs/brand-kit.zip': Buffer.from('PK\u0005\u0006' + '\0'.repeat(18), 'latin1'),
   'src/main.rs': 'fn main() {}\n',
 };
-
-const test = base.extend({
-  gitHost: [async ({}, use) => {
-    await mkdir(scratch, { recursive: true });
-    const directory = await mkdtemp(`${scratch}git-`);
-    const host = await startGitServer(directory);
-    try { await use(host); } finally { await host.close(); await rm(directory, { recursive: true, force: true }); }
-  }, { scope: 'worker' }],
-  // The server trusts the Git host's certificate as it would a private authority's.
-  instanceEnvironment: async ({ gitHost }, use) => use({ GIT_SSL_CAINFO: gitHost.caFile }),
-});
-
-/** Connect through the API and wait for the first sync. */
-async function connected(instance, gitHost, files = handbook) {
-  const name = `handbook-${randomUUID().slice(0, 8)}`;
-  const url = await gitHost.repository(name, files);
-  const projectId = instance.projects[0].project.id;
-  await command(instance.api, 'knowledge.connect', { projectId, url, branch: 'main', folder: 'docs' });
-  await expect.poll(async () => (await (await instance.api.get(`/api/projects/${projectId}/knowledge`)).json()).state, { timeout: 30_000 }).toBe('ready');
-  return { name, projectId };
-}
 
 test('heading links scroll into view in the inline Knowledge reader and full view', async ({ page, instance, gitHost }) => {
   const guide = '# Guide\n\n[Jump to final section](#final-section)\n\n'
@@ -125,7 +101,7 @@ test('synced HTML stays sandboxed, PDFs and images preview inline, and other fil
   allowedConsoleErrors.push(/Content Security Policy|Content-Security-Policy|content security policy|violates.*policy|sandbox|Sandbox|Blocked script/i);
   const outside = [];
   context.on('request', request => { if (request.url().startsWith('https://outside.invalid')) outside.push(request); });
-  const { projectId } = await connected(instance, gitHost);
+  const { projectId } = await connected(instance, gitHost, handbook);
   await openApp(page, instance, `knowledge/${projectId}/blob/examples/page.html`);
   const card = page.locator('.knowledge-preview');
   await expect(card.locator('.html-preview')).toHaveAttribute('sandbox', '');
@@ -147,7 +123,7 @@ test('synced HTML stays sandboxed, PDFs and images preview inline, and other fil
 });
 
 test('a failed sync keeps the last files readable until an administrator retries', async ({ page, instance, gitHost }) => {
-  const { name, projectId } = await connected(instance, gitHost);
+  const { name, projectId } = await connected(instance, gitHost, handbook);
   gitHost.unavailable(name);
   await command(instance.api, 'knowledge.sync', { projectId });
   await expect.poll(async () => (await (await instance.api.get(`/api/projects/${projectId}/knowledge`)).json()).state, { timeout: 30_000 }).toBe('failed');

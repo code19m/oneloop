@@ -54,6 +54,10 @@ test('light focus ring clears 3:1 on white, sidebar, controls and selected navig
   for(const surface of ['#ffffff','#f2f2f2','#f1f1f1','#e2e2e2'])assert(contrast(ring,surface)>=3,`${ring} on ${surface}`);
 });
 
+test('Search has no styles by ID, which the copy that fades out after it closes doesn\'t keep',()=>{
+  assert.doesNotMatch(stylesheet('search').replace(/\{[^{}]*\}/g,'{}'),/#[a-z]/i);
+});
+
 test('stylesheets read only custom properties that something defines',()=>{
   // Templates and scripts set a few on elements, such as a Roadmap bar's --d.
   const scripts=['views','src'].flatMap(folder=>readdirSync(new URL(`../../${folder}`,import.meta.url),{recursive:true}).filter(file=>file.endsWith('.js')).map(file=>read(`../../${folder}/${file}`))).join('\n');

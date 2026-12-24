@@ -6,10 +6,10 @@
 // The script seeds a fictional team project through the real CLI and HTTP API
 // into a disposable data directory under target/screenshots/, then moves the
 // seeded timestamps into the past so the history reads like two weeks of work.
-// It serves the result on a local port, captures the Board, the Roadmap and a
-// task page in Chromium, and stops the server. Dates are relative to today, so
-// the pictures always look current. pngquant and oxipng compress the images
-// when they are installed.
+// It serves the result on a local port, captures the Board, Search, the Roadmap
+// and a task page in Chromium, and stops the server. Dates are relative to
+// today, so the pictures always look current. pngquant and oxipng compress the
+// images when they are installed.
 //
 // It runs target/debug/oneloop, as the journeys do; a debug build serves the web
 // client from disk. Set ONELOOP_TEST_BINARY to use another build. CI does not run
@@ -344,6 +344,8 @@ async function backdate(log) {
   const shifts = log.slice(0, -1).map((entry, i) => ({ from: entry.start, to: log[i + 1].start, by: entry.start - (now - entry.ago) }));
   const shifted = column => `CASE ${shifts.map(({ from, to, by }) => `WHEN ${column} >= ${from} AND ${column} < ${to} THEN ${column} - ${by}`).join(' ')} ELSE ${column} END`;
   const db = new DatabaseSync(join(dataDir, 'oneloop.sqlite3'));
+  // The triggers that index texts name these functions of the server. No text changes here, so they never call them.
+  for (const name of ['oneloop_fold', 'oneloop_words']) db.function(name, text => text);
   try {
     db.exec('BEGIN');
     for (const { name: table } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {
@@ -389,6 +391,14 @@ async function capture(browser, url, password, taskKey) {
 
   const shots = {
     board: { route: 'board', ready: '.col .card' },
+    search: {
+      route: 'board', ready: '.col .card', size: { width: 960, height: 600 },
+      arrange: async () => {
+        await page.keyboard.press('Control+K');
+        await page.locator('.search-field input').fill('card');
+        await page.locator('a.search-hit').first().waitFor();
+      },
+    },
     // The Roadmap opens at the scale that fits the work, with that work in view.
     roadmap: { route: 'roadmap', ready: '.rt-body .rt-bar' },
     task: {
@@ -404,6 +414,7 @@ async function capture(browser, url, password, taskKey) {
   };
   const files = [];
   for (const [name, shot] of Object.entries(shots)) {
+    await page.setViewportSize(shot.size ?? VIEWPORT);
     await page.goto(`${url}/#/${shot.route}`);
     await page.locator('.sidebar').waitFor();
     await page.locator(shot.ready).first().waitFor();
@@ -420,7 +431,7 @@ async function capture(browser, url, password, taskKey) {
 /** Compress with pngquant and oxipng when they are installed; otherwise keep the originals. */
 function optimize(file) {
   const installed = tool => spawnSync(tool, ['--version'], { stdio: 'ignore' }).status === 0;
-  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-98', '--output', file, file]);
+  if (installed('pngquant')) spawnSync('pngquant', ['--force', '--skip-if-larger', '--strip', '--quality=85-100', '--output', file, file]);
   if (installed('oxipng')) spawnSync('oxipng', ['--opt', '4', '--strip', 'safe', file]);
 }
 

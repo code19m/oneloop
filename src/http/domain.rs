@@ -14,8 +14,8 @@ use crate::{
     domain::{
         BoardCounts, BoardQuery, BoardView, BoardViewQuery, BootstrapQuery, LanesQuery, ListKind,
         NameGroup, Page, PageQuery, PoolItemView, PoolQuery, RoadmapDays, RoadmapList,
-        RoadmapListQuery, RoadmapView, RoadmapWindow, TaskActivity, TaskFilter, TaskStatus,
-        TaskView,
+        RoadmapListQuery, RoadmapView, RoadmapWindow, SearchQuery, SearchResults, TaskActivity,
+        TaskFilter, TaskStatus, TaskView,
     },
     error::AppResult,
 };
@@ -25,6 +25,7 @@ use crate::{
 pub(crate) fn read_router() -> Router<AppState> {
     Router::new()
         .route("/api/bootstrap", get(bootstrap))
+        .route("/api/search", get(search))
         .route("/api/projects/{project_id}/board", get(board))
         .route("/api/projects/{project_id}/board-view", get(board_view))
         .route("/api/projects/{project_id}/counts", get(board_counts))
@@ -168,6 +169,14 @@ async fn bootstrap(
         },
     };
     state.domain.bootstrap(&actor, query).await.map(Json)
+}
+
+async fn search(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    ApiQuery(query): ApiQuery<SearchQuery>,
+) -> AppResult<Json<SearchResults>> {
+    state.domain.search(&actor, query).await.map(Json)
 }
 
 async fn board(
