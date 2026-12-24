@@ -22,7 +22,7 @@ use crate::{
     build_info,
     clock::unix_now,
     config::normalize_path,
-    db::{DataLayout, integrity_check, migration, open_connection, sync_directory},
+    db::{DataLayout, FileLock, integrity_check, migration, open_connection, sync_directory},
     error::{AppError, AppResult},
 };
 
@@ -93,7 +93,7 @@ fn create_backup_inner(
     layout: &DataLayout,
     destination: &Path,
     source_connection: &Connection,
-    data_lock: Option<File>,
+    data_lock: Option<FileLock>,
 ) -> AppResult<PathBuf> {
     let destination = absolute_path(destination)?;
     let data_root = absolute_path(layout.root())?;

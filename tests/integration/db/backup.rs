@@ -64,7 +64,9 @@ async fn file_maintenance_removes_the_links_an_interrupted_backup_left() {
     running.lock().unwrap();
     files.reconcile().await.unwrap();
     assert!(pins.join("deleted-meanwhile").exists());
-    drop(running);
+    // Closing the file would leave the lock to a program that another test is
+    // starting.
+    running.unlock().unwrap();
     files.reconcile().await.unwrap();
     assert!(!pins.exists());
 }

@@ -88,6 +88,19 @@ fn report_database_lock_holder() {
     }
 }
 
+#[test]
+fn a_lock_ends_with_its_guard_while_another_program_starts() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = DataLayout::new(root.path());
+    let lock = layout.try_backup_lock().unwrap().unwrap();
+    // What a program that is being started holds until it runs.
+    let copy = lock.try_clone().unwrap();
+    assert!(layout.try_backup_lock().unwrap().is_none());
+    drop(lock);
+    assert!(layout.try_backup_lock().unwrap().is_some());
+    drop(copy);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_waiting_for_the_data_lock_goes_before_later_file_operations() {
     let (root, db) = migrated_db();

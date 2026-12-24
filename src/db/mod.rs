@@ -121,44 +121,42 @@ impl DataLayout {
         Ok(())
     }
 
-    pub(crate) fn open_exclusive_lock(&self) -> AppResult<File> {
+    pub(crate) fn open_exclusive_lock(&self) -> AppResult<FileLock> {
         let deadline = Instant::now() + ADMISSION_TIMEOUT;
         let intent = open_lock_file(&self.root.join(DATA_INTENT_FILE))?;
-        wait_for_exclusive_lock_until(&intent, &self.data_lock(), deadline)?;
+        let intent = wait_for_exclusive_lock_until(intent, &self.data_lock(), deadline)?;
         let file = open_lock_file(&self.data_lock())?;
-        wait_for_exclusive_lock_until(&file, &self.data_lock(), deadline)?;
+        let lock = wait_for_exclusive_lock_until(file, &self.data_lock(), deadline)?;
         // Leases that were waiting behind the intent now wait for this lock.
         drop(intent);
-        Ok(file)
+        Ok(lock)
     }
 
-    pub(crate) fn backup_lock(&self) -> AppResult<File> {
+    pub(crate) fn backup_lock(&self) -> AppResult<FileLock> {
         let path = self.root.join(BACKUP_LOCK_FILE);
-        let file = open_lock_file(&path)?;
-        wait_for_exclusive_lock(&file, &path)?;
-        Ok(file)
+        wait_for_exclusive_lock(open_lock_file(&path)?, &path)
     }
 
     /// The backup lock, unless a backup holds it now.
-    pub(crate) fn try_backup_lock(&self) -> AppResult<Option<File>> {
+    pub(crate) fn try_backup_lock(&self) -> AppResult<Option<FileLock>> {
         try_lock_file(&self.root.join(BACKUP_LOCK_FILE))
     }
 
     /// The file maintenance lock, once no one else holds it.
-    pub(crate) fn file_maintenance_lock(&self) -> AppResult<File> {
+    pub(crate) fn file_maintenance_lock(&self) -> AppResult<FileLock> {
         let path = self.root.join(FILE_MAINTENANCE_LOCK_FILE);
         let file = open_lock_file(&path)?;
         file.lock()
             .map_err(|error| lock_failed_error(&path, error))?;
-        Ok(file)
+        Ok(FileLock(file))
     }
 
     /// The storage cleanup lock, unless another cleanup holds it now.
-    pub(crate) fn try_cleanup_lock(&self) -> AppResult<Option<File>> {
+    pub(crate) fn try_cleanup_lock(&self) -> AppResult<Option<FileLock>> {
         try_lock_file(&self.root.join(CLEANUP_LOCK_FILE))
     }
 
-    pub fn try_server_lock(&self) -> AppResult<File> {
+    pub fn try_server_lock(&self) -> AppResult<FileLock> {
         let file = open_lock_file(&self.root.join(".oneloop-server.lock"))?;
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::Error(error) => AppError::from(error),
@@ -167,7 +165,7 @@ impl DataLayout {
                 self.root.display()
             )),
         })?;
-        Ok(file)
+        Ok(FileLock(file))
     }
 
     fn check_writable(&self) -> AppResult<()> {
@@ -210,11 +208,11 @@ impl DataLayout {
         Ok(())
     }
 
-    pub(crate) fn open_instance_shared_lock(&self) -> AppResult<File> {
+    pub(crate) fn open_instance_shared_lock(&self) -> AppResult<FileLock> {
         self.ensure_restore_complete()?;
         let file = open_lock_file(&self.instance_lock())?;
         match file.try_lock_shared() {
-            Ok(()) => return Ok(file),
+            Ok(()) => return Ok(FileLock(file)),
             Err(std::fs::TryLockError::WouldBlock) => {
                 notice!(
                     "waiting for exclusive maintenance (db migrate) to finish at {}",
@@ -231,10 +229,10 @@ impl DataLayout {
         file.lock_shared().map_err(|error| {
             AppError::Io(format!("lock instance {}: {error}", self.root.display()))
         })?;
-        Ok(file)
+        Ok(FileLock(file))
     }
 
-    pub(crate) fn try_instance_exclusive_lock(&self) -> AppResult<File> {
+    pub(crate) fn try_instance_exclusive_lock(&self) -> AppResult<FileLock> {
         let file = open_lock_file(&self.instance_lock())?;
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::Error(error) => AppError::from(error),
@@ -243,7 +241,28 @@ impl DataLayout {
                 self.root.display()
             )),
         })?;
-        Ok(file)
+        Ok(FileLock(file))
+    }
+}
+
+/// A lock on a file, which ends when this is dropped. Closing the file alone
+/// would not always end it: a program that another thread starts holds a copy
+/// of every open file until it runs, and a lock lasts until its last copy is
+/// closed.
+pub struct FileLock(File);
+
+impl std::ops::Deref for FileLock {
+    type Target = File;
+
+    fn deref(&self) -> &File {
+        &self.0
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // If this fails, closing the file, which comes next, ends the lock.
+        let _ = self.0.unlock();
     }
 }
 
@@ -255,13 +274,13 @@ pub struct Db {
 /// Cross-process guard for a filesystem operation that must remain consistent
 /// with SQLite metadata and online backups.
 pub struct DataLease {
-    _lock: File,
+    _lock: FileLock,
 }
 
 struct DbInner {
     layout: DataLayout,
     reservations: crate::disk::Reservations,
-    _instance_lock: File,
+    _instance_lock: FileLock,
     connections: Mutex<Vec<Connection>>,
     permits: Arc<Semaphore>,
     admission: Arc<Semaphore>,
@@ -372,7 +391,11 @@ impl Db {
             };
             if !announced {
                 match file.try_lock_shared() {
-                    Ok(()) => return Ok(DataLease { _lock: file }),
+                    Ok(()) => {
+                        return Ok(DataLease {
+                            _lock: FileLock(file),
+                        });
+                    }
                     Err(std::fs::TryLockError::WouldBlock) => {}
                     Err(std::fs::TryLockError::Error(error)) => {
                         return Err(lock_failed_error(&path, error));
@@ -761,16 +784,20 @@ fn warn_public_permissions(path: &Path) -> AppResult<()> {
     Ok(())
 }
 
-fn wait_for_exclusive_lock(file: &File, path: &Path) -> AppResult<()> {
+fn wait_for_exclusive_lock(file: File, path: &Path) -> AppResult<FileLock> {
     wait_for_exclusive_lock_until(file, path, Instant::now() + ADMISSION_TIMEOUT)
 }
 
 /// Takes `file`'s lock alone, or fails at `deadline` with an error that names
 /// `path`.
-fn wait_for_exclusive_lock_until(file: &File, path: &Path, deadline: Instant) -> AppResult<()> {
+fn wait_for_exclusive_lock_until(
+    file: File,
+    path: &Path,
+    deadline: Instant,
+) -> AppResult<FileLock> {
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(()),
+            Ok(()) => return Ok(FileLock(file)),
             Err(std::fs::TryLockError::WouldBlock) => {
                 if Instant::now() >= deadline {
                     return Err(lock_busy_error(path));
@@ -793,10 +820,10 @@ fn lock_failed_error(path: &Path, error: std::io::Error) -> AppError {
     AppError::Io(format!("lock {}: {error}", path.display()))
 }
 
-fn try_lock_file(path: &Path) -> AppResult<Option<File>> {
+fn try_lock_file(path: &Path) -> AppResult<Option<FileLock>> {
     let file = open_lock_file(path)?;
     match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
+        Ok(()) => Ok(Some(FileLock(file))),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
         Err(std::fs::TryLockError::Error(error)) => Err(lock_failed_error(path, error)),
     }
