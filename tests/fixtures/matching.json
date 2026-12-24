@@ -18,7 +18,16 @@
   "words": [
     ["ONE-031 · Smart, smart search!", ["one", "031", "smart", "search"]],
     ["to'lov/hisob_kitob v2.1", ["tolov", "hisob", "kitob", "v2", "1"]],
+    ["🤖Bot ₺1500 हिन्दी", ["bot", "1500", "हिन", "दी"]],
     ["… —", []]
+  ],
+  "searchable": [
+    ["", false],
+    ["a", false],
+    ["« ’o »", false],
+    ["ab", true],
+    ["a b", true],
+    ["7", true]
   ],
   "filter": [
     ["search smart", "ONE-031", "There should be smart search", true],

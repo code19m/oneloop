@@ -168,27 +168,11 @@ async fn bootstrap(
     state.domain.bootstrap(&actor, query).await.map(Json)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SearchParams {
-    query: String,
-    /// The project on screen.
-    project_id: Option<String>,
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
 async fn search(
     State(state): State<AppState>,
     Extension(actor): Extension<Actor>,
-    ApiQuery(params): ApiQuery<SearchParams>,
+    ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> AppResult<Json<SearchResults>> {
-    let query = SearchQuery {
-        query: params.query,
-        project_id: params.project_id,
-        cursor: params.cursor,
-        limit: params.limit,
-    };
     state.domain.search(&actor, query).await.map(Json)
 }
 

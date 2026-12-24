@@ -230,6 +230,7 @@ pub(super) fn delete_project(
         "DELETE FROM projects WHERE id=?1 AND revision=?2",
         params![input.project_id, expected],
     )?;
+    crate::domain::forget_deleted_texts(tx)?;
     let entity = deleted(
         "project",
         &input.project_id,

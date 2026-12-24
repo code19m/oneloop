@@ -64,8 +64,8 @@ impl CollaborationService {
     }
 
     /// Removes the text and mentions of comments deleted longer ago than the
-    /// Undo window, a batch at a time. Returns whether the batch was full,
-    /// so more may be waiting.
+    /// Undo window, a batch at a time, also from the search index. Returns
+    /// whether the batch was full, so more may be waiting.
     pub async fn purge_deleted_comments(&self, now: i64) -> AppResult<bool> {
         self.db
             .delivery_transaction(move |tx| {
@@ -83,6 +83,9 @@ impl CollaborationService {
                         "UPDATE comments SET content='',edited_at=NULL WHERE id=?1",
                         [id],
                     )?;
+                }
+                if !ids.is_empty() {
+                    crate::domain::forget_deleted_texts(tx)?;
                 }
                 Ok(ids.len() == DELETED_COMMENT_BATCH)
             })

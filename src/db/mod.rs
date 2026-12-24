@@ -606,6 +606,7 @@ fn configure_connection(connection: &Connection) -> AppResult<()> {
     // Only migrations before 11 use `oneloop_lower`.
     text_function("oneloop_lower", |text| text.to_lowercase())?;
     text_function("oneloop_fold", crate::matching::fold)?;
+    text_function("oneloop_words", crate::matching::spaced_words)?;
     connection.busy_timeout(Duration::from_secs(5))?;
     connection.execute_batch(
         "PRAGMA foreign_keys = ON;

@@ -91,6 +91,26 @@ fn distinct(query: &str, separator: fn(char) -> bool) -> Vec<String> {
     found
 }
 
+/// Whether a search across projects has enough to look for: two letters, or a
+/// digit.
+pub(crate) fn searchable(words: &[String]) -> bool {
+    let mut characters = words.iter().flat_map(|word| word.chars());
+    characters.clone().count() > 1 || characters.any(char::is_numeric)
+}
+
+/// The folded words of a text with a space between them, for the index of
+/// search across projects.
+pub(crate) fn spaced_words(text: &str) -> String {
+    let mut spaced = String::with_capacity(text.len());
+    for (_, word) in words_in(&fold(text)) {
+        if !spaced.is_empty() {
+            spaced.push(' ');
+        }
+        spaced.push_str(word);
+    }
+    spaced
+}
+
 /// The words of folded text, each with the byte it starts at.
 pub(crate) fn words_in(folded: &str) -> impl Iterator<Item = (usize, &str)> {
     let separates = |character: char| !character.is_alphanumeric();
@@ -106,34 +126,30 @@ pub(crate) fn words_in(folded: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 /// A short excerpt of `text` around the character that byte `found` of the
-/// folded text came from, cut at word boundaries. It works on byte offsets,
-/// so a long text isn't copied.
+/// folded text came from. It is cut at spaces, or in the middle of a word when
+/// that is needed to show the match, as in a long link or in Chinese. It works
+/// on byte offsets, so a long text isn't copied.
 pub(crate) fn excerpt(text: &str, found: usize) -> String {
     if text.chars().nth(EXCERPT_CHARS).is_none() {
         return text.to_owned();
     }
-    let mut start = text[..original(text, found)]
+    let found = original(text, found);
+    let mut start = text[..found]
         .char_indices()
         .rev()
         .nth(EXCERPT_CHARS / 3 - 1)
         .map_or(0, |(at, _)| at);
     if start > 0 {
-        start = text[..start]
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(start, |(at, space)| at + space.len_utf8());
+        start += text[start..found].find(char::is_whitespace).unwrap_or(0);
     }
     let mut end = text[start..]
         .char_indices()
         .nth(EXCERPT_CHARS)
         .map_or(text.len(), |(at, _)| start + at);
     if end < text.len() {
-        end = text[start..end]
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(end, |(at, _)| start + at);
+        end = text[found..end]
+            .rfind(char::is_whitespace)
+            .map_or(end, |space| found + space);
     }
     let mut excerpt = text[start..end].trim().to_owned();
     if start > 0 {
@@ -185,6 +201,14 @@ mod tests {
     }
 
     #[test]
+    fn a_search_needs_two_letters_or_a_digit() {
+        for case in shared("searchable") {
+            let query = case[0].as_str().unwrap();
+            assert_eq!(searchable(&words(query)), case[1], "{query}");
+        }
+    }
+
+    #[test]
     fn a_long_query_is_read_in_part() {
         assert_eq!(terms(&format!("{} end", "x".repeat(250)))[0].len(), 200);
     }
@@ -210,6 +234,25 @@ mod tests {
         assert!(shown.ends_with("tail …"), "{shown}");
         assert!(shown.chars().count() <= EXCERPT_CHARS + 4);
         assert_eq!(excerpt("Short text", 6), "Short text");
+    }
+
+    #[test]
+    fn an_excerpt_shows_a_match_that_no_space_is_near() {
+        for (before, after) in [
+            ("https://example.com/", "/reports"),
+            ("", " and more words after it"),
+            ("Words before a link https://example.com/", ""),
+        ] {
+            let text = format!(
+                "{before}{}needle{}{after}",
+                "path/".repeat(60),
+                "/path".repeat(60)
+            );
+            let shown = excerpt(&text, text.find("needle").unwrap());
+            assert!(shown.starts_with("… ") && shown.ends_with(" …"), "{shown}");
+            assert!(shown.contains("path/needle/path"), "{shown}");
+            assert!(shown.chars().count() <= EXCERPT_CHARS + 4, "{shown}");
+        }
     }
 
     #[test]

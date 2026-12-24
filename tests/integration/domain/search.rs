@@ -1,4 +1,5 @@
 use super::*;
+use crate::support::search_index_holds;
 use oneloop::domain::{SearchGroup, SearchQuery, SearchResults};
 
 async fn search(f: &Fixture, actor: &Actor, query: &str) -> SearchResults {
@@ -54,7 +55,7 @@ async fn searchable() -> Fixture {
             ("cafe", "Café payment schedule", "Totals per month", "planning", 20),
             ("late", "Remind about late payment", "", "done", 90),
             ("plan", "Move the schedule", "The payment day moves", "in_progress", 30),
-            ("list", "Prepare the release", "", "planning", 40),
+            ("list", "Prepare the release", "🟢Launch with ₺1500", "planning", 40),
             ("talk", "Ask the bank", "", "planning", 50),
             ("gone", "Deleted payment", "", "planning", 60),
         ]
@@ -89,7 +90,7 @@ async fn searchable() -> Fixture {
 #[tokio::test]
 async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_come_first() {
     let f = searchable().await;
-    let cases: [(&str, &[&str], &[&str]); 18] = [
+    let cases: [(&str, &[&str], &[&str]); 20] = [
         // Words start with what is typed, in any order, case and spelling.
         ("SCHED pay cafe", &["cafe title"], &[]),
         ("qo'ng'iroq", &["bell title"], &[]),
@@ -115,12 +116,15 @@ async fn each_word_is_found_wherever_a_task_or_epic_has_it_and_the_best_places_c
             &["talk comment Manager They confirmed the refund limit."],
             &["e1 description Refund rules for the bank"],
         ),
-        // A description shows its Markdown only when nothing else matched.
+        // A description shows its Markdown only when that hides a word.
         (
-            "limits",
+            "refund limits",
             &[],
             &["e1 description **Refund** rules for the [bank](https://example.com/limits)"],
         ),
+        // A word starts after anything that is no letter or digit.
+        ("launch", &["list description 🟢Launch with ₺1500"], &[]),
+        ("1500", &["list description 🟢Launch with ₺1500"], &[]),
         (
             "release form",
             &["list checklist Test the payment form"],
@@ -183,19 +187,25 @@ async fn a_misspelled_word_finds_close_matches_when_no_key_or_title_fits() {
 }
 
 #[tokio::test]
-async fn close_matches_never_name_words_of_other_projects() {
+async fn a_search_never_tells_which_words_other_projects_have() {
     let f = searchable().await;
-    // `Paymaster` is only in the project that the member can't open.
-    let words = |results: SearchResults| results.close.unwrap().words;
-    assert_eq!(words(search(&f, &f.member, "paymastr").await), ["paymastr"]);
+    // `Paymaster` is only in a project that the member can't open, and nothing
+    // is close to `waymastr`.
+    let answer = async |actor: &Actor, query: &str| {
+        let results = search(&f, actor, query).await;
+        serde_json::to_string(&results).unwrap().replace(query, "")
+    };
     assert_eq!(
-        words(search(&f, &f.manager, "paymastr").await),
-        ["paymastr", "paymaster"]
+        answer(&f.member, "paymastr").await,
+        answer(&f.member, "waymastr").await
     );
+    let close = search(&f, &f.manager, "paymastr").await.close.unwrap();
+    assert_eq!(close.words, ["paymastr", "paymaster"]);
+    assert_eq!(close.page.total, 1);
 }
 
 #[tokio::test]
-async fn a_group_continues_after_its_page_until_its_end() {
+async fn a_group_continues_after_its_last_result_while_the_work_changes() {
     let f = searchable().await;
     let page = async |cursor: Option<String>| {
         let query = SearchQuery {
@@ -208,10 +218,17 @@ async fn a_group_continues_after_its_page_until_its_end() {
     };
     let first = page(None).await;
     assert!(first.epics.is_some());
-    let mut ids = Vec::new();
     let mut group = first.tasks.unwrap();
+    assert_eq!(group.page.total, 5);
+    // Without its first result the group is shorter, and nothing is skipped.
+    f.db.transaction(|tx| {
+        tx.execute("UPDATE tasks SET deleted_at=1 WHERE id='cafe'", [])?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let mut ids = Vec::new();
     loop {
-        assert_eq!(group.page.total, 5);
         ids.extend(group.page.items.into_iter().map(|hit| hit.id));
         let Some(cursor) = group.page.next_cursor else {
             break;
@@ -219,30 +236,25 @@ async fn a_group_continues_after_its_page_until_its_end() {
         let next = page(Some(cursor)).await;
         assert!(next.epics.is_none() && next.close.is_none());
         group = next.tasks.unwrap();
+        assert_eq!(group.page.total, 4);
     }
     assert_eq!(ids, ["cafe", "late", "three", "list", "plan"]);
 }
 
 #[tokio::test]
-async fn a_query_needs_two_letters_or_a_digit() {
-    let f = searchable().await;
-    for (query, enough) in [
-        ("", false),
-        ("a", false),
-        ("-- '", false),
-        ("ab", true),
-        ("7", true),
-    ] {
-        let query = SearchQuery {
-            query: query.into(),
-            project_id: None,
-            cursor: None,
-            limit: None,
-        };
-        let text = query.query.clone();
-        let result = f.service.search(&f.member, query).await;
-        assert_eq!(result.is_ok(), enough, "{text:?}");
-    }
+async fn a_query_with_too_little_to_look_for_is_refused() {
+    let f = fixture().await;
+    let query = SearchQuery {
+        query: "a".into(),
+        project_id: None,
+        cursor: None,
+        limit: None,
+    };
+    let refused = f.service.search(&f.member, query).await;
+    assert!(
+        matches!(refused, Err(AppError::Validation { .. })),
+        "{refused:?}"
+    );
 }
 
 #[tokio::test]
@@ -395,18 +407,13 @@ async fn the_index_follows_every_change_of_the_work() {
     .await;
     zebra(&[&in_comment], "an edited epic").await;
 
-    // A deleted project takes its texts out of the index.
+    // A deleted project takes its texts out of the index for good.
+    assert!(search_index_holds(&f.db, "ossing").await);
     let delete = json!({"projectId":"p1","confirmedName":"Project One"});
     let delete = command(Do::DeleteProject, delete, "delete", Some(1));
     f.service.execute(&f.admin, delete).await.unwrap();
     zebra(&[], "a deleted project").await;
-    let indexed: i64 = query_one(
-        &f.db,
-        "SELECT count(*) FROM search_words WHERE term IN ('zebra','crossing','feed','ran')",
-        [],
-    )
-    .await;
-    assert_eq!(indexed, 0);
+    assert!(!search_index_holds(&f.db, "ossing").await);
     let entries: (i64, i64) = query_one(
         &f.db,
         "SELECT (SELECT count(*) FROM search_entries),(SELECT count(*) FROM search_texts)",

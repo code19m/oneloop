@@ -193,7 +193,7 @@ pub struct Page<T> {
 }
 
 /// What a search across projects found. A page that continues one group has
-/// only that group, and `close` is there only when no key or title matches.
+/// only that group, and `close` is there when no key or title matches.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResults {

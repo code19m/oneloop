@@ -15,8 +15,9 @@ UPDATE tasks SET search_title = oneloop_fold(title) WHERE search_title <> oneloo
 
 -- Every text that search across projects reads, the task or epic it belongs
 -- to, and its place there: 0 the title, 1 the description or a checklist
--- item, 2 a comment. A deleted task or epic keeps its texts, and reads leave
--- it out, because it can be restored.
+-- item, 2 a comment. A source is known by its ID alone, because no two tasks,
+-- epics, checklist items or comments share one. A deleted task or epic keeps
+-- its texts, and reads leave it out, because it can be restored.
 CREATE VIEW search_texts (source_id, place, item_id, text) AS
     SELECT id, 0, id, title FROM tasks
     UNION ALL SELECT id, 1, id, description FROM tasks WHERE description <> ''
@@ -35,16 +36,19 @@ CREATE TABLE search_entries (
     UNIQUE (source_id, place)
 ) STRICT;
 
+-- `oneloop_words` says what a word is and puts spaces between them, which is
+-- where this tokenizer splits. The index knows which texts have a word, not
+-- where in them it is.
 CREATE VIRTUAL TABLE search_index USING fts5(
-    text, content='', contentless_delete=1, prefix='2 3', tokenize='unicode61 remove_diacritics 0'
+    words, content='', contentless_delete=1, detail='none', prefix='2 3', tokenize='ascii'
 );
 
 -- The distinct words of the index, for close matches of a misspelled word.
 CREATE VIRTUAL TABLE search_words USING fts5vocab(search_index, 'row');
 
 CREATE TRIGGER search_entry_insert AFTER INSERT ON search_entries BEGIN
-    INSERT INTO search_index (rowid, text)
-    SELECT NEW.id, oneloop_fold(text) FROM search_texts
+    INSERT INTO search_index (rowid, words)
+    SELECT NEW.id, oneloop_words(text) FROM search_texts
     WHERE source_id = NEW.source_id AND place = NEW.place;
 END;
 

@@ -25,7 +25,8 @@ const COMMENT: i64 = 2;
 
 /// What to search for. The first page has every group, and a cursor
 /// continues one of them.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SearchQuery {
     pub query: String,
     /// The project whose results come first among equal ones, and whose tasks
@@ -43,11 +44,12 @@ enum Group {
     Close,
 }
 
-/// Where a group continues.
+/// Where a group continues: after the last match that a page showed, so work
+/// that is added or deleted meanwhile doesn't move the next page.
 #[derive(Debug, Deserialize, Serialize)]
 struct SearchCursor {
     group: Group,
-    after: usize,
+    after: Match,
 }
 
 /// A word to find: any word that starts with it, or one of the words that are
@@ -75,7 +77,7 @@ struct Found {
 }
 
 /// A task or epic to show. The fields are in the order that ranks it.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 struct Match {
     place: i64,
     elsewhere: bool,
@@ -90,7 +92,7 @@ struct Search<'a> {
     /// The projects to search, as JSON.
     projects: String,
     project_id: Option<String>,
-    after: usize,
+    after: Option<Match>,
     limit: usize,
 }
 
@@ -100,14 +102,16 @@ pub(super) fn search_connection(
     query: SearchQuery,
 ) -> AppResult<SearchResults> {
     let words = matching::words(&query.query);
-    let mut letters = words.iter().flat_map(|word| word.chars());
-    if letters.clone().count() < 2 && !letters.any(char::is_numeric) {
+    if !matching::searchable(&words) {
         return Err(AppError::validation(
             "query",
             "must have at least 2 letters or a digit",
         ));
     }
-    let cursor: Option<SearchCursor> = query.cursor.as_deref().map(paging::decode).transpose()?;
+    let (only, after) = match query.cursor.as_deref().map(paging::decode).transpose()? {
+        Some(SearchCursor { group, after }) => (Some(group), Some(after)),
+        None => (None, None),
+    };
     let search = Search {
         connection,
         projects: json_ids(
@@ -116,10 +120,9 @@ pub(super) fn search_connection(
                 .map(|project| &project.id),
         )?,
         project_id: query.project_id,
-        after: cursor.as_ref().map_or(0, |cursor| cursor.after),
+        after,
         limit: paging::page_limit(query.limit, SEARCH_LIMIT, PAGE_SIZE),
     };
-    let only = cursor.map(|cursor| cursor.group);
     let wanted = |group| only.is_none_or(|only| only == group);
     let mut results = SearchResults::default();
     let exact: Vec<Word> = words
@@ -151,7 +154,9 @@ pub(super) fn search_connection(
             }
         }
     }
-    // Only a search that found nothing by its name may have a typo.
+    // Only a search that found nothing by its name may have a typo. The index
+    // has the words of every project, so the group is there also when no word
+    // is close: without it, someone would learn which words other projects use.
     if wanted(Group::Close) && !named_or_titled {
         let close = words
             .into_iter()
@@ -162,13 +167,14 @@ pub(super) fn search_connection(
                 })
             })
             .collect::<AppResult<Vec<_>>>()?;
+        let mut found = HashMap::new();
         if close.iter().any(|word| !word.close.is_empty()) {
-            let mut found = search.find(&close)?;
+            found = search.find(&close)?;
             found.retain(|_, item| item.close);
-            let mut matches = search.matches(TASK_MATCHES_SQL, &found)?;
-            matches.extend(search.matches(EPIC_MATCHES_SQL, &found)?);
-            results.close = Some(search.group(Group::Close, matches, &close)?);
         }
+        let mut matches = search.matches(TASK_MATCHES_SQL, &found)?;
+        matches.extend(search.matches(EPIC_MATCHES_SQL, &found)?);
+        results.close = Some(search.group(Group::Close, matches, &close)?);
     }
     Ok(results)
 }
@@ -326,12 +332,13 @@ impl Search<'_> {
     ) -> AppResult<SearchGroup> {
         let total = matches.len();
         matches.sort_unstable();
-        let page: Vec<Match> = matches
-            .into_iter()
-            .skip(self.after)
-            .take(self.limit)
-            .collect();
-        let ids = json_ids(page.iter().map(|item| &item.id.0))?;
+        if let Some(after) = &self.after {
+            let shown = matches.partition_point(|item| item <= after);
+            matches.drain(..shown);
+        }
+        let more = matches.len() > self.limit;
+        matches.truncate(self.limit);
+        let ids = json_ids(matches.iter().map(|item| &item.id.0))?;
         let mut hits: HashMap<String, SearchHit> = self
             .connection
             .prepare_cached(HITS_SQL)?
@@ -352,10 +359,9 @@ impl Search<'_> {
             .map(|hit| hit.map(|hit| (hit.id.clone(), hit)))
             .collect::<Result<_, _>>()?;
         for place in [TEXT, COMMENT] {
-            self.add_excerpts(place, &page, &mut hits, words)?;
+            self.add_excerpts(place, &matches, &mut hits, words)?;
         }
-        let end = self.after + page.len();
-        let items: Vec<SearchHit> = page
+        let items: Vec<SearchHit> = matches
             .iter()
             .filter_map(|item| {
                 let mut hit = hits.remove(&item.id.0)?;
@@ -368,8 +374,10 @@ impl Search<'_> {
         Ok(SearchGroup {
             words: words_to_mark(words, &items),
             page: Page {
-                next_cursor: (!items.is_empty() && end < total)
-                    .then(|| paging::encode(&SearchCursor { group, after: end })),
+                next_cursor: matches
+                    .pop()
+                    .filter(|_| more)
+                    .map(|after| paging::encode(&SearchCursor { group, after })),
                 total: total as i64,
                 items,
             },
@@ -377,16 +385,15 @@ impl Search<'_> {
     }
 
     /// Gives each match at `place` the part of its texts there that shows
-    /// best why it matched: the one with the most words that its title lacks,
-    /// then with the most words, then the description or the newest.
+    /// best why it matched, of equal ones the description or the newest.
     fn add_excerpts(
         &self,
         place: i64,
-        page: &[Match],
+        matches: &[Match],
         hits: &mut HashMap<String, SearchHit>,
         words: &[Word],
     ) -> AppResult<()> {
-        let ids: Vec<&String> = page
+        let ids: Vec<&String> = matches
             .iter()
             .filter(|item| item.place == place)
             .map(|item| &item.id.0)
@@ -394,50 +401,27 @@ impl Search<'_> {
         if ids.is_empty() {
             return Ok(());
         }
-        /// A text of an item, with its words that matter.
-        struct Shown {
-            score: (usize, usize),
-            source: String,
-            text: String,
-            at: usize,
-        }
         let mut best: HashMap<String, Shown> = HashMap::new();
         let mut statement = self.connection.prepare_cached(ITEM_TEXTS_SQL)?;
         let mut rows = statement.query(params![place, json_ids(ids)?])?;
         while let Some(row) = rows.next()? {
-            let (item, source): (String, String) = (row.get(0)?, row.get(1)?);
-            let mut text: String = row.get(2)?;
+            let item: String = row.get(0)?;
             let Some(hit) = hits.get(&item) else {
                 continue;
             };
-            let (titled, _) = words_found(&matching::fold(&hit.title), words, &[]);
-            let (mut found, mut at) = words_found(&matching::fold(&text), words, &titled);
-            // A description shows as its reader sees it, unless the words are
-            // only where its marks hide them, such as in a link's target.
-            if source == item {
-                let plain = markdown::plain_text(&text);
-                let seen = words_found(&matching::fold(&plain), words, &titled);
-                if seen.0.contains(&true) {
-                    (found, at) = seen;
-                    text = plain;
+            let titled = words_found(&hit.title, words);
+            let mut shown = Shown::new(row.get(1)?, row.get(2)?, words, &titled);
+            // A description shows as its reader sees it, unless that hides a
+            // word that only the text itself has, such as in a link's target.
+            if shown.source == item {
+                let text = markdown::plain_text(&shown.text);
+                let plain = Shown::new(item.clone(), text, words, &titled);
+                if plain.score.0 >= shown.score.0 {
+                    shown = plain;
                 }
             }
-            let count = |titled_too: bool| {
-                std::iter::zip(&found, &titled)
-                    .filter(|(found, titled)| **found && (titled_too || !**titled))
-                    .count()
-            };
-            let score = (count(false), count(true));
-            if best.get(&item).is_none_or(|shown| score > shown.score) {
-                best.insert(
-                    item,
-                    Shown {
-                        score,
-                        source,
-                        text,
-                        at,
-                    },
-                );
+            if best.get(&item).is_none_or(|best| shown.score > best.score) {
+                best.insert(item, shown);
             }
         }
         let mut authors: HashMap<String, String> = HashMap::new();
@@ -468,23 +452,45 @@ impl Search<'_> {
     }
 }
 
-/// Which of the words a folded text has, and where the first of them starts
-/// that isn't in the `titled` ones, or else the first of any.
-fn words_found(folded: &str, words: &[Word], titled: &[bool]) -> (Vec<bool>, usize) {
-    let mut found = vec![false; words.len()];
-    let (mut first, mut first_new) = (None, None);
-    for (at, text) in matching::words_in(folded) {
-        for (number, word) in words.iter().enumerate() {
-            if word.matches(text) {
-                found[number] = true;
-                first.get_or_insert(at);
-                if !titled.get(number).is_some_and(|titled| *titled) {
-                    first_new.get_or_insert(at);
-                }
+/// A text of a match, and how well it shows why the task or epic matched.
+struct Shown {
+    /// How many words it has that the title lacks, then how many at all.
+    score: (usize, usize),
+    source: String,
+    text: String,
+    /// Where the first of those words starts in the folded text.
+    at: usize,
+}
+
+impl Shown {
+    fn new(source: String, text: String, words: &[Word], titled: &[Option<usize>]) -> Self {
+        let found = words_found(&text, words);
+        let all = || found.iter().copied().flatten();
+        let lacking = || {
+            std::iter::zip(&found, titled)
+                .filter(|(_, titled)| titled.is_none())
+                .filter_map(|(at, _)| *at)
+        };
+        Self {
+            score: (lacking().count(), all().count()),
+            at: lacking().min().or(all().min()).unwrap_or(0),
+            source,
+            text,
+        }
+    }
+}
+
+/// Where a text has each of the words first, in its folded form.
+fn words_found(text: &str, words: &[Word]) -> Vec<Option<usize>> {
+    let mut found = vec![None; words.len()];
+    for (at, text) in matching::words_in(&matching::fold(text)) {
+        for (place, word) in std::iter::zip(&mut found, words) {
+            if place.is_none() && word.matches(text) {
+                *place = Some(at);
             }
         }
     }
-    (found, first_new.or(first).unwrap_or(0))
+    found
 }
 
 /// The words to mark in the results: the ones of the query, and the close
@@ -507,6 +513,14 @@ fn words_to_mark(words: &[Word], hits: &[SearchHit]) -> Vec<String> {
         }
     }
     marked
+}
+
+/// Takes the words of deleted texts out of the search index. No search finds
+/// them any more, but the index keeps them until it happens to rewrite the
+/// part of itself that has them.
+pub(crate) fn forget_deleted_texts(connection: &rusqlite::Connection) -> AppResult<()> {
+    connection.execute_batch("INSERT INTO search_index(search_index) VALUES('optimize')")?;
+    Ok(())
 }
 
 /// The fewest letters to add, remove, replace or swap with the next to turn
@@ -550,27 +564,26 @@ const TASKS_BY_NUMBER_SQL: &str = "SELECT id FROM tasks
     WHERE project_id IN (SELECT value FROM json_each(?1)) AND task_number=?2";
 
 /// A project keeps the prefixes it had before.
-const TASK_BY_PREFIX_SQL: &str = "SELECT t.id FROM project_prefixes p
-    JOIN tasks t ON t.project_id=p.project_id AND t.task_number=?2 WHERE p.prefix=?1";
+const TASK_BY_PREFIX_SQL: &str = "SELECT id FROM tasks WHERE task_number=?2
+    AND project_id=(SELECT project_id FROM project_prefixes WHERE prefix=?1)";
 
-/// The texts that have a word.
-const WORD_HITS_SQL: &str = "SELECT e.item_id,e.place
-    FROM search_index JOIN search_entries e ON e.id=search_index.rowid
-    WHERE search_index MATCH ?1";
+/// The texts that have a word. This statement and the next two find many rows
+/// by their numbers or IDs. With `IN` SQLite reads each table once at most,
+/// also when its statistics are of a database that was almost empty. A join
+/// would then read one table again for each row of the other.
+const WORD_HITS_SQL: &str = "SELECT item_id,place FROM search_entries
+    WHERE id IN (SELECT rowid FROM search_index WHERE search_index MATCH ?1)";
 
 /// What ranks the live tasks of the ids in `?1` and the projects in `?2`,
-/// where `?3` is the project that comes first. `CROSS JOIN` keeps the ids
-/// first: few rows in `tasks` would have SQLite read them all for each row.
-pub(super) const TASK_MATCHES_SQL: &str =
-    "SELECT t.id,t.project_id IS NOT ?3,t.status='done',t.updated_at
-    FROM json_each(?1) CROSS JOIN tasks t ON t.id=value
-    WHERE t.deleted_at IS NULL AND t.project_id IN (SELECT value FROM json_each(?2))";
+/// where `?3` is the project that comes first.
+const TASK_MATCHES_SQL: &str = "SELECT id,project_id IS NOT ?3,status='done',updated_at FROM tasks
+    WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
+    AND project_id IN (SELECT value FROM json_each(?2))";
 
 /// The same for epics.
-pub(super) const EPIC_MATCHES_SQL: &str =
-    "SELECT e.id,e.project_id IS NOT ?3,e.state='done',e.updated_at
-    FROM json_each(?1) CROSS JOIN epics e ON e.id=value
-    WHERE e.deleted_at IS NULL AND e.project_id IN (SELECT value FROM json_each(?2))";
+const EPIC_MATCHES_SQL: &str = "SELECT id,project_id IS NOT ?3,state='done',updated_at FROM epics
+    WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
+    AND project_id IN (SELECT value FROM json_each(?2))";
 
 /// The words of the index that start with a letter. No letter comes after
 /// U+10FFFF.
