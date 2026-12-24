@@ -107,10 +107,12 @@ export function closePreview(){
   const {layer,focus}=preview;
   disposePreview(preview);preview=null;
   UIMotion.remove(layer);document.getElementById('app').inert=false;
-  opener(focus)?.focus({preventScroll:true});
+  (opener(focus)??document.querySelector('.topbar h1'))?.focus({preventScroll:true});
 }
+/** The reader closes the file view, and goes on in the page that opened it. */
+const leave=()=>{const {closed}=preview;closePreview();closed();};
 /** Escape hides the hint that shows, and otherwise closes the file view. */
-const stepBack=()=>{if(!preview.hideRetentionHelp?.())closePreview();};
+const stepBack=()=>{if(!preview.hideRetentionHelp?.())leave();};
 /** What stands in place of a file that can't be shown. */
 const unavailable=(host,text)=>setTrustedHTML(host,`<div class="preview-unavailable">${text}</div>`);
 
@@ -135,13 +137,15 @@ const viewHtml=({file,address,place,details})=>`<section class="file-dialog" rol
 const metaHtml=(...parts)=>parts.map(escape).join('<span aria-hidden="true"> · </span>');
 
 /**
- * Show `file` in the file view, or switch the view that shows to it. `place`
- * names where the file is, such as its task. Previous and Next step through
- * `files`, and `open(id)` shows one of them; `details` is the list the Details
- * panel shows, and `notify` says why a link in the file didn't open. While the
- * view shows, `canRead` says whether the person may still see the file, and
- * `key` names what opened it, such as its task.
- * @param {{file:any,place:string,files:any[],details:string,canRead:()=>boolean,session:()=>any,open:(id:string)=>void,notify:(text:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
+ * Show `file` in the file view, or switch the view that shows to it. `address`
+ * opens the view with this file again, and `place` names where the file is,
+ * such as its task. Previous and Next step through `files`, and `open(id)`
+ * shows one of them; `details` is the list the Details panel shows, and
+ * `notify` says why a link in the file didn't open. The view goes once
+ * `stays` says that the page that opened it is gone, or that the person may no
+ * longer see the file; `closed` runs when they close it themselves. `key`
+ * names what opened the view, such as the file's task.
+ * @param {{file:any,address:string,place:string,files:any[],details:string,stays:()=>boolean,session:()=>any,open:(id:string)=>void,closed:()=>void,notify:(text:string)=>void,download?:(event:Event)=>unknown,key?:string|null}} request
  */
 export function previewFile(request){
   const {file}=request,previous=preview;
@@ -159,35 +163,35 @@ export function previewFile(request){
   /** @type {any} */
   const owner=preview={...request,layer,scale:1,focus:previous?previous.focus:document.activeElement};file.lastAccessAt=Date.now();
   find(document,'#app').inert=true;
-  const closeButton=find(layer,'[data-file-close]');closeButton.onclick=closePreview;closeButton.focus();
+  const closeButton=find(layer,'[data-file-close]');closeButton.onclick=leave;closeButton.focus();
   if(request.download)find(layer,'[data-file-download]').onclick=request.download;
   mountNavigation(layer,request);
   // Someone who can't see the view hears which file took the last one's place.
   if(previous)announce(displayText(file.name)+positionText(request));
   const checksumToggle=find(layer,'.file-integrity-toggle');
   if(checksumToggle)checksumToggle.onclick=()=>{const open=checksumToggle.getAttribute('aria-expanded')!=='true',content=find(layer,'.file-integrity-content');checksumToggle.setAttribute('aria-expanded',String(open));content.setAttribute('aria-hidden',String(!open));content.inert=!open;checksumToggle.closest('.file-integrity').classList.toggle('is-expanded',open);};
-  const host=find(layer,'.file-preview-content'),ext=fileExtension(file),kind=file.previewKind||(['png','jpg','jpeg','webp','gif','avif'].includes(ext)?'image':ext==='pdf'?'pdf':['html','htm'].includes(ext)?'html':['md','markdown'].includes(ext)?'markdown':'text');
+  const host=find(layer,'.file-preview-content'),ext=fileExtension(file),kind=!canPreview(file)?null:file.previewKind||(['png','jpg','jpeg','webp','gif','avif'].includes(ext)?'image':ext==='pdf'?'pdf':['html','htm'].includes(ext)?'html':['md','markdown'].includes(ext)?'markdown':'text');
   if(previous&&ext!=='pdf')UIMotion.animate(host,[{opacity:0},{opacity:1}]);host.dataset.format=ext;host.setAttribute('role','region');host.setAttribute('aria-label','File preview');
   // A picture or PDF is read with its tools, so these stay in reach.
   owner.keepsTools=['image','pdf'].includes(kind);find(layer,'.file-dialog').classList.toggle('keeps-tools',owner.keepsTools);
   mountRetentionHelp(layer,owner);mountDetails(layer,owner,kind,phone,detailsOpen);
   if(!file.url){unavailable(host,'File bytes are unavailable. Try downloading the file again.');return;}
-  if(kind==='image')renderImage(host,file,preview,find(layer,'.file-tools'));
+  if(!kind)unavailable(host,'Preview is not available for this format. Download the original file.');
+  else if(kind==='image')renderImage(host,file,preview,find(layer,'.file-tools'));
   else if(kind==='html')renderHTML(host,file);
   else if(kind==='pdf')renderPDF(host,file);
-  else if(canPreview(file))renderText(host,file,ext);
-  else unavailable(host,'Preview is not available for this format. Download the original file.');
+  else renderText(host,file,ext);
 }
 /** Say `text` to a screen reader while the file view shows. @param {string} text */
 const announce=text=>{find(preview.layer,'[data-file-status]').textContent=text;};
-/** The files that can be shown, and where the shown one is among them. */
-const steps=({file,files})=>{const shown=files.filter(canPreview);return {shown,index:shown.findIndex(item=>item.id===file.id)};};
-const positionText=request=>{const {shown,index}=steps(request);return shown.length>1?`, file ${index+1} of ${shown.length}`:'';};
+/** The files that can be shown, and where the shown one is among them: nowhere, for a file that only downloads. */
+const steps=({file,files})=>{const shown=files.filter(canPreview),index=shown.findIndex(item=>item.id===file.id);return {shown,index,several:index>=0&&shown.length>1};};
+const positionText=request=>{const {shown,index,several}=steps(request);return several?`, file ${index+1} of ${shown.length}`:'';};
 /** Previous and Next, and where the file stands among those that can be shown. */
 function mountNavigation(layer,request){
-  const {shown,index}=steps(request);
+  const {shown,index,several}=steps(request);
   setTrustedHTML(find(layer,'[data-file-position]'),`<span class="file-position-word">File </span>${index+1} of ${shown.length}`);
-  find(layer,'.file-navigation').hidden=shown.length<2;
+  find(layer,'.file-navigation').hidden=!several;
   for(const [selector,target] of /** @type {[string,any][]} */ ([['[data-file-prev]',shown[index-1]],['[data-file-next]',shown[index+1]]])){
     const button=/** @type {HTMLButtonElement} */ (find(layer,selector));
     button.disabled=!target;
@@ -196,10 +200,10 @@ function mountNavigation(layer,request){
 }
 /** Focus the step `selector` of the file that shows now. The last file has no next one, so there the way back takes the focus. @param {string} selector */
 const focusStep=selector=>[selector,'.file-navigation button','[data-file-close]'].map(name=>find(preview.layer,`${name}:not(:disabled)`)).find(control=>control)?.focus({preventScroll:true});
-/** Step through `files` from now on, as the shown file's list changed. @param {any[]} files */
-export function followFiles(files){
+/** Step through `files` from now on, as the shown file's list changed, which can also change the file's `address`. @param {any[]} files @param {string} address */
+export function followFiles(files,address){
   const focused=document.activeElement;
-  preview.files=files;mountNavigation(preview.layer,preview);
+  preview.files=files;mountNavigation(preview.layer,preview);find(preview.layer,'[data-file-tab]').setAttribute('href',address);
   if(focused?.matches('.file-navigation :disabled'))focusStep('.file-navigation button');
 }
 /**
@@ -334,9 +338,9 @@ async function renderPDF(host,file,owner=preview,tools=host.closest('.file-dialo
 }
 
 /**
- * Close the file view with Escape and on a new address, and keep Tab inside it
- * while it shows. When the session ends or another person signs in, close it
- * and forget the cached file bytes, whatever page opened it.
+ * Close the file view with Escape, and keep Tab inside it while it shows. When
+ * the session ends or another person signs in, close it and forget the cached
+ * file bytes, whatever page opened it.
  * @param {Document} doc @param {{data:{session?:{id?:string}|null},subscribe:(listener:(change:any)=>void)=>unknown}} transport
  */
 export function installPreviews(doc,transport){
@@ -346,7 +350,6 @@ export function installPreviews(doc,transport){
     if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stepBack();}
     trapFocus(e,/** @type {HTMLElement[]} */ ([...doc.querySelectorAll('.file-dialog button:not(:disabled),.file-dialog a[href],.file-dialog input:not(:disabled),.file-dialog summary,.file-dialog [tabindex="0"]')]).filter(el=>!el.closest('[hidden]')&&el.getClientRects().length));
   },true);
-  doc.defaultView.addEventListener('hashchange',closePreview);
   let session=transport.data.session?.id;
   transport.subscribe(change=>{if(change?.type==='auth'&&session!==transport.data.session?.id){session=transport.data.session?.id;resetPreviews();}});
 }
@@ -366,8 +369,8 @@ export function mountInlinePreview(host,file,tools,session){
 /** The file that the file view shows, whether a newer one took its place, and what opened it, or null. */
 export const shownPreview=()=>preview?{file:preview.file,outdated:!!preview.outdated,key:preview.key??null}:null;
 
-/** Close the file view when the person may no longer see its file. */
-export function checkPreviewAccess(){if(preview&&!preview.canRead())closePreview();}
+/** Close the file view once it may not stay, as after a change of page or of access. */
+export function checkPreview(){if(preview&&!preview.stays())closePreview();}
 
 /** Forget the bytes of a file, such as one that was deleted. @param {string} id */
 export function forgetPreview(id){sources.delete(id);}

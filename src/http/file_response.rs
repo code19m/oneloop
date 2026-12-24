@@ -195,7 +195,7 @@ pub(crate) async fn only_in_frame(request: Request, next: Next) -> Response {
     }
 }
 
-/// Where the app shows the file of the preview address `uri`.
+/// Where the app shows the file of the preview address `uri`, at full window.
 fn app_address(uri: &Uri) -> String {
     let owner = uri.path().split('/').nth(3).unwrap_or_default();
     if uri.path().starts_with("/api/attachments/") {
@@ -210,7 +210,7 @@ fn app_address(uri: &Uri) -> String {
                 .extend(value.split('/'));
         }
     }
-    format!("/#/knowledge/{owner}/blob{}", route.path())
+    format!("/#/knowledge/{owner}/blob{}?view=full", route.path())
 }
 
 /// An HTML attachment or Knowledge file for the preview frame, from the

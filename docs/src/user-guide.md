@@ -282,6 +282,12 @@ file. Diagrams show math in their labels as plain text, such as `$$x^2$$`.
 When a newer file with the same name replaces one that you are reading, the old
 one stays until you choose **Show new version**.
 
+A file that you open has its own address, such as
+`#/task/WEB-042?file=plan.html`, so a refresh or a link opens it again. The
+address leads to the newest file with that name, so the link to a plan stays
+good when a new version replaces it. **Open in new tab** gives the file a tab of
+its own.
+
 An HTML page runs the scripts inside its file, so its filters, tabs and charts
 work. It can't use oneloop, and it can't load anything from other sites, such
 as images, styles and fonts.
@@ -383,7 +389,7 @@ after its next [sync](reference.md#limits).
   include a file's last change, the date can be newer than the change.
 - Files that oneloop previews [on tasks](#files) open inside the page; other
   files can only be downloaded. **Full view** opens the same viewer as task
-  files.
+  files, and has its own address too.
 - Relative links in Markdown open the linked file or folder here, and relative
   images appear in the text.
 - To copy a link to part of a document, hover over a heading and choose

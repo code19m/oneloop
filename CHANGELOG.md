@@ -27,6 +27,12 @@ All notable changes to oneloop are recorded here. The format follows
   oneloop or load anything from other sites. Its links open in a new tab, and
   oneloop asks first about an address that a script made, because it can
   contain what you typed into the page. To print a page, download it first.
+- A file that you open has its own address, such as
+  `#/task/WEB-042?file=plan.html`, so a refresh, a bookmark or a link opens it
+  again, and the link to a plan stays good when a new version replaces it.
+  **Open in new tab** gives the file a tab of its own. **Full view** in
+  **Knowledge** has an address too, and older links to the page of an HTML file
+  open the file in oneloop.
 - **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or the magnifier next
   to the oneloop logo, to find tasks and epics in all your projects, and
   Knowledge of the project on screen. It looks in titles, descriptions,

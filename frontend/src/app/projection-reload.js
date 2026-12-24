@@ -21,7 +21,7 @@ import { lastSwitch, pageOf, projectIdOf, readAddress, rememberSwitch } from './
  */
 export function routeScope(hash, projects, app, scope = {}) {
   const {page,project,taskId,filters}=readAddress(hash);
-  if(page==='task')return {taskId,view:'task',...scope};
+  if(page==='task'&&taskId)return {taskId,view:'task',...scope};
   const projectId=project===null?app?.context().projectId:projectIdOf(project,projects);
   const view=page==='board'?'board':page==='roadmap'?'roadmap':'metadata';
   const shown=projectId?{projectId,view}:{view},next={...shown,...scope};

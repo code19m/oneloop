@@ -1,5 +1,5 @@
 // Runs the real oneloop binary for the e2e harness and the screenshot script: its
-// commands, its server and its command API.
+// commands and its server, with the calls that change its data.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -86,5 +86,16 @@ export async function command(api, operation, payload, expectedRevision) {
     data: { operation, payload, expectedRevision, idempotencyKey: randomUUID() },
   });
   if (!response.ok()) throw new Error(`${operation}: ${await response.text()}`);
+  return response.json();
+}
+
+/** Attach a file to a task and return it as the server lists it; a failure throws. */
+export async function attachFile(api, taskId, { name, mimeType, content }) {
+  const buffer = Buffer.from(content);
+  const response = await api.post(`/api/tasks/${taskId}/attachments`, {
+    headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(buffer.length) },
+    multipart: { file: { name, mimeType, buffer } },
+  });
+  if (!response.ok()) throw new Error(`attach ${name}: ${await response.text()}`);
   return response.json();
 }

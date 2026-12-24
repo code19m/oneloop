@@ -1,8 +1,7 @@
 // Attachments and their previews: Markdown, HTML, PDF and images.
-import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
-import { test, expect, openApp, holdResponses } from '../support/test.mjs';
+import { test, expect, attachFile, openApp, signIn, holdResponses } from '../support/test.mjs';
 
 const pdf = readFileSync(new URL('../support/fixtures/document.pdf', import.meta.url));
 const png = readFileSync(new URL('../../frontend/icons/icon-192.png', import.meta.url));
@@ -31,6 +30,30 @@ test('the attachment preview traps focus, exposes details and restores its trigg
   await dialog.getByRole('button', { name: 'Close file preview' }).click();
   await expect(dialog).toBeHidden();
   await expect(attachment).toBeFocused();
+});
+
+test('a file has an address, which a link sent before leads to, and a tab of its own', { tag: '@smoke' }, async ({ page, context, instance }) => {
+  const { task } = instance.projects[0], address = `${instance.url}/#/task/${task.taskKey}`;
+  const { id } = await attachFile(instance.api, task.id, { name: 'plan.html', mimeType: 'text/html', content: '<h1>The plan</h1>' });
+  const plan = tab => tab.getByRole('dialog', { name: 'plan.html' }), heading = tab => tab.frameLocator('iframe.html-preview').getByRole('heading', { name: 'The plan' });
+  // The link is to the page itself, and its reader is signed out.
+  await page.goto(`${instance.url}/api/attachments/${id}/preview/html`);
+  await signIn(page, instance);
+  await expect(heading(page)).toBeVisible();
+  await expect(page).toHaveURL(`${address}?file=plan.html`);
+  await expect(page).toHaveTitle(`plan.html · ${task.taskKey} · oneloop`);
+  await page.reload();
+  await expect(heading(page)).toBeVisible();
+
+  const opened = context.waitForEvent('page');
+  await plan(page).getByRole('link', { name: 'Open in new tab' }).click();
+  const tab = await opened;
+  await expect(heading(tab)).toBeVisible();
+  await expect(tab).toHaveURL(`${address}?file=plan.html`);
+  await tab.getByRole('button', { name: 'Close file preview' }).click();
+  await expect(tab.getByRole('heading', { name: task.taskKey })).toBeFocused();
+  await expect(tab).toHaveURL(address);
+  await expect(plan(page)).toBeVisible();
 });
 
 test('every page, theme, icon and preview type loads from the embedded assets', async ({ page, instance }) => {
@@ -302,11 +325,7 @@ test('a file list read before an upload finished neither hides the new file nor 
 });
 
 test('an attachment response survives task projection replacement', async ({ page, instance }) => {
-  const upload = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
-    headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': '12' },
-    multipart: { file: { name: 'retained.txt', mimeType: 'text/plain', buffer: Buffer.from('Hello world!') } },
-  });
-  expect(upload.ok(), await upload.text()).toBeTruthy();
+  await attachFile(instance.api, instance.projects[0].task.id, { name: 'retained.txt', mimeType: 'text/plain', content: 'Hello world!' });
   await openApp(page, instance, 'inbox');
   const taskKey = instance.projects[0].task.taskKey;
   await page.evaluate(key => { window.__attachmentTaskBefore = window.DATA.tasks.find(item => item.id === key); }, taskKey);

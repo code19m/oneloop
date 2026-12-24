@@ -1,6 +1,5 @@
 // Accessibility: automated scans, keyboard focus, announcements and layouts.
-import { randomUUID } from 'node:crypto';
-import { test, expect, fulfillChanged, openApp, command, useTheme, holdResponses, scan } from '../support/test.mjs';
+import { test, expect, attachFile, fulfillChanged, openApp, command, useTheme, holdResponses, scan } from '../support/test.mjs';
 
 for (const theme of ['light', 'dark']) {
   test(`views and open controls have no serious accessibility violations (${theme})`, { tag: theme === 'light' ? '@smoke' : [] }, async ({ page, instance }) => {
@@ -291,11 +290,7 @@ test('a focused file name keeps its tip while the task page scrolls, and the tip
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 560 });
   const name = `quarterly-report-${'forecast-'.repeat(12)}.txt`;
-  const response = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
-    headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': '12' },
-    multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from('Hello world!') } },
-  });
-  expect(response.ok(), await response.text()).toBeTruthy();
+  await attachFile(instance.api, instance.projects[0].task.id, { name, mimeType: 'text/plain', content: 'Hello world!' });
   await openApp(page, instance);
   const title = page.locator('.attachment-title'), tooltip = page.getByRole('tooltip');
   // Keyboard focus: WebKit's Tab skips links, so a key press comes first.
@@ -409,13 +404,7 @@ const fileNames = [
 
 for (const theme of ['light', 'dark']) {
   test(`Inbox controls and long file names stay usable from phone to desktop widths (${theme})`, async ({ page, instance }) => {
-    for (const name of fileNames) {
-      const response = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
-        headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': '12' },
-        multipart: { file: { name, mimeType: name.endsWith('.bin') ? 'application/octet-stream' : 'text/plain', buffer: Buffer.from('Hello world!') } },
-      });
-      expect(response.ok(), await response.text()).toBeTruthy();
-    }
+    for (const name of fileNames) await attachFile(instance.api, instance.projects[0].task.id, { name, mimeType: name.endsWith('.bin') ? 'application/octet-stream' : 'text/plain', content: 'Hello world!' });
     await openApp(page, instance, 'inbox');
     await page.evaluate(value => window.App.setTheme(value), theme);
     const closeSidebarOnNarrowViews = async width => {

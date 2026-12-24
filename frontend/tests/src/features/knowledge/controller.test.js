@@ -48,6 +48,9 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   const { installKnowledgeController } = importModule(dom, 'src/features/knowledge/controller.js');
   const app = {
     context: () => state.context,
+    covered: () => d.getElementById('app').inert,
+    replaceAddress: () => w.history.replaceState(null, '', controller.address()),
+    namePage: () => { state.named = (state.named ?? 0) + 1; },
     refresh: () => paint(),
     toast: (...args) => state.toasts.push(args),
     closeOverlays: () => { state.closed++; state.context.modal = null; d.getElementById('overlay').replaceChildren(); },
@@ -199,20 +202,50 @@ test('a Knowledge address names its project by any prefix it has or had, or by i
   assert.equal(controller.route('knowledge', 'p1'), 'p1', 'one that names none shows the project on screen');
 });
 
+/** The file view while it shows, without one that is on its way out. */
+const fullView = (t) => t.d.querySelector('.knowledge-full-view:not([data-motion-exiting]) .file-dialog');
+
 test('full view opens a synced file in the file dialog with its path and date, until the page changes', async () => {
   const t = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md' });
   await painted(t);
   t.d.querySelector('[data-knowledge-action="full-view"]').click();
-  const dialog = t.d.querySelector('.knowledge-full-view .file-dialog');
+  const dialog = fullView(t);
   const details = dialog.querySelector('.file-info dl').textContent;
   assert.match(details, /Path.*docs\/guides\/onboarding\.md/s);
   assert.match(details, /Updated.*2023-11-15/s);
   assert.doesNotMatch(details, /Uploaded by|Retention/, 'a synced file has no uploader or retention choice');
   assert.equal(dialog.querySelector('[data-file-download]').getAttribute('href'), '/api/projects/p1/knowledge/download?path=guides%2Fonboarding.md');
   assert(dialog.querySelector('.file-navigation').hidden);
-  t.state.context.view = 'board';
-  importModule(t.dom, 'src/features/files/preview.js').checkPreviewAccess();
-  assert.equal(t.d.querySelector('.file-overlay:not([data-motion-exiting]) .file-dialog'), null);
+  const { checkPreview } = importModule(t.dom, 'src/features/files/preview.js');
+  checkPreview(); assert(fullView(t));
+  t.state.context.view = 'board'; checkPreview(); assert.equal(fullView(t), null);
+});
+
+test('the full view of a file has an address, which opens it, comes with it and goes with it', async () => {
+  const at = (path, full) => `#/knowledge/WEB/${path}${full ? '?view=full' : ''}`;
+  for (const [route, path, name] of [['knowledge/p1/blob/guides/onboarding.md?view=full', 'blob/guides/onboarding.md', 'onboarding.md'], ['knowledge/p1/tree?view=full', 'tree', 'README.md']]) {
+    const t = fixture({ route });
+    t.paint(); assert.equal(fullView(t), null, 'the files are on their way');
+    await settle(); await settle();
+    assert.equal(fullView(t).querySelector('h2').textContent, name);
+    assert.equal(t.w.location.hash, at(path, true)); assert.equal(fullView(t).querySelector('[data-file-tab]').getAttribute('href'), at(path, true));
+    const { named } = t.state;
+    t.paint(); assert.equal(t.d.querySelectorAll('.knowledge-full-view').length, 1, 'a refresh of the page opens no second one');
+    fullView(t).querySelector('[data-file-close]').click();
+    assert.equal(fullView(t), null); assert.equal(t.w.location.hash, at(path)); assert(t.state.named > named, 'the tab follows');
+    t.paint(); assert.equal(fullView(t), null);
+    t.d.querySelector('[data-knowledge-action="full-view"]').click(); assert(fullView(t)); assert.equal(t.w.location.hash, at(path, true));
+  }
+});
+
+test('a full view that can\'t show leaves the page, and one that comes late leaves the window that someone opened meanwhile', async () => {
+  const archive = fixture({ route: 'knowledge/p1/blob/brand-kit.zip?view=full' });
+  await painted(archive); assert.equal(fullView(archive), null); assert.match(archive.d.querySelector('.knowledge-preview-body').textContent, /not available for this format/);
+
+  const late = fixture({ route: 'knowledge/p1/blob/guides/onboarding.md?view=full' });
+  late.paint(); late.d.getElementById('app').inert = true; await settle(); await settle();
+  late.d.getElementById('app').inert = false; late.paint();
+  assert.equal(fullView(late), null); assert.equal(late.w.location.hash, '#/knowledge/WEB/blob/guides/onboarding.md');
 });
 
 test('search shows escaped names and sections, and Escape restores the page', async () => {

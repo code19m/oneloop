@@ -16,7 +16,7 @@ import { setTrustedHTML } from '../../app/trusted-types.js';
 import { terms } from '../../data/matching.js';
 import { formatInstant } from '../../data/time.js';
 import { htmlView, markdownView, textView } from '../files/file-views.js';
-import { byteSize, mountInlinePreview, previewFile } from '../files/preview.js';
+import { byteSize, mountInlinePreview, previewFile, shownPreview } from '../files/preview.js';
 import {
   baseName, failureText, fileAt, fileMark, fileUrl, folderEntries, folderExists,
   originOf, parentPath, parseRoute, readmeIn, resolveImage, resolveLink, routeHash, transportOf,
@@ -70,7 +70,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const api = runtime.api, view = /** @type {any} */ (windowObject);
   const isElement = (/** @type {unknown} */ value) => value instanceof view.Element;
   const S = {
-    projectId: /** @type {string|null} */ (null), mode: /** @type {'tree'|'blob'} */ ('tree'), path: '', section: '', valid: true,
+    projectId: /** @type {string|null} */ (null), mode: /** @type {'tree'|'blob'} */ ('tree'), path: '', section: '', full: false, valid: true,
     finding: false, query: '', scope: /** @type {'all'|'files'|'content'} */ ('all'), searchScroll: 0, suppressFocus: false,
     results: /** @type {{query:string,data:any}|null} */ (null), searching: false,
   };
@@ -99,7 +99,9 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   const viewOf = (/** @type {string|null} */ projectId) => projectId ? cache.get(projectId)?.data ?? null : null;
   const projects = () => runtime.data.projects;
   /** The address of a folder (`tree`) or a file (`blob`) of a project's knowledge base. */
-  const addressOf = (/** @type {string} */ projectId, mode = 'tree', path = '', section = '') => routeHash(projectNameOf(projectId, projects()), mode, path, section);
+  const addressOf = (/** @type {string} */ projectId, mode = 'tree', path = '', part = {}) => routeHash(projectNameOf(projectId, projects()), mode, path, part);
+  /** The address of the page that shows. */
+  const address = () => addressOf(String(S.projectId), S.mode, S.path, { full: S.full });
 
   // ---------- data ----------
 
@@ -178,12 +180,11 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
 
   // ---------- page ----------
 
-  /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=]`; returns the ID of the project it names. */
+  /** Route `knowledge[/<project>/(tree|blob)/<path>][?section=|?view=full]`; returns the ID of the project it names. */
   function route(/** @type {string} */ hashRoute, /** @type {string|null} */ currentProjectId) {
     const parsed = parseRoute(hashRoute);
-    Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, valid: parsed.valid, finding: false, query: '', results: null });
+    Object.assign(S, { mode: parsed.mode, path: parsed.path, section: parsed.section, full: parsed.full, valid: parsed.valid, finding: false, query: '', results: null });
     S.projectId = parsed.project ? projectIdOf(parsed.project, projects()) : currentProjectId;
-    closeFullView();
     if (S.projectId && S.mode === 'blob' && parsed.valid) {
       recents.set(S.projectId, [S.path, ...(recents.get(S.projectId) ?? []).filter((path) => path !== S.path)].slice(0, RECENT_FILES));
     }
@@ -215,7 +216,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   };
 
   function render(/** @type {string} */ projectId) {
-    if (S.projectId !== projectId) { S.projectId = projectId; S.mode = 'tree'; S.path = ''; S.section = ''; S.valid = true; S.finding = false; S.query = ''; S.results = null; }
+    if (S.projectId !== projectId) { S.projectId = projectId; S.mode = 'tree'; S.path = ''; S.section = ''; S.full = false; S.valid = true; S.finding = false; S.query = ''; S.results = null; }
     const entry = cache.get(projectId);
     if (entry) entry.unpainted = false;
     const html = workspaceHtml(projectId);
@@ -266,12 +267,15 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
   }
 
   function previewCardHtml(/** @type {string} */ projectId, /** @type {KnowledgeFile} */ file, readme = false) {
-    const name = baseName(file.path), full = file.kind ? `<button type="button" class="btn icon" aria-label="Open full view" title="Full view" data-knowledge-action="full-view" data-path="${esc(file.path)}">${icon('expand')}</button>` : '';
+    const name = baseName(file.path), full = file.kind ? `<button type="button" class="btn icon" aria-label="Open full view" title="Full view" data-knowledge-action="full-view">${icon('expand')}</button>` : '';
     return `<section class="knowledge-preview${readme ? ' knowledge-readme' : ''}" aria-label="${readme ? 'Folder README' : 'File contents'}"><header class="knowledge-preview-head"><span class="knowledge-file-title">${fileMark(file.path)}<strong>${esc(name)}</strong></span><div class="knowledge-preview-modes"></div><div class="knowledge-preview-actions">${full}<a class="btn icon" href="${esc(fileUrl(projectId, 'download', file))}" download="${esc(name)}" aria-label="Download ${esc(name)}" title="Download">${icon('download')}</a></div></header><div class="knowledge-preview-body" data-knowledge-preview="${esc(file.path)}" data-version="${esc(file.version ?? '')}"></div></section>`;
   }
 
+  /** The file that the page shows: its own, or the README of its folder. */
+  const pageFile = (/** @type {KnowledgeView} */ data) => S.mode === 'tree' ? readmeIn(data.files, S.path) : fileAt(data.files, S.path);
+
   function repositoryHtml(/** @type {string} */ projectId, /** @type {KnowledgeView} */ data) {
-    const tree = S.mode === 'tree', file = tree ? readmeIn(data.files, S.path) : fileAt(data.files, S.path);
+    const tree = S.mode === 'tree', file = pageFile(data);
     const count = tree ? `<span class="knowledge-item-count">${folderEntries(data.files, S.path).length} items</span>` : '';
     const skipped = tree && !S.path && data.skippedFiles ? `<p class="knowledge-skipped">${data.skippedFiles === 1 ? 'One file is' : `${data.skippedFiles} files are`} larger than 10 MB and not shown.</p>` : '';
     return `<div class="knowledge-content"><div class="knowledge-path-row">${breadcrumbHtml(projectId, data)}${count}</div>${tree ? listingHtml(projectId, data) : ''}${file ? previewCardHtml(projectId, file, tree) : ''}${skipped}</div>`;
@@ -286,7 +290,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     const shown = doc.hits.slice(0, limit), rest = doc.total - shown.length;
     const sections = shown.map((/** @type {any} */ hit) => {
       const section = hit.section ?? '';
-      return `<a class="knowledge-hit knowledge-hit--text" href="${esc(addressOf(projectId, 'blob', doc.path, section))}" data-knowledge-hit><span class="knowledge-hit-heading">${highlight(hit.heading, words)}</span><span class="knowledge-hit-snippet">${highlight(hit.snippet, words)}</span></a>`;
+      return `<a class="knowledge-hit knowledge-hit--text" href="${esc(addressOf(projectId, 'blob', doc.path, { section }))}" data-knowledge-hit><span class="knowledge-hit-heading">${highlight(hit.heading, words)}</span><span class="knowledge-hit-snippet">${highlight(hit.snippet, words)}</span></a>`;
     }).join('');
     const more = rest > 0 ? (S.scope === 'all' && doc.hits.length > shown.length
       ? `<button type="button" class="knowledge-finder-more" data-knowledge-action="scope" data-scope="content">${rest} more in this file</button>`
@@ -474,19 +478,27 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     }
   }
 
-  function fullView(/** @type {string} */ path) {
-    const projectId = S.projectId, data = viewOf(projectId), file = data && projectId ? fileAt(data.files, path) : null;
-    const canRead = () => context().view === 'knowledge' && context().projectId === projectId;
-    if (!file?.kind || !projectId || !runtime.data.session || !canRead()) return;
+  /** Show the file of the page in the file view, which the page's address then says. */
+  function fullView() {
+    const { projectId, mode, path } = S, data = viewOf(projectId), file = data && pageFile(data);
+    if (!file?.kind || !projectId || !runtime.data.session) return;
+    // Someone who opened a window over the page before its file came stays in it.
+    S.full = !app()?.covered();
+    if (!S.full) return nameView();
     const viewer = viewerFile(projectId, file);
     // A synced file has a path and a date, never an uploader or a retention choice.
     const details = `<dt>File name</dt><dd>${esc(displayText(viewer.name))}</dd><dt>Path</dt><dd>${esc(displayText(viewer.path || viewer.name))}</dd><dt>Size</dt><dd>${byteSize(viewer.size)}</dd>${viewer.updatedAt ? `<dt>Updated</dt><dd>${instant(viewer.updatedAt)}</dd>` : ''}`;
-    previewFile({ file: viewer, place: 'Knowledge', files: [viewer], details, canRead, session: () => runtime.data.session, open: () => {}, notify });
+    previewFile({
+      file: viewer, address: address(), place: 'Knowledge', files: [viewer], details, session: () => runtime.data.session, open: () => {}, notify,
+      // A link followed in the file shows its target on the page.
+      stays: () => inKnowledge() && S.full && S.projectId === projectId && S.mode === mode && S.path === path,
+      closed: () => { S.full = false; nameView(); },
+    });
     documentObject.querySelector('.file-overlay:not([data-motion-exiting])')?.classList.add('knowledge-full-view');
+    nameView();
   }
-
-  /** A link followed inside full view shows its target here, so the dialog closes first. */
-  const closeFullView = () => /** @type {HTMLElement|null} */ (documentObject.querySelector('.knowledge-full-view:not([data-motion-exiting]) [data-file-close]'))?.click();
+  /** Say in the address and the tab's title whether the file fills the window. */
+  const nameView = () => { app()?.replaceAddress(); app()?.namePage(); };
 
   // ---------- lifecycle hooks ----------
 
@@ -516,6 +528,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
     for (const host of documentObject.querySelectorAll('[data-knowledge-preview]')) mountPreview(host);
     // A preview that has yet to render reveals its section itself; one that stayed on screen can show another now.
     if (S.section || !documentObject.querySelector('[data-knowledge-preview]')) revealSection();
+    if (S.full && !shownPreview()) fullView();
     schedulePoll();
   }
 
@@ -676,8 +689,8 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
       if (action === 'home') { windowObject.location.hash = addressOf(String(S.projectId)); return; }
       if (action === 'reload') { const projectId = context().projectId; if (projectId) { cache.delete(projectId); app()?.refresh(); void load(projectId); } return; }
       if (action === 'retry') return retry();
-      if (action === 'full-view') return fullView(control.getAttribute('data-path') ?? '');
-      if (action === 'copy-section') return void copy(windowObject.location.origin + windowObject.location.pathname + addressOf(String(S.projectId), S.mode, S.path, control.getAttribute('data-section') ?? ''), 'Link copied');
+      if (action === 'full-view') return fullView();
+      if (action === 'copy-section') return void copy(windowObject.location.origin + windowObject.location.pathname + addressOf(String(S.projectId), S.mode, S.path, { section: control.getAttribute('data-section') ?? '' }), 'Link copied');
       if (action === 'scope') { S.scope = /** @type {any} */ (control.getAttribute('data-scope') ?? 'all'); paintFinder(); /** @type {HTMLElement|null} */ (documentObject.querySelector('.knowledge-scope [aria-selected="true"]'))?.focus(); return; }
       if (action === 'clear-query') { const input = /** @type {HTMLInputElement|null} */ (documentObject.querySelector('[data-knowledge-search]')); if (input) input.value = ''; search(''); input?.focus(); return; }
       if (action === 'cancel-search') return closeFinder(false);
@@ -738,6 +751,7 @@ export function installKnowledgeController({ runtime, getApp, documentObject = d
 
   const controller = Object.freeze({
     route,
+    address,
     render,
     topbar: () => '<h1>Knowledge base</h1>',
     beforeRender,

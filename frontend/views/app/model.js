@@ -32,6 +32,8 @@ export const state = {
   sideOpen: false,
   view: (location.hash.replace('#/', '') || 'roadmap'),
   taskId: null,
+  // The file that shows over the task's page, or will once the task's files are read, as the address calls it.
+  file: null,
   rail: (() => { try { return localStorage.getItem('oneloop.sidebar') === 'rail'; } catch { return false; } })(),
   poolTab: 'mine',
   // Where each Pool tab's list was scrolled, from when the Pool opened.

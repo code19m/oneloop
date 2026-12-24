@@ -21,7 +21,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, request } from '@playwright/test';
-import { cli, command, serve, stopServer } from './support/server.mjs';
+import { attachFile, cli, command, serve, stopServer } from './support/server.mjs';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const binary = process.env.ONELOOP_TEST_BINARY
@@ -300,11 +300,7 @@ async function seed(browser, log) {
       if (event) await write(api, 'task.event.log', { taskId, event, note });
       else if (status) await write(api, 'task.move', { taskId, status }, created[featured].revision);
       else if (name) {
-        const upload = await api.post(`/api/tasks/${taskId}/attachments`, {
-          headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(mockup.length) },
-          multipart: { file: { name, mimeType: 'image/png', buffer: mockup } },
-        });
-        if (!upload.ok()) throw new Error(`upload: ${await upload.text()}`);
+        await attachFile(api, taskId, { name, mimeType: 'image/png', content: mockup });
       } else {
         const replyToId = replyTo && comments.find(comment => comment.content.startsWith(replyTo)).id;
         comments.push(await write(api, 'discussion.comment.create', { taskId, content: text, mentions: mentions(text, userIds), replyToId }));

@@ -15,7 +15,7 @@ test('a Board address carries only the filters that are on, in a fixed order, an
   const filters = { search: 'login page', trackIds: ['t2', 't1'], epicIds: ['e1'], assigneeIds: ['u2', NO_ASSIGNEE], blocked: true };
   const address = projectAddress('board', 'WEB', { filters });
   assert.equal(address, '#/board/WEB?search=login%20page&track=t1,t2&epic=e1&assignee=none,u2&blocked=1');
-  assert.deepEqual(readAddress(address), { page: 'board', project: 'WEB', taskId: null, commentId: null, filters: { ...filters, trackIds: ['t1', 't2'], assigneeIds: [NO_ASSIGNEE, 'u2'] }, scale: null, epicId: null });
+  assert.deepEqual(readAddress(address), { page: 'board', project: 'WEB', taskId: null, commentId: null, file: null, filters: { ...filters, trackIds: ['t1', 't2'], assigneeIds: [NO_ASSIGNEE, 'u2'] }, scale: null, epicId: null });
   assert.equal(projectAddress('board', 'WEB', { filters: unfiltered }), '#/board/WEB');
   assert.deepEqual(readAddress('#/board/WEB?search=a+b&track=t1,,t1&blocked=yes').filters, { ...unfiltered, search: 'a b', trackIds: ['t1'] });
 });
@@ -39,20 +39,31 @@ test('each page reads its project, task or nothing from the address, and an addr
 test('a comment and an epic have addresses on their page, which a part it doesn\'t know never changes', () => {
   const names = (address) => { const { page, project, taskId, commentId, scale, epicId } = readAddress(address); return [page, taskId ?? project, commentId ?? scale, epicId]; };
   assert.equal(taskAddress('WEB-001'), '#/task/WEB-001');
-  assert.equal(taskAddress('WEB-001', 'c 1'), '#/task/WEB-001?comment=c%201');
+  assert.equal(taskAddress('WEB-001', { commentId: 'c 1' }), '#/task/WEB-001?comment=c%201');
   assert.equal(projectAddress('roadmap', 'WEB', { epicId: 'e1' }), '#/roadmap/WEB?epic=e1');
   assert.equal(projectAddress('roadmap', 'WEB', { scale: 'weeks', epicId: 'e1' }), '#/roadmap/WEB?scale=weeks&epic=e1');
   assert.deepEqual(names('#/task/web-001?comment=c%201'), ['task', 'WEB-001', 'c 1', null]);
   assert.deepEqual(names('#/roadmap/WEB?scale=weeks&epic=e1'), ['roadmap', 'WEB', 'weeks', 'e1']);
   // The Board's epic is a filter, and an empty or unknown part names nothing.
   assert.deepEqual(names('#/board/WEB?epic=e1'), ['board', 'WEB', null, null]);
-  assert.deepEqual(names('#/task/WEB-001?comment=&file=plan.html'), ['task', 'WEB-001', null, null]);
+  assert.deepEqual(names('#/task/WEB-001?comment=&other=1'), ['task', 'WEB-001', null, null]);
   // No ID has a slash, and the server's own addresses can't carry one.
   for (const slash of ['%2F', '%5C']) {
     assert.deepEqual(names(`#/task/WEB-001?comment=c${slash}1`), ['task', 'WEB-001', null, null]);
     assert.deepEqual(names(`#/roadmap/WEB?epic=e${slash}1`), ['roadmap', 'WEB', null, null]);
   }
   for (const address of ['#/task/WEB-001?comment=c1', `#/roadmap/${UUID}?epic=e1`]) assert.equal(pageOf(address, projects), address.split('?')[0], 'the page stays');
+});
+
+test('a file has an address on its task\'s page by any name it can have, and one by its ID alone that shows a task page', () => {
+  for (const name of ['plan.html', 'Q4 plan (2).html', 'a&b=c?d#e.md', 'план/ч.1\\2.pdf', '100%.txt']) {
+    const address = taskAddress('WEB-001', { file: name });
+    assert.equal(address, `#/task/WEB-001?file=${encodeURIComponent(name)}`); assert.equal(readAddress(address).file, name); assert.equal(pageOf(address, projects), '#/task/WEB-001');
+  }
+  const { page, taskId, file } = readAddress(`#/file/${UUID}`);
+  assert.deepEqual([page, taskId, file], ['task', null, UUID]);
+  assert.equal(readAddress('#/task/WEB-001?file=').file, null);
+  for (const address of ['#/file', '#/file/', '#/file/a%2Fb', '#/file/a/b', '#/file/%E0%A4%A']) assert.equal(readAddress(address).page, 'notfound', address);
 });
 
 test('an address names a project by any prefix it has or had, in any letter case, or by its ID, and is the same page by each', () => {
@@ -73,6 +84,7 @@ test('an address without # names the page its path does, and one after # wins', 
     ['/x/y#/task/WEB-001', '#/task/WEB-001'], ['/board/APP#/board/WEB', '#/board/WEB'],
     // A web server reads extra slashes as one, or as none at the end.
     ['//task/WEB-001', '#/task/WEB-001'], ['/task/WEB-001/', '#/task/WEB-001'], ['/board/WEB/?blocked=1', '#/board/WEB?blocked=1'],
+    ['/task/WEB-001?file=plan.html', '#/task/WEB-001?file=plan.html'], [`/file/${UUID}`, `#/file/${UUID}`],
     ['/', null], ['//', null], ['/index.html', null], ['/?oauth_return=%2Foauth%2Fauthorize%3Fx', null], ['/#top', null],
   ]) assert.equal(addressIn(new URL(`https://oneloop.test${path}`)), address, path);
 });

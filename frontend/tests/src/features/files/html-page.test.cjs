@@ -24,7 +24,9 @@ async function withPage(links = [], { starts = true } = {}) {
     },
   });
   const file = { id: 'report', name: 'report\u202e.html', size: 15, previewKind: 'html', url: '/source', sourceUrl: '/source', htmlPreviewUrl: '/api/attachments/report/preview/html', downloadUrl: '/download' };
-  t.module('src/features/files/preview.js').previewFile({ file, place: 'BIR-079', files: [file], details: '', canRead: () => true, session: () => t.D.session, open() {}, notify: text => notices.push(text) });
+  const previews = t.module('src/features/files/preview.js');
+  let stays = true;
+  previews.previewFile({ file, address: '#/task/BIR-079?file=x', place: 'BIR-079', files: [file], details: '', stays: () => stays, session: () => t.D.session, open() {}, closed() {}, notify: text => notices.push(text) });
   const frame = () => t.d.querySelector('iframe');
   await waitFor(frame, 'the page is on its way');
   const clock = { now: 0 }; t.w.performance.now = () => clock.now;
@@ -33,6 +35,8 @@ async function withPage(links = [], { starts = true } = {}) {
   let port = null;
   const page = {
     ...t, clock, frame, opened, requests, notices, start,
+    /** Go to another page of the app. */
+    away() { stays = false; previews.checkPreview(); },
     begin() { port = start(); },
     say: (data, event = {}) => port.onmessage({ data, ...event }),
     ask: (address, event) => { clock.now += 1000; page.say({ oneloop: 'open', address }, event); },
@@ -153,7 +157,7 @@ test('a link opens only after a press in the page, which the browser vouches for
 });
 
 test('Escape closes the question, then the file, and the question goes with its page', async () => {
-  const { w, d, ask, say, begin, frame, question, view } = await withPage();
+  const { w, d, ask, say, begin, frame, question, view, away } = await withPage();
   frame().dispatchEvent(new w.Event('load'));
   const escape = () => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   ask(DOCS); escape();
@@ -163,8 +167,8 @@ test('Escape closes the question, then the file, and the question goes with its 
   say({ oneloop: 'left' }); assert.equal(question(), null); assert(!view().inert);
   await waitFor(frame, 'the page shows again'); begin();
   ask(DOCS); assert(question());
-  w.dispatchEvent(new w.HashChangeEvent('hashchange')); await settle();
-  assert.deepEqual([question(), view(), d.getElementById('app').inert], [null, null, false], 'a new address takes both away');
+  away(); await settle();
+  assert.deepEqual([question(), view(), d.getElementById('app').inert], [null, null, false], 'another page takes both away');
 });
 
 test('a page that leaves its frame shows again, unless it leaves as it opens', async () => {

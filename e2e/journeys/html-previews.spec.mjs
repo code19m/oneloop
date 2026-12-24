@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { test, expect, openApp } from '../support/test.mjs';
+import { test, expect, attachFile, openApp } from '../support/test.mjs';
 import { listen, names, waysIn, waysPage } from '../support/ways-out.mjs';
 
 /** Attach the page and open it in the file view. */
@@ -43,8 +43,10 @@ test('an HTML report runs its scripts, opens its links and asks about an address
   await expect(await tab).toHaveURL('https://code.example/pull/214');
   await (await tab).close();
 
-  // It can load itself again. The next address waits a second after the last
-  // one, and the question half a second for its reader.
+  // Half a second after it opened, it can load itself again. The next address
+  // waits a second after the last one, and the question half a second for its
+  // reader.
+  await page.clock.fastForward(500);
   await view.getByRole('button', { name: 'Start again' }).click();
   await expect(view.getByRole('listitem')).toHaveText(['Slow export', 'Login fails']);
   await view.getByLabel('Filter').fill('export');
@@ -68,14 +70,7 @@ test('an HTML report runs its scripts, opens its links and asks about an address
 });
 
 test('a newer version of the file that shows waits until its reader asks for it', async ({ page, instance }) => {
-  const upload = async (html) => {
-    const response = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
-      headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': String(html.length) },
-      multipart: { file: { name: 'plan.html', mimeType: 'text/html', buffer: Buffer.from(html) } },
-    });
-    expect(response.ok(), await response.text()).toBeTruthy();
-    return response.json();
-  };
+  const upload = (content) => attachFile(instance.api, instance.projects[0].task.id, { name: 'plan.html', mimeType: 'text/html', content });
   const old = await upload('<h1>First plan</h1>');
   await openApp(page, instance);
   await page.locator('.attachment-title').click();

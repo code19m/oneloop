@@ -4,17 +4,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { bootApp, settle, waitFor } = require('../../support/dom.cjs');
-const { installKnowledgeController } = require('../../../src/features/knowledge/controller.js');
 
 /** Boot with a stand-in Knowledge controller that records the shell's calls. */
 function boot(route, { admin = true } = {}) {
   const calls = [];
+  let shown = null;
   const t = bootApp({
     route,
     prepare: (D, w) => {
       D.users.find((user) => user.id === D.session.userId).admin = admin;
       w.OneloopKnowledge = {
-        route: (value, projectId) => { calls.push(['route', value, projectId]); const named = value.split('/')[1]; return named || projectId; },
+        route: (value, projectId) => { calls.push(['route', value, projectId]); return shown = value.split('/')[1] || projectId; },
+        address: () => `#/knowledge/${shown}/tree`,
         render: (projectId) => { calls.push(['render', projectId]); return `<div class="knowledge-workspace" data-project="${projectId}">Knowledge page</div>`; },
         topbar: () => '<h1>Knowledge base</h1>',
         beforeRender: () => calls.push(['beforeRender']),
@@ -83,23 +84,41 @@ test('only administrators see the Knowledge base settings and its connection dia
   assert.equal(member.d.querySelector('.modal'), null);
 });
 
-test('a Knowledge read that arrives under a dialog repaints the page when the dialog closes', async () => {
-  const source = { repository: 'team/docs', url: 'https://git.example.com/team/docs.git', branch: 'main', folder: 'docs', state: 'pending', syncing: true, hasToken: false, revision: 1 };
-  let knowledge = { state: 'pending', syncing: true, folder: 'docs', checkedAt: null, skippedFiles: 0, files: [], source };
+/** Boot with the real Knowledge page, whose server answers what `read` gives. `change` sends it a live change. */
+function withKnowledge(route, read) {
   const listeners = new Set();
-  const t = bootApp({ route: 'knowledge', prepare: (D, w) => {
-    installKnowledgeController({
-      runtime: { api: { request: async () => JSON.parse(JSON.stringify(knowledge)) }, data: w.DATA, commands: {}, subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); } },
+  const t = bootApp({ route, prepare: (D, w, module) => {
+    module('src/features/knowledge/controller.js').installKnowledgeController({
+      runtime: { api: { request: async () => JSON.parse(JSON.stringify(read())) }, data: w.DATA, commands: {}, subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); } },
       getApp: () => w.App, documentObject: w.document, windowObject: w, setTimer: () => 0, clearTimer: () => {},
     });
   } });
+  return { ...t, change() { for (const listener of listeners) listener({ type: 'sse', kind: 'activity.changed', entityType: 'knowledge_source', projectId: 'p1' }); } };
+}
+
+test('a file in full view names the tab and has the address, until it closes', async () => {
+  const files = [{ path: 'logo.png', size: 9, kind: 'image', updatedAt: 1_700_000_000, version: 'd4' }];
+  const t = withKnowledge('knowledge/BIR/blob/logo.png?view=full', () => ({ state: 'ready', syncing: false, folder: 'docs', checkedAt: 1_700_000_000, skippedFiles: 0, files }));
+  const shown = () => [t.w.location.hash, t.d.title, !!t.d.querySelector('.file-overlay:not([data-motion-exiting])')], address = '#/knowledge/BIR/blob/logo.png', page = 'Knowledge base · Birch Grove · oneloop';
+  await waitFor(() => t.d.querySelector('.file-overlay'), 'the file opens');
+  assert.deepEqual(shown(), [`${address}?view=full`, `logo.png · ${page}`, true]);
+  t.d.querySelector('[data-file-close]').click(); assert.deepEqual(shown(), [address, page, false]);
+  t.d.querySelector('[data-knowledge-action="full-view"]').click(); assert.deepEqual(shown(), [`${address}?view=full`, `logo.png · ${page}`, true]);
+  t.A.nav('board'); assert.deepEqual(shown(), ['#/board/BIR', 'Board · Birch Grove · oneloop', false]);
+  assert.equal(t.w.history.length, 2);
+});
+
+test('a Knowledge read that arrives under a dialog repaints the page when the dialog closes', async () => {
+  const source = { repository: 'team/docs', url: 'https://git.example.com/team/docs.git', branch: 'main', folder: 'docs', state: 'pending', syncing: true, hasToken: false, revision: 1 };
+  let knowledge = { state: 'pending', syncing: true, folder: 'docs', checkedAt: null, skippedFiles: 0, files: [], source };
+  const t = withKnowledge('knowledge', () => knowledge);
   await settle(); await settle();
   assert.match(t.d.querySelector('#main').textContent, /Bringing your knowledge together/);
   t.A.openModal('knowledge');
   const branch = t.d.querySelector('.modal [name="branch"]'); branch.value = 'release';
   // The sync finishes while the dialog is open.
   knowledge = { ...knowledge, state: 'ready', syncing: false, checkedAt: 1_700_000_000, source: { ...source, state: 'ready', syncing: false }, files: [{ path: 'brand-kit.zip', size: 9, kind: null, updatedAt: 1_700_000_000, version: 'd4' }] };
-  for (const listener of listeners) listener({ type: 'sse', kind: 'activity.changed', entityType: 'knowledge_source', projectId: 'p1' });
+  t.change();
   await settle(); await settle();
   assert.equal(t.d.querySelector('.modal [name="branch"]'), branch); assert.equal(branch.value, 'release');
   t.A.closeOverlays();

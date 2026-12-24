@@ -317,7 +317,7 @@ async fn only_the_app_shows_a_preview_and_its_address_leads_there() {
         (format!("{url}?reload=1"), format!("/#/file/{}", page.id)),
         (
             "/api/projects/p1/knowledge/preview/html?path=set+up%2F%C3%A9%3F.html".into(),
-            "/#/knowledge/p1/blob/set%20up/%C3%A9%3F.html".into(),
+            "/#/knowledge/p1/blob/set%20up/%C3%A9%3F.html?view=full".into(),
         ),
     ] {
         // Someone signed out gets there too, and signs in first.

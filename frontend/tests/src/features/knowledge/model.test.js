@@ -13,15 +13,17 @@ const files = [
   { path: 'brand kit.zip', size: 10, kind: null, updatedAt: 50 },
 ];
 
-test('routes name a project, a folder or file and an optional section', () => {
-  assert.deepEqual(parseRoute('knowledge'), { project: null, mode: 'tree', path: '', section: '', valid: true });
+test('routes name a project, a folder or file, and a section or the full view of the file', () => {
+  assert.deepEqual(parseRoute('knowledge'), { project: null, mode: 'tree', path: '', section: '', full: false, valid: true });
   assert.deepEqual(parseRoute('knowledge/p%201/blob/guides/on%20boarding.md?section=first-day'),
-    { project: 'p 1', mode: 'blob', path: 'guides/on boarding.md', section: 'first-day', valid: true });
+    { project: 'p 1', mode: 'blob', path: 'guides/on boarding.md', section: 'first-day', full: false, valid: true });
   assert.equal(parseRoute('knowledge/p1/tree/guides').path, 'guides');
   for (const route of ['knowledge/p1/raw/x', 'knowledge/p1/blob', 'knowledge/p1/blob/../secret', 'knowledge/p1/tree/%E0%A4%A']) {
     assert.equal(parseRoute(route).valid, false, route);
   }
-  assert.equal(routeHash('p 1', 'blob', 'guides/on boarding.md', 'first-day'), '#/knowledge/p%201/blob/guides/on%20boarding.md?section=first-day');
+  assert.equal(routeHash('p 1', 'blob', 'guides/on boarding.md', { section: 'first-day' }), '#/knowledge/p%201/blob/guides/on%20boarding.md?section=first-day');
+  assert.equal(routeHash('p1', 'blob', 'plan.html', { full: true }), '#/knowledge/p1/blob/plan.html?view=full');
+  assert.deepEqual(['?view=full', '?view=other', ''].map((query) => parseRoute(`knowledge/p1/blob/plan.html${query}`).full), [true, false, false]);
   assert.deepEqual(parseRoute(routeHash('p1', 'blob', 'a#b?.md').slice(2)).path, 'a#b?.md');
 });
 

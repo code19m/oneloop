@@ -3,6 +3,7 @@
    and opening them in the file view. */
 
 import { errorMessage, retryableFailure } from '../../src/app/action-feedback.js';
+import { taskAddress } from '../../src/app/address.js';
 import { displayText } from '../../src/app/markup.js';
 import { UIMotion } from '../../src/app/motion.js';
 import { sortable } from '../../src/app/sortable.js';
@@ -11,7 +12,7 @@ import {
   forgetPreview, offerNewVersion, previewFile, shownPreview,
 } from '../../src/features/files/preview.js';
 import { UIAction, esc, formatInstant, setHTML } from './format.js';
-import { App, D, canReadTask, hasPermission, recovery, runtime, taskById, taskTrack } from './model.js';
+import { App, D, canReadTask, hasPermission, recovery, runtime, state, taskById, taskTrack } from './model.js';
 import { askConfirmation } from './overlays.js';
 
 const maxFile=()=>D.limits.maxAttachmentBytes,maxFiles=()=>D.limits.maxAttachmentsPerTask;
@@ -51,6 +52,10 @@ const canEdit=taskId=>hasPermission('manage_board',taskTrack(taskById(taskId))?.
 const escape=value=>esc(displayText(value));
 const isAvailable=file=>!file.state||file.state==='available';
 const available=task=>(task.attachments||[]).filter(isAvailable);
+/** The newest of `files`. IDs grow with time, which orders those of the same second. */
+const newest=files=>[...files].sort((a,b)=>b.uploadedAt-a.uploadedAt||(b.id>a.id?1:-1))[0];
+/** What the address of `task` calls `file`: its name, or its ID while a newer file has the name. */
+const addressName=(task,file)=>newest(available(task).filter(item=>item.name===file.name))?.id===file.id?file.name:file.id;
 
 const serverFile=file=>({id:file.id,name:file.name,size:file.size,type:file.mediaType,previewKind:file.previewKind,checksum:file.checksum,ephemeral:file.isEphemeral,uploadedBy:file.uploadedBy,uploadedAt:file.uploadedAt*1000,lastAccessAt:file.lastAccessedAt*1000,state:file.state,revision:file.revision,url:file.contentUrl||file.downloadUrl,downloadUrl:file.downloadUrl,contentUrl:file.contentUrl,thumbnailUrl:file.thumbnailUrl,sourceUrl:file.sourceUrl,htmlPreviewUrl:file.htmlPreviewUrl});
 // A live update replaces task objects, so a reply finds its task again by id.
@@ -77,7 +82,7 @@ function loadAttachments(taskId,force=false,background=false){
     const current=currentTask();if(!current)return;
     if(edits(taskId).count!==editsBefore||edits(taskId).waiting){refreshPending.set(taskId,(refreshPending.get(taskId)??true)&&background);return;}
     setFiles(current,(result.items||[]).map(serverFile));attachmentsRead.add(internalId);
-    followShownFile(taskId);
+    if(shownPreview()?.key===taskId)followShownFile(taskId);else openNamedFile(taskId);
     refreshAttachments(taskId);
   }).catch(error=>{
     const current=currentTask();if(!current)return;
@@ -103,16 +108,37 @@ function loadAttachments(taskId,force=false,background=false){
  * file is back, as after an Undo. Without a newer one, it closes and says why.
  */
 function followShownFile(taskId){
-  const shown=shownPreview();if(shown?.key!==taskId)return;
-  const files=taskById(taskId).attachments,file=files.find(item=>item.id===shown.file.id);
+  const shown=shownPreview(),task=taskById(taskId),file=task.attachments.find(item=>item.id===shown.file.id);
   if(file&&isAvailable(file)){
     if(shown.outdated)previewAttachment(taskId,file.id);
-    else{followFiles(available(taskById(taskId)));syncRetention(taskId,file);}
+    else{
+      const name=addressName(task,file);
+      followFiles(available(task),taskAddress(taskId,{file:name}));syncRetention(taskId,file);App.nameFile(name);
+    }
     return;
   }
-  const newer=files.filter(item=>isAvailable(item)&&item.name===shown.file.name&&item.uploadedAt>=shown.file.uploadedAt).sort((a,b)=>b.uploadedAt-a.uploadedAt)[0];
-  if(newer){offerNewVersion(()=>previewAttachment(taskId,newer.id));return;}
-  closePreview();reportUnavailable(file);
+  const newer=newest(available(task).filter(item=>item.name===shown.file.name&&item.uploadedAt>=shown.file.uploadedAt));
+  if(newer){offerNewVersion(()=>previewAttachment(taskId,newer.id));App.nameFile(newer.name);return;}
+  closePreview();App.nameFile(null);reportUnavailable(file);
+}
+/** The files of task `id` that its address names: every file of that name, or the one with that ID. */
+const namedFiles=id=>(taskById(id).attachments||[]).filter(file=>[file.name,file.id].includes(state.file));
+/** Open the file that the address of task `id` names, once the task's files are read, or say why it can't show. */
+function openNamedFile(id){
+  if(!state.file||state.view!=='task'||state.taskId!==id)return;
+  const files=namedFiles(id),file=newest(files.filter(isAvailable));
+  // Someone who opened a window over the page meanwhile stays in it.
+  if(file&&!App.covered()){previewAttachment(id,file.id);return;}
+  App.nameFile(null);
+  if(!file)reportUnavailable(files[0]);
+}
+/** Show the file that the address of the open task `id` names now, in place of another one, or none. */
+export function showNamedFile(id){
+  const file=newest(namedFiles(id).filter(isAvailable));
+  if(file){if(file.id!==shownPreview()?.file.id)previewAttachment(id,file.id);return;}
+  closePreview();App.namePage();
+  // One that the page doesn't list may be new.
+  if(state.file)loadAttachments(id,true);
 }
 /** Say that `file` can't be shown: cleaned up, or no longer among the task's files. */
 function reportUnavailable(file){App.toast(...file?.state==='cleaned'?['This temporary file was cleaned up','info']:['This attachment is no longer available','error']);}
@@ -186,11 +212,6 @@ function openAttachment(event,taskId,fileId){
   if(file&&canPreview(file)){event.preventDefault();previewAttachment(taskId,fileId);return false;}
   return download(event,taskId,fileId);
 }
-function downloadOriginal(taskId,fileId){
-  const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);
-  if(!download({preventDefault(){}},taskId,fileId))return;
-  const link=document.createElement('a');link.href=file.downloadUrl||file.url;link.download=displayText(file.name);link.click();
-}
 function attachmentHeader(task,editable){
   const hasAttachments=(task.attachments||[]).some(file=>file.state!=='removed');
   const dropArea=editable?`<button type="button" class="attachment-dropzone${hasAttachments?' is-compact':''}" ${UIAction('chooseAttachments')} aria-label="Drag &amp; drop or browse files"><span class="attachment-drop-icon" aria-hidden="true">${icons.plus}</span><span class="attachment-drop-copy"><span><span class="attachment-drop-title">Drag &amp; drop</span><span class="attachment-browse"> or <span class="attachment-choose">browse files</span></span></span><small class="attachment-drop-limit">${icons.info}<span>Max file size: ${maxFile()/1024/1024} MB</span></small></span></button>`:'';
@@ -215,10 +236,14 @@ function renderAttachments(task,editable){
 function previewAttachment(taskId,fileId){
   if(!D.session||!canReadTask(taskById(taskId))){App.toast('This file is unavailable','error');return;}const task=taskById(taskId),file=task?.attachments?.find(f=>f.id===fileId);
   if(!file||!isAvailable(file)){reportUnavailable(file);return;}
-  if(!canPreview(file)){downloadOriginal(taskId,fileId);return;}
-  const editable=canEdit(taskId);
+  const editable=canEdit(taskId),name=addressName(task,file);
   const details=`<dt>File name</dt><dd>${escape(file.name)}</dd><dt>Type</dt><dd>${escape(file.name.split('.').pop().toUpperCase())}</dd><dt>Size</dt><dd>${size(file.size)}</dd><dt>Uploaded by</dt><dd>${escape(D.users.find(u=>u.id===file.uploadedBy)?.name||'Unavailable')}</dd><dt>Uploaded</dt><dd>${file.uploadedAt?formatInstant(file.uploadedAt):'Unavailable'}</dd><dt>Retention</dt><dd class="file-retention-control"><span data-file-retention>${file.ephemeral?'Temporary':'Permanent'}</span>${editable?`${retentionSwitch(taskId,file,true)}<span class="retention-help"><button type="button" class="btn icon" aria-label="About temporary files" aria-expanded="false" aria-describedby="retention-help-text">${icons.info}</button><span id="retention-help-text" role="tooltip">Allow this file to be removed when storage is low.</span></span>`:''}</dd>`;
-  previewFile({file,address:`#/task/${encodeURIComponent(taskId)}?file=${encodeURIComponent(file.name)}`,place:taskId,files:available(task),details,key:taskId,canRead:()=>canReadTask(taskById(taskId)),session:()=>D.session,open:id=>previewAttachment(taskId,id),notify:text=>App.toast(text,'info'),download:event=>download(event,taskId,fileId)});
+  previewFile({
+    file,address:taskAddress(taskId,{file:name}),place:taskId,files:available(task),details,key:taskId,session:()=>D.session,
+    stays:()=>state.view==='task'&&state.taskId===taskId&&canReadTask(taskById(taskId)),
+    open:id=>previewAttachment(taskId,id),closed:()=>App.nameFile(null),notify:text=>App.toast(text,'info'),download:event=>download(event,taskId,fileId),
+  });
+  App.nameFile(name);
   if(editable)syncRetention(taskId,file);
 }
 function download(event,taskId,fileId){const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);if(!D.session||!canReadTask(taskById(taskId))||!(file?.downloadUrl||file?.url)||file.state&&file.state!=='available'){event.preventDefault();App.toast('File unavailable','error');return false;}return true;}

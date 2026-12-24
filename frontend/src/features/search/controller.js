@@ -38,7 +38,7 @@ export function installSearch(context) {
 
   app.openSearch = () => {
     // A form, a question or a file keeps the screen until it is closed.
-    if (close || !signedIn() || app.context().modal || document.getElementById('app')?.inert) return;
+    if (close || !signedIn() || app.covered()) return;
     close = openWindow(context, () => { close = null; });
   };
 

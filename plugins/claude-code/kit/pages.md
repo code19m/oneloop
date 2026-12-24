@@ -44,4 +44,4 @@ Look at the whole finished page before you attach it, every tab and slide, at 12
 
 A message that hands the user something to look at ends with its links, so they can open it at once: `[Plan](…) · [Report](…) · [PR #12](…) · [Task](…)`, only those that matter now. Full addresses, never a file path or "attached to the task".
 
-On oneloop, an address is the `url` that `get_identity` returns, followed by the file's `htmlPreviewUrl` (`list_attachments` has it), or `/#/task/<task key>` for the task. A replaced file has a new address: read it again.
+On oneloop, an address is the `url` that `get_identity` returns, followed by `/#/task/<task key>` for the task, and `?file=<name>` after that for a file on it, the name percent-encoded. The address of a plan or a report stays the same when you replace the file. An older oneloop, whose MCP instructions don't name `?file=`, has only the file's `htmlPreviewUrl` (`list_attachments` has it), which changes with each file: read it again.

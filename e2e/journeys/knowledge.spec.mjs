@@ -38,7 +38,7 @@ test('heading links scroll into view in the inline Knowledge reader and full vie
     const below = await heading.evaluate((element, box) => element.getBoundingClientRect().top - box.getBoundingClientRect().top, await reader.elementHandle());
     expect(below).toBeGreaterThan(0); expect(below).toBeLessThan(48);
     await expect(heading).toBeFocused();
-    await expect(page).toHaveURL(route);
+    await expect(page).toHaveURL(full ? `${route}?view=full` : route);
   }
 });
 
@@ -97,11 +97,17 @@ test('an administrator connects a private repository and reads, searches and ope
   await expect(page.getByRole('dialog', { name: 'Edit repository' }).getByText('Token saved')).toBeVisible();
 });
 
-test('synced HTML runs its scripts, PDFs and images preview inline, and other files download only', async ({ page, instance, gitHost }) => {
+test('synced HTML runs its scripts, also at full window, PDFs and images preview inline, and other files download only', async ({ page, instance, gitHost }) => {
   const { projectId } = await connected(instance, gitHost, handbook);
   await openApp(page, instance, `knowledge/${projectId}/blob/examples/page.html`);
   const card = page.locator('.knowledge-preview');
   await expect(card.frameLocator('.html-preview').getByRole('heading', { name: 'Examples that move' })).toBeVisible();
+  // A link to the page itself, sent before files had addresses, shows the file at full window.
+  await page.goto(`${instance.url}/api/projects/${projectId}/knowledge/preview/html?path=examples%2Fpage.html`);
+  const full = page.getByRole('dialog', { name: 'page.html' });
+  await expect(full.frameLocator('.html-preview').getByRole('heading', { name: 'Examples that move' })).toBeVisible();
+  await full.getByRole('button', { name: 'Close file preview' }).click();
+  await expect(page).toHaveURL(/\/blob\/examples\/page\.html$/);
   await page.evaluate(id => { location.hash = `#/knowledge/${id}/blob/examples/document.pdf`; }, projectId);
   await expect(card.locator('.pdf-surface canvas')).toBeVisible({ timeout: 15_000 });
   await page.evaluate(id => { location.hash = `#/knowledge/${id}/blob/logo.png`; }, projectId);

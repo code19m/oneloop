@@ -6,15 +6,17 @@
  * in `#/task/WEB-042`. The Board adds the filters that are on as a query, and
  * the Roadmap its scale and the epic whose panel is open, so a refresh, a
  * bookmark or a link shows the same view. A task's address can name one of its
- * comments. Older names keep working, and the page puts the current one in
- * their place: a project's or a task's ID, a prefix the project had before,
- * and an address without `#`, such as `/task/WEB-042`.
+ * comments or files, as in `#/task/WEB-042?file=plan.html`. Other names work
+ * too, and the page puts the current one in their place: a project's or a
+ * task's ID, a prefix the project had before, a file's ID, also without its
+ * task as in `#/file/<ID>`, and an address without `#`, such as
+ * `/task/WEB-042`.
  */
 
 import { NO_ASSIGNEE } from '../data/board-filters.js';
 
 /** @typedef {Required<import('../data/board-filters.js').BoardFilters>} BoardFilters */
-/** @typedef {{page:string,project:string|null,taskId:string|null,commentId:string|null,filters:BoardFilters|null,scale:string|null,epicId:string|null}} Address */
+/** @typedef {{page:string,project:string|null,taskId:string|null,commentId:string|null,file:string|null,filters:BoardFilters|null,scale:string|null,epicId:string|null}} Address */
 /** @typedef {{id:string,key:string,earlierPrefixes:string[]}} NamedProject a project, whose `key` is its task prefix */
 
 /** Pages that show one project. Knowledge's address goes on after the project. */
@@ -50,9 +52,10 @@ function filtersIn(query) {
  * What an address shows: its page; the project of a project page as the
  * address names it (see `projectIdOf`), or null when an older address such as
  * `#/board` names none; a task page's task, by its key or ID, and the comment
- * to show there; the Board's filters; and the scale and the epic a Roadmap
- * address names, which the Roadmap checks. An address that can't be read
- * shows `notfound`.
+ * and the file to show there, the file by its name or ID; the Board's filters;
+ * and the scale and the epic a Roadmap address names, which the Roadmap
+ * checks. A file's address without its task shows a task page whose task only
+ * the server knows. An address that can't be read shows `notfound`.
  * @param {string} hash
  * @returns {Address}
  */
@@ -60,12 +63,16 @@ export function readAddress(hash) {
   const route = String(hash ?? '').replace(/^#\/?/, ''), path = route.split('?')[0], query = route.slice(path.length + 1);
   // No ID has a slash.
   const id = (/** @type {string|null} */ value) => value && !/[\\/]/.test(value) ? value : null;
-  const named = (/** @type {string} */ key) => id(new URLSearchParams(query).get(key));
+  const params = new URLSearchParams(query), named = (/** @type {string} */ key) => id(params.get(key));
   /** @type {Address} */
-  const notFound = { page: 'notfound', project: null, taskId: null, commentId: null, filters: null, scale: null, epicId: null };
+  const notFound = { page: 'notfound', project: null, taskId: null, commentId: null, file: null, filters: null, scale: null, epicId: null };
   if (path.startsWith('task/')) {
     const taskId = id(decode(path.slice(5)));
-    return !taskId ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId, commentId: named('comment') };
+    return !taskId ? notFound : { ...notFound, page: 'task', taskId: TASK_KEY.test(taskId) ? taskId.toUpperCase() : taskId, commentId: named('comment'), file: params.get('file') || null };
+  }
+  if (path.startsWith('file/')) {
+    const file = id(decode(path.slice(5)));
+    return !file ? notFound : { ...notFound, page: 'task', file };
   }
   const [page, name, ...rest] = path.split('/');
   if (!path) return { ...notFound, page: 'roadmap' };
@@ -101,11 +108,20 @@ export const projectNameOf = (id, projects) => projects.find((project) => projec
 /** The same address with its project, if it names one, called `name`. @param {string} hash @param {string} name */
 export const withProject = (hash, name) => hash.replace(PROJECT_PART, (_, page) => page + encodeURIComponent(name));
 
+/** @param {string} address @param {string[]} query */
+const withQuery = (address, query) => query.length ? `${address}?${query.join('&')}` : address;
+
 /**
- * The address of a task's page, and of one of its comments there.
- * @param {string} key the task's key, or its ID while the key isn't known @param {string|null} [commentId]
+ * The address of a task's page, and of one of its comments and files there.
+ * @param {string} key the task's key, or its ID while the key isn't known
+ * @param {{commentId?:string|null,file?:string|null}} [part] the file by its name or ID
  */
-export const taskAddress = (key, commentId) => `#/task/${encodeURIComponent(key)}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ''}`;
+export function taskAddress(key, { commentId = null, file = null } = {}) {
+  const query = [];
+  if (commentId) query.push(`comment=${encodeURIComponent(commentId)}`);
+  if (file) query.push(`file=${encodeURIComponent(file)}`);
+  return withQuery(`#/task/${encodeURIComponent(key)}`, query);
+}
 
 /**
  * The address of a project's Board, Roadmap or Settings. The Board's adds the
@@ -129,14 +145,14 @@ export function projectAddress(page, project, { filters = null, scale = null, ep
     for (const [key, ids] of lists) if (ids?.length) query.push(`${key}=${[...ids].sort().map(encodeURIComponent).join(',')}`);
     if (filters.blocked) query.push('blocked=1');
   }
-  return query.length ? `${address}?${query.join('&')}` : address;
+  return withQuery(address, query);
 }
 
 /**
  * The address without its query and with its project's ID, whatever it calls
  * the project: it changes when someone goes to another page, but not when they
  * filter the Board, change the Roadmap's scale, open an epic there, or go to a
- * comment or a Knowledge section, nor when the project's prefix changes.
+ * comment, a file or a Knowledge section, nor when the project's prefix changes.
  * @param {string} hash @param {NamedProject[]} projects
  */
 export function pageOf(hash, projects) {

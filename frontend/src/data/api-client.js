@@ -319,6 +319,7 @@ export function createApiClient({
     connectedApps: ({signal,background} = /** @type {SignalOptions} */ ({})) => request('/api/auth/apps',{signal,background}),
     revokeConnectedApp: (id,{signal}=/** @type {SignalOptions} */({}))=>request('/api/auth/apps/'+encodeURIComponent(id),{method:'DELETE',signal}),
     attachments: (taskId,{signal,background}=/** @type {SignalOptions} */({}))=>request(`/api/tasks/${encodeURIComponent(taskId)}/attachments`,{signal,background}),
+    attachment: (id,{signal,background}=/** @type {SignalOptions} */({}))=>request(`/api/attachments/${encodeURIComponent(id)}`,{signal,background}),
     uploadAvatar,
     uploadAttachment,
     removeAvatar: ({signal}=/** @type {SignalOptions} */({}))=>request('/api/auth/avatar',{method:'DELETE',signal}),
