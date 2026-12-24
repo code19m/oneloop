@@ -223,7 +223,7 @@ test('a delayed task destination cannot reopen after the user returns to Board',
     await page.evaluate(key => { location.hash = `#/task/${key}`; }, secondary.task.taskKey);
     await reads.started;
     await page.locator('.nav-item[title="Board"]').click();
-    const board = new RegExp(`#/board/${instance.projects[0].project.id}$`);
+    const board = new RegExp(`#/board/${instance.projects[0].project.taskPrefix}$`);
     await expect(page).toHaveURL(board);
     await reads.release();
     await expect(page).toHaveURL(board);
@@ -241,7 +241,7 @@ test('a sidebar click still navigates when a render lands between press and rele
   // Background work, such as the route-loading indicator, renders at any moment.
   await page.evaluate(() => window.App.refresh());
   await page.mouse.up();
-  await expect(page).toHaveURL(new RegExp(`#/board/${instance.projects[0].project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${instance.projects[0].project.taskPrefix}$`));
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
 });
 
@@ -253,7 +253,7 @@ test('Back to Board still goes to the Board when a change made elsewhere draws t
   // A live update draws the page in the background, which waits for no field there now.
   await page.evaluate(() => window.App.refreshBackground());
   await page.mouse.up();
-  await expect(page).toHaveURL(new RegExp(`#/board/${instance.projects[0].project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${instance.projects[0].project.taskPrefix}$`));
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible();
 });
 
@@ -288,10 +288,10 @@ test('the address keeps the project through a refresh, Back and Forward, and a n
   const [first, second] = instance.projects;
   const titles = target => target.locator('.board .card-title-button');
   await openApp(page, instance, 'board');
-  await expect(page).toHaveURL(`${instance.url}/#/board/${first.project.id}`);
+  await expect(page).toHaveURL(`${instance.url}/#/board/${first.project.taskPrefix}`);
   await page.locator('.switcher-btn').click();
   await page.locator('#project-switcher-menu').getByRole('button', { name: second.project.name }).click();
-  await expect(page).toHaveURL(`${instance.url}/#/board/${second.project.id}`);
+  await expect(page).toHaveURL(`${instance.url}/#/board/${second.project.taskPrefix}`);
   await page.reload();
   await expect(page.locator('.switcher-btn')).toHaveAccessibleName(`Project: ${second.project.name}`);
   await expect(titles(page)).toHaveText([second.task.title]);
@@ -302,8 +302,33 @@ test('the address keeps the project through a refresh, Back and Forward, and a n
   // An address from before projects had one opens the project this browser switched to last.
   const tab = await context.newPage();
   await tab.goto(`${instance.url}/#/board`);
-  await expect(tab).toHaveURL(`${instance.url}/#/board/${second.project.id}`);
+  await expect(tab).toHaveURL(`${instance.url}/#/board/${second.project.taskPrefix}`);
   await expect(titles(tab)).toHaveText([second.task.title]);
+});
+
+test('old and typed addresses open their page, show its short address, and add no step to Back', async ({ page, instance }) => {
+  const [first, second] = instance.projects;
+  const address = path => `${instance.url}/#/${path}`;
+  const projectReads = [];
+  page.on('request', request => { const url = new URL(request.url()); if (url.pathname === '/api/bootstrap') projectReads.push(url.searchParams.get('projectId')); });
+  await openApp(page, instance, `board/${first.project.id}`);
+  await expect(page).toHaveURL(address(`board/${first.project.taskPrefix}`));
+  await page.evaluate(id => { location.hash = `#/task/${id}`; }, second.task.id);
+  await expect(page.getByRole('textbox', { name: 'Task title', exact: true })).toHaveValue(second.task.title);
+  await expect(page).toHaveURL(address(`task/${second.task.taskKey}`));
+  await page.goBack();
+  await expect(page).toHaveURL(address(`board/${first.project.taskPrefix}`));
+  await expect(page.locator('.board .card-title-button')).toHaveText([first.task.title]);
+
+  // Without the #, the first read already asks for the page's own project.
+  projectReads.length = 0;
+  await page.goto(`${instance.url}/board/${second.project.taskPrefix.toLowerCase()}?search=seeded`);
+  await expect(page.locator('.board .card-title-button')).toHaveText([second.task.title]);
+  await expect(page).toHaveURL(address(`board/${second.project.taskPrefix}?search=seeded`));
+  expect(projectReads).toEqual([second.project.taskPrefix.toLowerCase()]);
+  await page.goto(`${instance.url}/task/${first.task.taskKey}`);
+  await expect(page.getByRole('textbox', { name: 'Task title', exact: true })).toHaveValue(first.task.title);
+  await expect(page).toHaveURL(address(`task/${first.task.taskKey}`));
 });
 
 test('choosing another project on Page not found opens its page of that kind with one request', async ({ page, instance, allowedConsoleErrors }) => {
@@ -322,7 +347,7 @@ test('choosing another project on Page not found opens its page of that kind wit
     page.on('request', record);
     await page.locator('.switcher-btn').click();
     await page.locator('#project-switcher-menu').getByRole('button', { name: second.project.name }).click();
-    await expect(page).toHaveURL(`${instance.url}/#/${kind}/${second.project.id}`);
+    await expect(page).toHaveURL(`${instance.url}/#/${kind}/${second.project.taskPrefix}`);
     await expect(shown[kind]).toBeVisible();
     page.off('request', record);
     expect(requests.map(url => [url.pathname, url.searchParams.get('projectId'), url.searchParams.get('view')]), kind).toEqual([['/api/bootstrap', second.project.id, kind]]);

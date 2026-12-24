@@ -5,12 +5,13 @@
 
 import { UIMotion } from '../../src/app/motion.js';
 import { fadeOutRows, placeRows } from '../../src/app/rows.js';
+import { linkText } from '../../src/app/text-links.js';
 import { mentionFromWire, mentionsToWire as wireMentions } from '../../src/data/wire.js';
 import { reloadAttachments } from './attachments.js';
 import { multiHtml } from './controls.js';
 import { UIAction, ago, avatarHtml, esc, formatInstant, instanceDateKey, previousDate, setHTML } from './format.js';
 import {
-  App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskTrack,
+  App, D, collaborationController, hasPermission, me, recovery, state, taskById, taskLink, taskTrack,
   userById, visibleProjects,
 } from './model.js';
 import { askConfirmation, openMenu } from './overlays.js';
@@ -60,7 +61,7 @@ function validTokens(text,tokens){let end=-1;return (tokens||[]).filter(m=>Numbe
 function updateText(t,text,kind='comment'){const d=kind==='block'?blockInputState(t):editor(t),old=d.text;if(kind==='comment'&&old!==text)d.interactionId=id('interaction');let prefix=0,suffix=0;while(prefix<old.length&&prefix<text.length&&old[prefix]===text[prefix])prefix++;while(suffix<old.length-prefix&&suffix<text.length-prefix&&old[old.length-1-suffix]===text[text.length-1-suffix])suffix++;const delta=text.length-old.length;
  d.mentions=(d.mentions||[]).flatMap(m=>m.end<=prefix?[m]:m.start>=old.length-suffix?[{...m,start:m.start+delta,end:m.end+delta}]:[]);d.text=text;d.mentions=validTokens(text,d.mentions);return d;
 }
-function renderText(c){let out='',pos=0;for(const m of validTokens(c.text,c.mentions)){out+=esc(c.text.slice(pos,m.start));out+=`<span class="comment-mention">${esc(c.text.slice(m.start,m.end))}</span>`;pos=m.end;}return out+esc(c.text.slice(pos));}
+function renderText(c){let out='',pos=0;for(const m of validTokens(c.text,c.mentions)){out+=linkText(c.text.slice(pos,m.start),taskLink);out+=`<span class="comment-mention">${esc(c.text.slice(m.start,m.end))}</span>`;pos=m.end;}return out+linkText(c.text.slice(pos),taskLink);}
 function commentBodyKey(c){return `comment-body-${c.id}`;}
 function commentBodyHtml(task,c){
  if(c.deleted)return `<div class="cmt-body"><span class="comment-removed">Comment removed</span></div>`;

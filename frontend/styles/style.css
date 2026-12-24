@@ -1290,6 +1290,10 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 :root .description-content .markdown-body.markdown-body > :first-child { margin-top:0; }
 :root .description-content .markdown-body.markdown-body > :last-child { margin-bottom:0; }
 :root .description-content .markdown-body.markdown-body a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums; }
+/* Links in comments and block reasons look as they do in descriptions; a key keeps its line's height. */
+:is(.cmt-body,.task-block p) a { color:var(--run);text-decoration:underline;text-decoration-thickness:from-font;text-underline-offset:2px; }
+:is(.cmt-body,.task-block p) a:hover { text-decoration-thickness:2px; }
+:is(.cmt-body,.task-block p) a.task-key-link { font-family:var(--font-mono);font-variant-numeric:tabular-nums;line-height:1; }
 .task-layout .task-attachments,.task-layout .task-activity { border-top:1px solid var(--line-strong);padding-top:24px; }
 .task-layout .task-attachments h2 .btn { font-size:var(--text-label);min-height:30px;padding:4px 10px; }
 .task-layout .access-note { font-family:var(--font-sans);font-size:var(--text-label);color:var(--ink-muted); }

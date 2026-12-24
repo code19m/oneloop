@@ -46,7 +46,7 @@ test('a description shows as Markdown, opens for editing where it is clicked, sa
   expect((await (await instance.api.get(`/api/tasks/${task.id}`)).json()).description).toBe('## Steps\n\nSee [the Board](#/board) and **all of this**.');
   await reader.getByRole('link', { name: 'the Board' }).click();
   // An address without a project opens the Board of the project on screen.
-  await expect(page).toHaveURL(new RegExp(`#/board/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${project.taskPrefix}$`));
   await expect(page.locator('.board')).toBeVisible();
 });
 
@@ -182,7 +182,7 @@ test('Cancel after Back keeps the unsent comment and every page behind it', asyn
   const { task, project } = instance.projects[0];
   await openApp(page, instance, 'board');
   await page.getByRole('button', { name: 'Roadmap', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.taskPrefix}$`));
   await page.evaluate(key => { location.hash = `#/task/${key}`; }, task.taskKey);
   const composer = page.locator('#cmtIn');
   await composer.fill('Half a thought');
@@ -194,10 +194,10 @@ test('Cancel after Back keeps the unsent comment and every page behind it', asyn
   // History is as it was: Back still leads to the Roadmap, then to the Board.
   await page.goBack({ waitUntil: 'commit' });
   await ask.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/roadmap/${project.taskPrefix}$`));
   await expect(page.locator('.rm-canvas')).toBeVisible();
   await page.goBack({ waitUntil: 'commit' });
-  await expect(page).toHaveURL(new RegExp(`#/board/${project.id}$`));
+  await expect(page).toHaveURL(new RegExp(`#/board/${project.taskPrefix}$`));
   await expect(page.locator('.board')).toBeVisible();
 });
 
@@ -359,10 +359,10 @@ test('a task evicted from the Board keeps its attachments and discussion after r
   await expect(page.locator('.comment-row')).toContainText('Retained comment');
 });
 
-test('comment readers avoid duplicate landmarks and focus only bounded bodies', async ({ page, instance }) => {
+test('comment readers avoid duplicate landmarks, focus only bounded bodies, and show the whole text for a link focused under its fold', async ({ page, instance }) => {
   const task = instance.projects[0].task;
   await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: 'Short comment', mentions: [] });
-  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: 'Long comment\n'.repeat(60), mentions: [] });
+  await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: `${task.taskKey}\n${'Long comment\n'.repeat(60)}https://example.com/end`, mentions: [] });
   await openApp(page, instance, `task/${task.taskKey}`);
   const bodies = page.locator('.comment-body-content');
   await expect(bodies).toHaveCount(2);
@@ -371,7 +371,13 @@ test('comment readers avoid duplicate landmarks and focus only bounded bodies', 
   await expect(bodies.first()).toHaveAccessibleName(/Smoke Owner/);
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
   await expect(page.getByRole('region', { name: 'Comment', exact: true })).toHaveCount(0);
-  await page.locator('.comment-reading').last().getByRole('button', { name: 'Show more' }).click();
+  const toggle = page.locator('.comment-reading').last().locator('.description-toggle');
+  await bodies.last().getByRole('link', { name: task.taskKey }).focus();
+  await expect(toggle).toHaveText('Show more');
+  const end = bodies.last().getByRole('link', { name: 'https://example.com/end' });
+  await end.focus();
+  await expect(toggle).toHaveText('Show less');
+  await expect(end).toBeInViewport({ ratio: 1 });
   await expect(bodies.last()).toHaveAttribute('tabindex', '0');
 });
 

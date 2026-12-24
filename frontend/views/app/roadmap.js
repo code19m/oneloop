@@ -715,7 +715,7 @@ function roadmapScaleHtml() {
 /** Show the zoom's scale as pressed in the header, and a picked scale in the address. */
 function syncRoadmapScale() {
   // A zoom step can run after Back or a link moved the tab to another page: that address stays.
-  if (pageOf(location.hash) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
+  if (pageOf(location.hash, D.projects) === projectAddress('roadmap', state.projectId)) App.replaceAddress();
   const current = roadmapScale()?.key ?? null;
   if (current === pressedScale) return;
   pressedScale = current;

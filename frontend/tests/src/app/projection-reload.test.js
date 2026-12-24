@@ -139,16 +139,19 @@ function storage(entries={}){
 }
 
 test('the address decides what the bootstrap loads, and the project on screen fills in for an address without one',()=>{
-  const onScreen={context:()=>({projectId:'p1'})};
-  assert.deepEqual(routeScope('#/task/ONE-1',onScreen),{taskId:'ONE-1',view:'task'});
-  assert.deepEqual(routeScope('#/board/p2',onScreen),{projectId:'p2',view:'board'});
+  const app={context:()=>({projectId:'p1'})},projects=[{id:'p1',key:'ONE',earlierPrefixes:[]},{id:'p2',key:'TWO',earlierPrefixes:['OLD']}];
+  const onScreen=(hash,scope)=>routeScope(hash,projects,app,scope);
+  assert.deepEqual(onScreen('#/task/ONE-1'),{taskId:'ONE-1',view:'task'});
+  for(const name of ['TWO','old','p2'])assert.deepEqual(onScreen(`#/board/${name}`),{projectId:'p2',view:'board'},name);
   const filters=normalizeBoardFilters({search:'x',assigneeIds:['u1']});
-  assert.deepEqual(routeScope('#/board/p2?search=x&assignee=u1',onScreen),{projectId:'p2',view:'board',filters},'a filtered Board comes with its cards');
-  for(const scope of [{projectId:'p1'},{projectId:'p2',view:'board'}])assert.deepEqual(routeScope('#/board/p2?search=x',onScreen,scope),{view:'board',...scope},'a load that names another project or page leaves the filters out');
-  assert.deepEqual(routeScope('#/roadmap/p2',onScreen),{projectId:'p2',view:'roadmap'});
-  assert.deepEqual(routeScope('#/knowledge/p2/tree/guides',onScreen),{projectId:'p2',view:'metadata'});
-  assert.deepEqual(routeScope('#/inbox',onScreen),{projectId:'p1',view:'metadata'});
-  assert.deepEqual(routeScope('',null),{view:'roadmap'});
+  assert.deepEqual(onScreen('#/board/TWO?search=x&assignee=u1'),{projectId:'p2',view:'board',filters},'a filtered Board comes with its cards');
+  assert.deepEqual(onScreen('#/board/TWO?search=x',{projectId:'p2'}),{projectId:'p2',view:'board',filters:normalizeBoardFilters({search:'x'})},'also for a load that names the project by its ID');
+  for(const scope of [{projectId:'p1'},{projectId:'p2',view:'board'}])assert.deepEqual(onScreen('#/board/TWO?search=x',scope),{view:'board',...scope},'a load that names another project or page leaves the filters out');
+  assert.deepEqual(onScreen('#/roadmap/TWO'),{projectId:'p2',view:'roadmap'});
+  assert.deepEqual(onScreen('#/knowledge/TWO/tree/guides'),{projectId:'p2',view:'metadata'});
+  assert.deepEqual(onScreen('#/inbox'),{projectId:'p1',view:'metadata'});
+  assert.deepEqual(routeScope('#/board/TWO',[],null),{projectId:'TWO',view:'board'},'before the projects load, the server finds the project');
+  assert.deepEqual(routeScope('',[],null),{view:'roadmap'});
 });
 
 test('an unavailable destination is reported to the caller instead of the page when asked',async()=>{
@@ -216,7 +219,7 @@ test('a checklist hint gives its Board card the new counts with one task read',a
 /** A sign-in of `person` on a page that shows `context`; the bootstrap records each load and answers with `answer`. */
 function signInPage(context,answer=async()=>({stale:false}),person='u1'){
   const loads=[],bootstrap={load:async scope=>{loads.push(scope);return answer(scope);}};
-  const signIn=createSignInLoad({bootstrap,api:{},data:{session:{id:'s1',userId:person}},getApp:()=>context&&{context:()=>context},location:{get hash(){return context?.hash??'#/board';}}});
+  const signIn=createSignInLoad({bootstrap,api:{},data:{session:{id:'s1',userId:person},projects:[]},getApp:()=>context&&{context:()=>context},location:{get hash(){return context?.hash??'#/board';}}});
   return {signIn,loads};
 }
 

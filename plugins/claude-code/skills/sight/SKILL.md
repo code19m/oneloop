@@ -68,4 +68,4 @@ A closed card shows only its row: the title (in Needs you, the question first), 
 - `key` is null for work with no task.
 - `links`: everything the user may want to open for this task, in this order: `Plan`, `Report`, any other file the decision needs, `PR #131`, and `Task` last. Only full `http(s)` addresses. On oneloop they are the `url` that `get_identity` returns, followed by:
   - an HTML file: its `htmlPreviewUrl`; an image: its `contentUrl`. Other files open from the task;
-  - the task: `/#/task/<task id>`, with the ID, not the key.
+  - the task: `/#/task/<task key>`.

@@ -347,6 +347,20 @@ test('long comments use the description reader while retaining mention markup', 
  t.A.toggleCommentText('BIR-079','long-root');assert.equal(toggle.textContent,'Show more');assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(body.style.height,'240px');assert.equal(body.getAttribute('tabindex'),'0');assert(body.closest('.comment-reading').classList.contains('is-collapsed'));
 });
 
+test('comments and the reason a task is blocked link web addresses and task keys around their mentions; a quote stays text', () => {
+ const text='@robin see BIR-064 and https://example.test/a, not XYZ-001',mentions=[{id:'robin',label:'robin',start:0,end:6}];
+ const t=boot(D=>{const task=D.tasks.find(x=>x.id==='BIR-079');
+  task.block={id:'b1',reason:text,revision:1,by:'robin',at:Date.now(),mentions};
+  task.comments=[{id:'c1',who:'robin',ts:1000,text,mentions},{id:'c2',who:'blairq',ts:2000,text:'Done',mentions:[],parentId:'c1',replyToId:'c1'}];
+ });
+ for(const body of [t.d.querySelector('[data-comment="c1"] .cmt-body'),t.d.querySelector('.task-block p')]){
+  assert.equal(body.textContent,text);assert.equal(body.querySelector('.comment-mention').textContent,'@robin');
+  assert.deepEqual([...body.querySelectorAll('a')].map(link=>[link.textContent,link.getAttribute('href'),link.target,link.rel]),
+   [['BIR-064','#/task/BIR-064','',''],['https://example.test/a','https://example.test/a','_blank','noopener noreferrer']]);
+ }
+ assert.equal(t.d.querySelector('.reply-reference a'),null,'a quote is a button to the comment it quotes');
+});
+
 test('comment readers disconnect when task scope is left', () => {
  const observers=[],t=boot((D,w)=>{w.ResizeObserver=class{constructor(callback){this.callback=callback;this.targets=[];observers.push(this);}observe(target){this.targets.push(target);}disconnect(){this.disconnected=true;}};D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'observer-comment',who:'taylorwu',ts:Date.now(),text:'A comment'}];}),commentObserver=observers.findLast(observer=>observer.targets.some(target=>target.classList?.contains('comment-reading')));
  assert(commentObserver);assert(!commentObserver.disconnected);t.module('views/app/collaboration.js').beforeCollaborationRender({userId:null,projectId:null,view:'auth',taskId:null});assert(commentObserver.disconnected);

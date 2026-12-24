@@ -36,7 +36,7 @@ function fixture({ view = handbook(), admin = true, page = 'knowledge', route = 
   };
   const runtime = {
     api,
-    data: { session: { userId: 'u1' }, users: [{ id: 'u1', admin }] },
+    data: { session: { userId: 'u1' }, users: [{ id: 'u1', admin }], projects: [{ id: 'p1', key: 'WEB', earlierPrefixes: ['OLD'] }] },
     commands: { async execute(operation, payload, options) { state.commands.push(structuredClone([operation, payload, options])); if (state.failCommand) throw state.failCommand; return { entities: [state.commandEntity ?? {}], events: [], replayed: false }; } },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   };
@@ -170,7 +170,7 @@ test('a folder lists folders first with their newest dates and renders its READM
   const [rendered] = t.state.markdown;
   assert.equal(rendered.file.sourceUrl, '/api/projects/p1/knowledge/text?path=README.md');
   assert.equal(rendered.file.downloadUrl, '/api/projects/p1/knowledge/download?path=README.md');
-  assert.equal(rendered.context.resolveLink('guides/onboarding.md#first-day'), '#/knowledge/p1/blob/guides/onboarding.md?section=first-day');
+  assert.equal(rendered.context.resolveLink('guides/onboarding.md#first-day'), '#/knowledge/WEB/blob/guides/onboarding.md?section=first-day');
   assert.equal(rendered.context.resolveLink('../outside.md'), null);
   assert.equal(t.d.querySelector('[data-knowledge-action="copy-section"]').getAttribute('data-section'), 'setup');
   assert.equal(t.controller.topbar(), '<h1>Knowledge base</h1>');
@@ -227,7 +227,7 @@ test('search shows escaped names and sections, and Escape restores the page', as
   assert.equal(finder.querySelectorAll('img').length, 0, 'names are text');
   assert.deepEqual([...finder.querySelectorAll('.knowledge-scope button')].map((tab) => tab.textContent), ['All2', 'Files1', 'Content1']);
   const section = finder.querySelector('.knowledge-hit--text');
-  assert.equal(section.getAttribute('href'), '#/knowledge/p1/blob/guides/onboarding.md?section=first-day-1');
+  assert.equal(section.getAttribute('href'), '#/knowledge/WEB/blob/guides/onboarding.md?section=first-day-1');
   assert.equal(section.querySelector('mark').textContent, 'First');
   assert.match(section.querySelector('.knowledge-hit-snippet').innerHTML, /&lt;team&gt;/);
   assert.match(finder.textContent, /Some files are searched by name only/);
@@ -284,7 +284,7 @@ test('the connection dialog sends the access the URL needs and keeps a saved tok
   await submit(form);
   assert.deepEqual(t.state.commands.at(-1), ['knowledge.connect', { projectId: 'p1', url: 'https://git.example.test/docs.git', branch: 'main', folder: 'docs', token: 'secret-token' }, {}]);
   assert.equal(t.state.closed, 1);
-  assert.equal(t.w.location.hash, '#/knowledge/p1/tree');
+  assert.equal(t.w.location.hash, '#/knowledge/WEB/tree');
 
   t.state.view = { ...handbook(), source: { url: 'https://git.example.test/docs.git', repository: 'git.example.test/docs', branch: 'main', folder: 'docs', state: 'ready', hasToken: true, deployKey: null, revision: 4 } };
   t.state.context.view = 'settings';

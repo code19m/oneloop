@@ -4,7 +4,7 @@ import { ApiError } from '../data/api-client.js';
 import { leaveAdminPage, leaveUnavailableProject } from '../features/recovery/controller.js';
 import { boardFiltered, normalizeBoardFilters } from '../data/board-filters.js';
 import { toWireScope } from '../data/wire.js';
-import { lastSwitch, pageOf, readAddress, rememberSwitch } from './address.js';
+import { lastSwitch, pageOf, projectIdOf, readAddress, rememberSwitch } from './address.js';
 
 /** @typedef {{projectId?:string,taskId?:string|null,view?:string,filters?:ReturnType<typeof normalizeBoardFilters>}&Record<string,any>} BootstrapScope */
 
@@ -14,15 +14,17 @@ import { lastSwitch, pageOf, readAddress, rememberSwitch } from './address.js';
  * with the Board's first pages for the address's filters, the Roadmap or
  * metadata only. The filters belong to the address's page, so a load that
  * names another project or page, as a project switch does, leaves them out.
- * @param {string} hash @param {any} app @param {Record<string,any>} [scope]
+ * Before `projects` load, the server finds the project by what the address
+ * calls it.
+ * @param {string} hash @param {any[]} projects @param {any} app @param {Record<string,any>} [scope]
  * @returns {BootstrapScope}
  */
-export function routeScope(hash, app, scope = {}) {
-  const {page,projectId,taskId,filters}=readAddress(hash);
+export function routeScope(hash, projects, app, scope = {}) {
+  const {page,project,taskId,filters}=readAddress(hash);
   if(page==='task')return {taskId,view:'task',...scope};
-  const project=projectId??app?.context().projectId;
+  const projectId=project===null?app?.context().projectId:projectIdOf(project,projects);
   const view=page==='board'?'board':page==='roadmap'?'roadmap':'metadata';
-  const shown=project?{projectId:project,view}:{view},next={...shown,...scope};
+  const shown=projectId?{projectId,view}:{view},next={...shown,...scope};
   const samePage=scope.view===undefined&&next.projectId===shown.projectId;
   return samePage&&view==='board'&&boardFiltered(filters)?{...next,filters:normalizeBoardFilters(filters)}:next;
 }
@@ -52,14 +54,14 @@ export function createSignInLoad({ bootstrap, api, data, getApp, location = glob
      * still asks for the same page, and a session change drops it.
      */
     prefetch() {
-      const scope = routeScope(location.hash, getApp());
+      const scope = routeScope(location.hash, data.projects, getApp());
       early = { key: JSON.stringify(scope), response: api.bootstrap(withSwitch(scope)) };
       early.response.catch(() => {});
     },
     /** A session change drops the early read. */
     sessionChanged() { early = null; },
     async load() {
-      const person = data.session?.userId, last = lastSwitch(), scope = routeScope(location.hash, getApp());
+      const person = data.session?.userId, last = lastSwitch(), scope = routeScope(location.hash, data.projects, getApp());
       const first = early?.key === JSON.stringify(scope) ? { ...scope, response: early.response } : withSwitch(scope);
       early = null;
       try {
@@ -88,7 +90,7 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
   let projectionGeneration=0;
   const projectionScope=()=>{
     const context=getApp()?.context()??{};
-    return JSON.stringify([data.session?.id,data.session?.userId,pageOf(location.hash),context.view,context.projectId,context.taskId]);
+    return JSON.stringify([data.session?.id,data.session?.userId,pageOf(location.hash,data.projects),context.view,context.projectId,context.taskId]);
   };
 
   return async function reloadProjection(scope={}){
@@ -138,7 +140,7 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
         }
       }
       let loaded,destinationError;
-      try { loaded=await bootstrap.load({...routeScope(location.hash,app,scope),isCurrent:stillShown}); }
+      try { loaded=await bootstrap.load({...routeScope(location.hash,data.projects,app,scope),isCurrent:stillShown}); }
       catch(error) {
         if (!(error instanceof ApiError) || ![403,404].includes(error.status) || !requestIsCurrent()) throw error;
         destinationError=error;

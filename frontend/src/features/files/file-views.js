@@ -7,7 +7,9 @@
  * Markdown renderer.
  */
 
+import { linkAddress } from '../../app/address.js';
 import { UIMotion } from '../../app/motion.js';
+import { TASK_KEY } from '../../app/text-links.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 
 /** The browser libraries that Markdown previews load on demand, as globals. */
@@ -365,11 +367,6 @@ export function sourcePosition(root,node,offset,source){
   return at<0?null:at+offset;
 }
 
-// A link to a page of oneloop, such as #/task/WEB-042 or this page's own
-// address with one, opens that page in place.
-const appRoute=href=>{if(href.startsWith('#/'))return href;try{const url=new URL(href);return url.origin===location.origin&&url.pathname===location.pathname&&url.hash.startsWith('#/')?url.hash:null;}catch{return null;}};
-// Task keys, such as WEB-042: a project's prefix and the task's number.
-const TASK_KEY=/\b[A-Z0-9]{2,4}-(?:\d{3}|[1-9]\d{3,})\b/g;
 /** Link the task keys in the text of `root`, outside links and code, that `taskLink` gives an app route. */
 function linkTaskKeys(root,taskLink){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),texts=/** @type {Text[]} */ ([]);
@@ -425,7 +422,7 @@ function renderMarkdown(view,text,context){
   fragment.querySelectorAll('input').forEach(el=>{if(el.type!=='checkbox'){el.remove();return;}el.disabled=true;el.classList.add('task-list-item-checkbox');el.closest('li')?.classList.add('task-list-item');});
   fragment.querySelectorAll('a').forEach(link=>{
     if(link.namespaceURI!=='http://www.w3.org/1999/xhtml'){link.replaceWith(...link.childNodes);return;}
-    const href=link.getAttribute('href')||'',route=appRoute(href);
+    const href=link.getAttribute('href')||'',route=linkAddress(href);
     if(route){link.setAttribute('href',route);link.removeAttribute('target');}
     else if(href.startsWith('#')){let name=href.slice(1);try{name=decodeURIComponent(name);}catch{}link.setAttribute('href','#md-'+name);link.removeAttribute('target');}
     else if(/^(https?:\/\/|mailto:)/i.test(href)){link.setAttribute('target','_blank');link.setAttribute('rel','noopener noreferrer');}

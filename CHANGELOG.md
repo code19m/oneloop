@@ -6,6 +6,14 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Addresses now name a project by its task prefix, such as `#/board/WEB`. A
+  browser tab that is open during the upgrade shows **Page not found** for such
+  a link until it reloads, which it does by itself at a safe moment. Versions
+  up to 0.1.0-rc.9 can't open these links either, so they stop working if you
+  go back to one.
+
 ### Added
 
 - A plugin for Claude Code that runs a project with a team of agents on your
@@ -16,6 +24,26 @@ All notable changes to oneloop are recorded here. The format follows
   [The Claude Code plugin](https://code19m.github.io/oneloop/mcp.html#the-claude-code-plugin).
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
+- Web addresses and task keys, such as `WEB-042`, are links in comments and in
+  the reason a task is blocked, as they are in descriptions.
+- An address also works without its `#`, such as
+  `https://tasks.example.com/task/WEB-042`. Only the address of a file in
+  **Knowledge** needs it.
+
+### Changed
+
+- Addresses name a project by its task prefix, such as `#/board/WEB`, and a
+  task by its key, such as `#/task/WEB-042`, so you can read and type them.
+  Links and bookmarks with an ID, small letters or a prefix the project had
+  before still open the same page, and the address then shows the current
+  form.
+
+### Fixed
+
+- After a link that names a task by its ID, **Back** leaves the task at once.
+  It took two steps before.
+- When the keyboard reaches a link that a long description or comment hides
+  behind **Show more**, the whole text shows. The link stayed blurred before.
 
 ## [0.1.0-rc.9] - 2026-10-29
 

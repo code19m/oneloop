@@ -655,7 +655,7 @@ export function createRecoveryController({
   function resumeEditing() {
     const next=resume;if(!next||!data?.session||data.session.temporary)return false;
     if(data.session.userId!==next.userId){resume=null;return false;}
-    if(pageOf(windowObject.location.hash)!==pageOf(next.hash)){if(!next.away)resume=null;return false;}
+    if(pageOf(windowObject.location.hash,data.projects)!==pageOf(next.hash,data.projects)){if(!next.away)resume=null;return false;}
     if(next.editor&&![...documentObject.querySelectorAll(EDITOR_ROOT)].some((candidate)=>next.editor.rootClass.every((name)=>candidate.classList.contains(name))))return false;
     resume=null;
     if(next.comment)getApp()?.restoreCommentDraft(next.comment);

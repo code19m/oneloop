@@ -8,7 +8,7 @@ import { markdownInto } from '../../src/features/files/file-views.js';
 import { dateHtml, field, multiHtml, selectHtml, setSelectValue } from './controls.js';
 import { I, UIAction, d, esc, setHTML } from './format.js';
 import {
-  App, canRoadmap, epicById, epics, projectMembers, runtime, state, tracks, userById, userHandle, visibleProjects,
+  App, canRoadmap, epicById, epics, projectMembers, runtime, state, taskLink, tracks, userById, userHandle, visibleProjects,
 } from './model.js';
 
 // ---------- descriptions ----------
@@ -22,10 +22,9 @@ const mountedReaders=new WeakSet();
 
 /** Show the Markdown of each description reader, `[data-markdown]`, which holds its text until the renderer is there. */
 function mountReaders(){
-  const prefixes=new Set(visibleProjects().flatMap(project=>[project.key,...project.earlierPrefixes])),scope=[...prefixes].sort().join(),kept=shownMarkdown;
+  const scope=visibleProjects().flatMap(project=>[project.key,...project.earlierPrefixes]).sort().join(),kept=shownMarkdown;
   // A line break in the text is a line break, as in descriptions written before they showed as Markdown.
-  // Task keys of the projects the person can see become links, with any prefix a project had; others stay text.
-  const context={breaks:true,taskLink:key=>prefixes.has(key.slice(0,key.indexOf('-')))?'#/task/'+encodeURIComponent(key):null};
+  const context={breaks:true,taskLink};
   shownMarkdown=new Map();
   for(const reader of document.querySelectorAll('.description-content[data-markdown]')){
     const text=reader.getAttribute('data-markdown'),key=`${reader.id}\n${scope}\n${text}`;
@@ -57,6 +56,20 @@ export function sizeDescription(animated = false) {
     if(animated)UIMotion.height(input,before);
   });
 }
+
+// The keyboard can reach a link that a folded description or comment hides, or
+// covers with the 112px fade at its end. The whole text shows first, at once,
+// and then the link in it.
+document.addEventListener('focusin', ({ target }) => {
+  const text = target.matches?.(':focus-visible') ? target.parentElement?.closest('.is-collapsed > .description-preview > *') : null;
+  if (!text) return;
+  // Some browsers have already scrolled the folded text to the link.
+  const end = target.getBoundingClientRect().bottom - text.getBoundingClientRect().top + text.scrollTop;
+  if (end <= text.clientHeight - 112) return;
+  text.closest('.is-collapsed').querySelector('.description-toggle').click();
+  UIMotion.cancel(text);
+  target.scrollIntoView({ block: 'nearest' });
+});
 
 export function sizeDescriptionEditors() {
   document.querySelectorAll('[data-description-editor]').forEach(input=>{

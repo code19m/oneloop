@@ -53,9 +53,9 @@ export function installRoute(ctx, account) {
     // A temporary password shows only the form that changes it, and no project
     // is loaded yet, so there is no page to load.
     if(!data.session||data.session.temporary)return;
-    const routeHash=location.hash;
+    let routeHash=location.hash;
     // A filter or a Knowledge section rewrites the address, but the page stays.
-    const stillCurrent=()=>generation===routeGeneration&&expectedSession===sessionScope()&&pageOf(routeHash)===pageOf(location.hash);
+    const stillCurrent=()=>generation===routeGeneration&&expectedSession===sessionScope()&&pageOf(routeHash,data.projects)===pageOf(location.hash,data.projects);
     if(!['users','settings'].includes(current.view))account.leaveUsers();
     if(current.view!=='profile')account.leaveProfile();
     try{
@@ -82,6 +82,8 @@ export function installRoute(ctx, account) {
           // The read already drew a page that shows this task, unless its loading state shows.
           const shown=context(),redraw=!!recovery.pageError||shown.view!=='task'||shown.taskId!==loaded.task.id;
           recovery.clearPageError();if(redraw)app.openTask(loaded.task.id);
+          // Its key took the place of its ID in the address; the page is the same.
+          routeHash=location.hash;
         }
       }
       else if(current.view==='users'||current.view==='settings')await loadUsers(false,null,{keepDepth:refresh,background});
