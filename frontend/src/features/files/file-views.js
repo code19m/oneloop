@@ -6,7 +6,9 @@
  * stay unchanged. Task and epic descriptions use the same Markdown renderer.
  */
 
+import { linkAddress } from '../../app/address.js';
 import { UIMotion } from '../../app/motion.js';
+import { TASK_KEYS } from '../../app/text-links.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
 import { htmlFrame } from './html-page.js';
 
@@ -365,18 +367,13 @@ export function sourcePosition(root,node,offset,source){
   return at<0?null:at+offset;
 }
 
-// A link to a page of oneloop, such as #/task/WEB-042 or this page's own
-// address with one, opens that page in place.
-const appRoute=href=>{if(href.startsWith('#/'))return href;try{const url=new URL(href);return url.origin===location.origin&&url.pathname===location.pathname&&url.hash.startsWith('#/')?url.hash:null;}catch{return null;}};
-// Task keys, such as WEB-042: a project's prefix and the task's number.
-const TASK_KEY=/\b[A-Z0-9]{2,4}-(?:\d{3}|[1-9]\d{3,})\b/g;
 /** Link the task keys in the text of `root`, outside links and code, that `taskLink` gives an app route. */
 function linkTaskKeys(root,taskLink){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),texts=/** @type {Text[]} */ ([]);
   for(let node=walker.nextNode();node;node=walker.nextNode())if(!node.parentElement?.closest('a,code,pre,kbd,samp'))texts.push(/** @type {Text} */ (node));
   for(const node of texts){
     const text=node.nodeValue,parts=[];let end=0;
-    for(const match of text.matchAll(TASK_KEY)){
+    for(const match of text.matchAll(TASK_KEYS)){
       const route=taskLink(match[0]);if(typeof route!=='string'||!route.startsWith('#/'))continue;
       const link=document.createElement('a');link.setAttribute('href',route);link.className='task-key-link';link.textContent=match[0];
       parts.push(text.slice(end,match.index),link);end=match.index+match[0].length;
@@ -425,7 +422,7 @@ function renderMarkdown(view,text,context){
   fragment.querySelectorAll('input').forEach(el=>{if(el.type!=='checkbox'){el.remove();return;}el.disabled=true;el.classList.add('task-list-item-checkbox');el.closest('li')?.classList.add('task-list-item');});
   fragment.querySelectorAll('a').forEach(link=>{
     if(link.namespaceURI!=='http://www.w3.org/1999/xhtml'){link.replaceWith(...link.childNodes);return;}
-    const href=link.getAttribute('href')||'',route=appRoute(href);
+    const href=link.getAttribute('href')||'',route=linkAddress(href);
     if(route){link.setAttribute('href',route);link.removeAttribute('target');}
     else if(href.startsWith('#')){let name=href.slice(1);try{name=decodeURIComponent(name);}catch{}link.setAttribute('href','#md-'+name);link.removeAttribute('target');}
     else if(/^(https?:\/\/|mailto:)/i.test(href)){link.setAttribute('target','_blank');link.setAttribute('rel','noopener noreferrer');}

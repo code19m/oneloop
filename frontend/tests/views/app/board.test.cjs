@@ -149,7 +149,7 @@ test('Clear filters keeps No matching tasks until the Board read lands, then emp
 test('a Board address shows its filters, and values the project no longer has are dropped before the Board is read', async () => {
   // A deleted track, a person who is no longer active, and an epic outside the chosen track.
   const t = bootApp({ route: 'board/p1?search=reader&track=t2,gone&epic=e1&assignee=danaell,none,robin' });
-  assert.equal(t.w.location.hash, '#/board/p1?search=reader&track=t2&assignee=none,robin');
+  assert.equal(t.w.location.hash, '#/board/BIR?search=reader&track=t2&assignee=none,robin');
   assert.equal(t.w.history.length, 1, 'the address changes in place');
   assert.equal(t.d.querySelector('.board-search').value, 'reader');
   assert.deepEqual([...t.d.querySelectorAll('[data-filter-key] .sel-label')].map(label => label.textContent), ['Web Apps', 'All epics', '2 assignees']);
@@ -177,7 +177,7 @@ test('No epic in the epic filter shows the tasks without an epic, in the address
     // The cards loaded are those of a Board read for the filter.
     D.boardPageInfo = { projectId: 'p1', filters: normalizeBoardFilters({ epicIds: ['none'] }), pages: {} };
   } });
-  assert.equal(t.w.location.hash, '#/board/p1?epic=none');
+  assert.equal(t.w.location.hash, '#/board/BIR?epic=none');
   assert.equal(t.d.querySelector('[data-filter-key="fEpic"] .sel-label').textContent, 'No epic');
   assert.deepEqual([...t.d.querySelectorAll('.board .card')].map(card => card.dataset.task), ['BIR-500']);
   await t.bridge.loadCurrentRoute();
@@ -194,24 +194,24 @@ test('the epic filter offers No epic first, then only the chosen tracks\' epics,
   open('fEpic');
   assert.deepEqual([...t.d.querySelectorAll('.pop .pop-opt .l')].map(label => label.textContent), ['No epic', 'Reader app build', 'Reading list load test']);
   close();
-  assert.equal(t.w.location.hash, '#/board/p1?track=t3&epic=none');
+  assert.equal(t.w.location.hash, '#/board/BIR?track=t3&epic=none');
 });
 
 test('a filter or search change rewrites the Board address in place, so Back leaves the Board, and Clear filters empties its query', t => {
   const board = bootApp({ route: 'board/p1' });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   board.A.setBlockedFilter(board.d.querySelector('.blocked-filter'));
-  assert.equal(board.w.location.hash, '#/board/p1?blocked=1');
+  assert.equal(board.w.location.hash, '#/board/BIR?blocked=1');
   const search = board.d.querySelector('.board-search');
   search.focus(); search.value = 'reader'; board.A.setBoardQ('reader', { isComposing: false });
-  assert.equal(board.w.location.hash, '#/board/p1?blocked=1', 'the search waits for its pause');
+  assert.equal(board.w.location.hash, '#/board/BIR?blocked=1', 'the search waits for its pause');
   t.mock.timers.tick(180);
-  assert.equal(board.w.location.hash, '#/board/p1?search=reader&blocked=1');
+  assert.equal(board.w.location.hash, '#/board/BIR?search=reader&blocked=1');
   // A live update draws the page again, and typing goes on in the search box.
   board.A.refreshBackground();
   assert.equal(board.d.activeElement, board.d.querySelector('.board-search')); assert.equal(board.d.activeElement.value, 'reader');
   board.A.clearBoardFilters();
-  assert.equal(board.w.location.hash, '#/board/p1');
+  assert.equal(board.w.location.hash, '#/board/BIR');
   assert.equal(board.w.history.length, 1);
   t.mock.timers.reset();
 });
@@ -580,7 +580,7 @@ test('the click that ends a card drag never opens the card, however late it come
   // Firefox clicks only after the drop's redraw, which a busy page can take a second to finish.
   const now = t.w.Date.now; t.w.Date.now = () => now() + 1000;
   click();
-  assert.equal(t.w.location.hash, '#/board/p1');
+  assert.equal(t.w.location.hash, '#/board/BIR');
   // The next press forgets the drag, so a plain click opens the card.
   pointer('pointerdown', 10); pointer('pointerup', 10); click();
   assert.equal(t.w.location.hash, `#/task/${card.dataset.task}`);

@@ -28,7 +28,7 @@ test('selecting another project from a task leaves its route and displays the se
  const t=bootApp({route:'task/BIR-079'});
  const destination=t.D.projects.find(project=>project.id!==t.A.context().projectId),read=name=>t.reads.calls.filter(call=>call[0]===name).map(call=>call[1]);
  await t.bridge.selectProject(destination.id);
- assert.equal(t.w.location.hash,`#/board/${destination.id}`);assert.equal(t.A.context().view,'board');assert.equal(t.A.context().projectId,destination.id);
+ assert.equal(t.w.location.hash,`#/board/${destination.key}`);assert.equal(t.A.context().view,'board');assert.equal(t.A.context().projectId,destination.id);
  assert.equal(t.d.querySelector('.task-page'),null);assert(t.d.querySelector('.board'));
  assert.deepEqual(read('board'),[destination.id]);assert.deepEqual(read('task'),[]);
 });
@@ -138,7 +138,7 @@ const boot = (route = 'task/BIR-079', prepare) => bootApp({ route, media: () => 
 test('document titles follow the view and the account menu keeps unsaved profile input', () => {
   const t=boot(),task=t.D.tasks.find(task=>task.id==='BIR-079');
   assert.equal(t.d.title,`${task.id} · ${task.title} · oneloop`);
-  task.title='Updated task';t.A.updateDocumentTitle();assert.equal(t.d.title,'BIR-079 · Updated task · oneloop');
+  task.title='Updated task';t.A.namePage();assert.equal(t.d.title,'BIR-079 · Updated task · oneloop');
   t.A.nav('profile');assert.equal(t.d.title,'Profile · oneloop');
   const input=t.d.querySelector('.settings input[name="name"]'),chip=t.d.querySelector('.me-chip');input.value='Unsaved name';chip.focus();t.A.userMenu({currentTarget:chip});
   assert.equal(t.d.querySelector('.menu button'),t.d.activeElement);assert.equal(t.d.querySelector('.settings input[name="name"]'),input);assert.equal(input.value,'Unsaved name');

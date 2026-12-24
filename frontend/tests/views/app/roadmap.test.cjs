@@ -1006,7 +1006,7 @@ test('a Roadmap without a picked scale opens at the one that fits its work, with
   // Three weeks of done work, the work in progress and six weeks of dates: Aug 29 to Oct 22.
   const fixture = boot('roadmap/p1', { prepare: D => { D.epics.find(epic => epic.id === 'e11').state = 'done'; } });
   assert.deepEqual(scales(fixture.d), pressed('Months'));
-  assert.equal(fixture.w.location.hash, '#/roadmap/p1');
+  assert.equal(fixture.w.location.hash, '#/roadmap/BIR');
   const { todayX } = timeline(fixture.d);
   assert(todayX() > RAIL && todayX() < 1000, 'today shows');
   // A quiet project: one task started ten days ago.
@@ -1025,30 +1025,30 @@ test('a Roadmap address opens at the scale it names, Back shows each entry\'s sc
   await go(t, () => { t.w.location.hash = '#/roadmap/p1?scale=quarters'; });
   assert.deepEqual(scales(t.d), pressed('Quarters'));
   await go(t, () => t.w.history.back());
-  assert.equal(t.w.location.hash, '#/roadmap/p1?scale=weeks'); assert.deepEqual(scales(t.d), pressed('Weeks'));
+  assert.equal(t.w.location.hash, '#/roadmap/BIR?scale=weeks'); assert.deepEqual(scales(t.d), pressed('Weeks'));
   const other = boot('roadmap/p1?scale=days', { prepare: D => { D.epics.find(epic => epic.id === 'e11').state = 'done'; } });
   assert.deepEqual(scales(other.d), pressed('Months'), 'the fitted scale');
-  assert.equal(other.w.location.hash, '#/roadmap/p1'); assert.equal(other.w.history.length, 1, 'in place');
+  assert.equal(other.w.location.hash, '#/roadmap/BIR'); assert.equal(other.w.history.length, 1, 'in place');
 });
 
 test('a scale change rewrites the Roadmap address in place, and after a free zoom it names the nearest scale, which Back keeps', async t => {
   const r = boot();
   const { width } = timeline(r.d);
   r.A.setRoadmapScale('quarters');
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=quarters');
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=quarters');
   r.A.setRoadmapScale('weeks');
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=weeks'); assert.equal(r.w.history.length, 1);
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=weeks'); assert.equal(r.w.history.length, 1);
   /** Zoom out by `notches` wheel notches, of 15% each. */
   const zoomOut = notches => { t.mock.timers.enable({ apis: ['setTimeout'] }); for (let i = 0; i < notches; i++) zoomWheel(r.w, r.d.getElementById('rmScroll'), { deltaY: 100 }); t.mock.timers.tick(150); t.mock.timers.reset(); };
   // 26 px a day is nearest Weeks.
   zoomOut(1);
-  assert.deepEqual(scales(r.d), pressed(null)); assert.equal(r.w.location.hash, '#/roadmap/p1?scale=weeks');
+  assert.deepEqual(scales(r.d), pressed(null)); assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=weeks');
   const zoomed = width();
   await go(r, () => r.A.nav('board')); await go(r, () => r.w.history.back());
   assert.equal(width(), zoomed, 'Back keeps the free zoom');
   // 15 px a day is nearest Months, which a picked zoom names too.
   zoomOut(4);
-  assert.equal(r.w.location.hash, '#/roadmap/p1?scale=months');
+  assert.equal(r.w.location.hash, '#/roadmap/BIR?scale=months');
 });
 
 test('a sign-out on purpose forgets the picked scale, so the next person\'s Roadmap fits the work', () => {
@@ -1058,7 +1058,7 @@ test('a sign-out on purpose forgets the picked scale, so the next person\'s Road
   t.A.clearAddress();
   // The next person signs in on the Board, then opens the Roadmap.
   t.A.resolveRoute(); t.A.nav('roadmap');
-  assert.equal(t.w.location.hash, '#/roadmap/p1'); assert.deepEqual(scales(t.d), pressed('Months'));
+  assert.equal(t.w.location.hash, '#/roadmap/BIR'); assert.deepEqual(scales(t.d), pressed('Months'));
 });
 
 // ---------- scales ----------

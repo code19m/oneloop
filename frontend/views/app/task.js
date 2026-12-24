@@ -49,24 +49,37 @@ function taskActivityHtml(task){
   return state?.error?`<div class="access-note" role="alert">Could not refresh activity. ${retry}</div>${feed}`:feed;
 }
 const feedRowMarkup = new WeakMap();
+/** A timeline row's markup without how long ago it was, which changes by itself and is no reason to draw the row again. */
+const rowMarkup = (row) => row.outerHTML.replace(/(<time[^>]*>)[^<]*/, '$1');
 function refreshTaskActivity(id,preserveComments=true) {
   if(state.view!=='task'||state.taskId!==id)return;
-  App.updateDocumentTitle();
+  App.namePage();
   const timeline=document.querySelector('.task-page .timeline');if(!timeline)return;
   const active=document.activeElement,before=timeline.getBoundingClientRect().height,rows=UIMotion.rows(timeline,'[data-feed-key]','data-feed-key'),existing=new Map([...timeline.children].filter(el=>el.dataset.feedKey).map(el=>[el.dataset.feedKey,el])),timelineRect=timeline.getBoundingClientRect();
   const template=document.createElement('template');setHTML(template,taskActivityHtml(taskById(id)));
   const next=[...template.content.children],wanted=new Set(next.map(el=>el.dataset.feedKey).filter(Boolean));
-  const focusedKey=active?.closest?.('[data-feed-key]')?.dataset.feedKey;
-  const focusedControl=active?.matches?.('button')?{comment:active.closest('[data-comment]')?.dataset.comment,action:active.getAttribute('aria-label'),className:active.className}:null;
-  const changed=[];
-  const children=next.map(el=>{const old=existing.get(el.dataset.feedKey),markup=el.outerHTML;if(old&&((preserveComments&&old.classList.contains('comment-row'))||feedRowMarkup.get(old)===markup))return old;feedRowMarkup.set(el,markup);if(old)changed.push(el);return el;});
+  // The link or button in focus gets it back when its row is drawn again, as after an edit.
+  const alike=row=>[...row?.querySelectorAll('a,button')??[]].filter(el=>el.className===active.className&&el.getAttribute('href')===active.getAttribute('href'));
+  const focusedKey=active?.closest?.('[data-feed-key]')?.dataset.feedKey,focusedAt=alike(existing.get(focusedKey)).indexOf(active);
+  const changed=[];let drawn=false;
+  const children=next.map(el=>{
+    const old=existing.get(el.dataset.feedKey),markup=rowMarkup(el);
+    if(old&&feedRowMarkup.get(old)===markup){
+      const time=old.querySelector('time'),label=el.querySelector('time')?.textContent;
+      if(time&&time.textContent!==label)time.textContent=label;
+      return old;
+    }
+    if(old&&preserveComments&&old.classList.contains('comment-row'))return old;
+    feedRowMarkup.set(el,markup);drawn=true;if(old)changed.push(el);return el;
+  });
   const gone=[...existing].filter(([key])=>!wanted.has(key)).map(([key,el])=>[el,rows.get(key)]),viewport=timeline.closest('.content')?.getBoundingClientRect();
   timeline.style.position='relative';
-  const held=holdComposer(()=>placeRows(timeline,children));
+  // Long comments fold before the comment box and the focus get their places back.
+  const held=holdComposer(()=>{placeRows(timeline,children);if(drawn)sizeCommentBodies();});
   if(children.length<=100)changed.forEach(el=>UIMotion.fade(el));
   if(gone.length<=20)fadeOutRows(timeline,gone,{listRect:timelineRect,viewport,height:before});
   if(active?.isConnected&&timeline.contains(active))active.focus({preventScroll:true});
-  else if(focusedKey&&focusedControl){const row=[...timeline.querySelectorAll('[data-feed-key]')].find(el=>el.dataset.feedKey===focusedKey);const target=focusedControl.comment?[...row?.querySelectorAll('[data-comment] button')||[]].find(el=>el.closest('[data-comment]')?.dataset.comment===focusedControl.comment&&el.getAttribute('aria-label')===focusedControl.action&&el.className===focusedControl.className):[...row?.querySelectorAll('button')||[]].find(el=>el.className===focusedControl.className);target?.focus({preventScroll:true});}
+  else if(focusedAt>=0)alike(children.find(el=>el.dataset.feedKey===focusedKey))[focusedAt]?.focus({preventScroll:true});
   if(!held)UIMotion.height(timeline,before);
   UIMotion.reflow(timeline,'[data-feed-key]','data-feed-key',rows);
 }
@@ -334,7 +347,7 @@ export function taskTopbarHtml() {
  * the ones that did not change, and fold long comments.
  */
 export function mountTaskPage() {
-  document.querySelectorAll('.timeline > [data-feed-key]').forEach(el=>feedRowMarkup.set(el,el.outerHTML));
+  document.querySelectorAll('.timeline > [data-feed-key]').forEach(el=>feedRowMarkup.set(el,rowMarkup(el)));
   // Long comments fold before the render puts the scroll position back, so the reader stays at the same comment.
   sizeCommentBodies();
 }
