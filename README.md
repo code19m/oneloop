@@ -32,7 +32,7 @@ server or in one container.
 - **Tasks**: assignees, deadlines, blocking, comments, mentions, and files with
   previews.
 - **Activity**: see what happened on a task, and how long each stage worked and
-  waited. People and agents log their steps.
+  waited. People and agents log the turning points.
 - **Inbox**: one private list of mentions, replies, assignments and unblocked
   tasks.
 - **Knowledge**: read your team's guides, rules and decisions from a folder of

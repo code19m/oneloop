@@ -26,10 +26,10 @@ All notable changes to oneloop are recorded here. The format follows
   stage, **Plan**, **Build**, **Test**, **Review** and **Ship**, with how long
   someone worked and how long the task waited. Times count from the moves of the
   task's card, its blocks and its logged events.
-- **Log event** on a task's page records a step of the work, such as **Plan
-  started**, **Question asked** or **Tests failed**. Pick one of 47 ready events,
-  or type a name of your own and choose what it starts. An event can have a note
-  and an earlier time. Its author and admins can remove it, with **Undo**.
+- **Log event** on a task's page records a turning point of the work, such as
+  **Plan started**, **Question asked** or **Tests failed**. Pick one of 47 ready
+  events, or type a name of your own and choose what it starts. An event can have
+  a note and an earlier time. Its author and admins can remove it, with **Undo**.
 - AI assistants log events with the MCP operation `task.event.log`, and delete
   their own with `task.event.delete`. `read_activity` returns a task's logged
   events, and its minutes of work, of waiting and without activity in each
@@ -46,8 +46,9 @@ All notable changes to oneloop are recorded here. The format follows
   rules say what to log and what not, about 10 events on a planned task.
 - The MCP tool `get_identity` also returns oneloop's web address, so an
   assistant can link to tasks and files.
-- Web addresses and task keys, such as `WEB-042`, are links in comments and in
-  the reason a task is blocked, as they are in descriptions.
+- Web addresses and task keys, such as `WEB-042`, are links in comments, in the
+  reason a task is blocked and in the notes of its activity, as they are in
+  descriptions.
 - An address also works without its `#/`, such as
   `https://tasks.example.com/task/WEB-042`. Only an address in **Knowledge**
   that ends in a name with a dot, such as `guide.md`, needs it.

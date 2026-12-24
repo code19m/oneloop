@@ -276,8 +276,8 @@ time went.
   **Build**, **Test**, **Review** and **Ship**. A box shows how long someone
   worked and, next to an hourglass, how long the task waited. **2×** means that
   the task was in the stage twice. Click a box to go to its events.
-- In the list, each row is one time in a stage, with the last thing that
-  happened there. Click a row to open or close it.
+- In the list, each row is one time in a stage. A closed row shows the last event
+  logged there. Click a row to open or close it.
 - A move to **In Progress** starts Build. A move to **In Review** starts
   Review, which then waits for someone to check. The Board can't know more than
   that, so log the rest.
@@ -287,8 +287,8 @@ To log an event, choose **Log event** below the list:
 1. Pick a ready event, such as **Plan started**, **Question asked** or **Tests
    failed**; the list says what each one starts. Or type a name of your own,
    and choose what it starts beside the note.
-2. Add a note if you like. If it happened earlier, choose **Now** and set the
-   time.
+2. Add a note if you like. Web addresses and task keys in it are links once the
+   event is in the list. If it happened earlier, choose **Now** and set the time.
 3. Choose **Log event**.
 
 Everyone who can change the Board can log events, and so can their
@@ -301,10 +301,12 @@ How the time counts:
 - An event lasts until the next one, in whole minutes.
 - One event counts as work for two hours at most. The time after that, until
   the next event, is **No activity**.
-- A task waits while it is **Blocked**, while its plan or its result waits for
-  approval, and after an event such as **Waiting for a person**.
-- The time before work starts is **In queue** and belongs to no stage. The
-  times stop when the task is **Done**, and go on if its card moves back.
+- The time before work starts is **In queue** and belongs to no stage, also while
+  the task is **Blocked** then.
+- Once work has started, a task waits while it is **Blocked**, while its plan or
+  its result waits for approval, and after an event such as **Waiting for a
+  person**.
+- The times stop when the task is **Done**, and go on if its card moves back.
 
 ### Undo a deletion
 
@@ -319,7 +321,7 @@ project meanwhile are no longer assigned to a restored task, unless it is done.
 A restored epic takes back the tasks that are still on its track without an
 epic, and a restored task whose epic was deleted comes back without it. A task
 whose track was deleted meanwhile can't come back. The history keeps the
-deletion, the undo and these changes.
+deletion, the undo and these changes, but nothing of a removed event.
 
 If Undo fails because the connection dropped or the server was busy, the
 message that says so offers **Undo** again until the item can no longer be

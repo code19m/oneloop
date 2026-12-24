@@ -367,16 +367,20 @@ schema describes the payload of each operation.
   steps take one call. An item has its own revision: change it with the
   item's `expectedRevision`, which leaves the task's revision as it is. A
   task's `checklistVersion` goes up with every change to its checklist.
-- **Logged events.** `task.event.log` records a step of the work on a task, for
-  its [Activity](user-guide.md#activity). Its `event` is a ready name, such as
-  `Plan started`, `Question asked` or `Tests failed`, in any letter case, or a
-  name of your own, which can start a stage or a wait with `starts`. The tool's
-  input schema lists the ready names with what each one does. Log a step when it
-  happens; `at`, in Unix seconds, is for one that happened earlier. An event has
-  no edits: to correct your own, delete it with `task.event.delete` and log it
-  again. The first page of `read_activity` for a task has its `events`, and in
-  `stages` its minutes of `work`, of `waiting` and with `noActivity` in each
-  stage.
+- **Logged events.** `task.event.log` records a turning point of the work on a
+  task, for its [Activity](user-guide.md#activity). Its `event` is a ready name,
+  such as `Plan started`, `Question asked` or `Tests failed`, in any letter
+  case, or a name of your own, which can start a stage or a wait with `starts`.
+  The tool's input schema lists the ready names with what each one does. Log an
+  event when it happens; `at`, in Unix seconds, is for one that happened
+  earlier. The answer has the `place` that the event put the task in, and what
+  its time counts as while it is `running`. An event has no edits: to correct
+  your own, delete it with `task.event.delete`, which needs Delete access, and
+  log it again.
+- **Times.** The first page of `read_activity` for a task says where its time
+  went: the minutes before work started, as `queuedMinutes`, and in `stages`
+  the `visits` to each stage with their minutes of `work`, of `waiting` and with
+  `noActivity`. It also has the newest 100 logged `events`, the oldest first.
 - **Mentions.** A mention names the member by ID and marks its place in the
   text. A name alone doesn't notify anyone. `@everyone` has a
   [rate limit](reference.md#limits) in each project.
