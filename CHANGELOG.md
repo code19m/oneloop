@@ -92,10 +92,10 @@ All notable changes to oneloop are recorded here. The format follows
   them where they were written. Days have headings, and times show the clock
   instead of how long ago. All changes load at once; **Load older comments**
   loads the earlier ones, in place of **Load older activity**.
-- Blocked tasks stand out more. A blocked card on the Board and the **Blocked**
-  panel on a task's page have a thick amber line on all four sides, not only on
-  the left. The **Blocked** badge is solid amber, and on a card it follows the
-  task ID.
+- Blocked tasks stand out more. The amber line on the left of a blocked card on
+  the Board, and of the **Blocked** panel on a task's page, is thicker and
+  straight, and the tint behind their text is gone. The **Blocked** badge is
+  solid amber, and on a card it follows the task ID.
 - The Board's text filter, now called **Filter tasks**, finds words in any
   order: `invoice export` finds "Export an invoice". The MCP tool
   `search_tasks` does the same.
