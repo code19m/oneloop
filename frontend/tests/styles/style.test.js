@@ -66,19 +66,33 @@ test('stylesheets read only custom properties that something defines',()=>{
   assert.deepEqual([...new Set(missing)],[]);
 });
 
+test('every text on a blocked card and the Blocked panel meets normal-text contrast on both themes',()=>{
+  // The accessibility journey can't tell: axe skips text over a gradient, and the bar is one.
+  const themes=token=>[...css.matchAll(new RegExp(`${token}:\\s*(#[\\da-f]{6})`,'gi'))].map(match=>match[1]);
+  const [dark,light]=themes('--surface-raised');
+  for(const text of ['--text-primary','--text-secondary','--text-tertiary','--ink-soft','--ink-ghost','--warn','--run','--err','--ok']){
+    const [onDark,onLight]=themes(text);
+    assert(contrast(onDark,dark)>=4.5,`${text} ${onDark} on ${dark}`);
+    assert(contrast(onLight,light)>=4.5,`${text} ${onLight} on ${light}`);
+  }
+});
+
 test('no text is smaller than 12 px',()=>{
   const sizes=[...appCss.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].map(match=>Number(match[1]));
   assert.deepEqual(sizes.filter(size=>size<12),[]);
 });
 
-test('a blocked card and the Blocked panel have the same thick line on all four sides',()=>{
-  // jsdom drops a border that reads a custom property, so every one reads a plain color here.
-  const styles=css.replace(/var\([^()]*\)/g,'red');
-  const {window}=new JSDOM(`<style>${styles}</style><div class="card blocked"></div><div class="card review blocked"></div><section class="task-block"></section>`);
+test('a blocked card and the Blocked panel have a straight bar on the left and a thin amber line on every side',()=>{
+  // jsdom drops borders that read a custom property, and nothing in it is hovered.
+  // So amber is red here, every other token is blue, and :hover is a class.
+  const styles=css.replaceAll('var(--warn)','red').replace(/var\([^()]*\)/g,'blue').replaceAll(':hover','.hover');
+  const {window}=new JSDOM(`<style>${styles}</style><div class="card blocked"></div><div class="card review blocked"></div><section class="task-block"></section><div class="card blocked hover"></div>`);
   for(const element of window.document.body.children){
     const style=window.getComputedStyle(element);
+    const line=element.matches('.hover')?'1px solid rgb(255, 0, 0)':'1px solid color(srgb 1 0 0 / 0.45)';
     const sides=['left','top','right','bottom'].map(side=>['width','style','color'].map(part=>style.getPropertyValue(`border-${side}-${part}`)).join(' '));
-    assert.deepEqual(sides,Array(4).fill('5px solid rgb(255, 0, 0)'),element.className);
+    assert.deepEqual(sides,Array(4).fill(line),element.className);
+    assert.deepEqual([style.backgroundImage,style.backgroundOrigin],['linear-gradient(90deg, red 5px, transparent 5px)','border-box'],element.className);
   }
   window.close();
 });
