@@ -6,6 +6,20 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.10] - 2026-12-25
+
+The tenth release candidate. **Search** finds tasks and epics of all your
+projects from any page. A task's **Activity** shows where its time went, and
+addresses name projects and tasks by their keys, so you can read and type them.
+HTML files run their scripts when you open them, so a report can have filters
+and charts. A new plugin for Claude Code runs a whole project with a team of
+agents on your Board. This release also fixes a security problem in 0.1.0-rc.9:
+a signed-in person or a connected assistant could stop the server with one
+request. Upgrade soon if people or assistants you don't fully trust can sign
+in. Read the upgrade notes before you upgrade, because the database changes; if
+you upgrade from an older release candidate, read the upgrade notes of each
+release after yours too.
+
 ### Upgrade notes
 
 - Stop oneloop, install the new version, and run
@@ -19,6 +33,20 @@ All notable changes to oneloop are recorded here. The format follows
   this version. An older version shows **Page not found** for them, and so does
   a browser tab that is open during the upgrade, until it reloads by itself at
   a safe moment.
+- Browser tabs that are open during the upgrade reload themselves at a safe
+  moment, as before: when nothing typed would be lost and the tab is hidden or
+  unused for five minutes. Until then they keep working.
+- Assistants stay connected and need nothing.
+- The Claude Code plugin needs this version of oneloop. If you installed the
+  plugin before this release, upgrade oneloop first, and then
+  [update the plugin](https://code19m.github.io/oneloop/mcp.html#update-the-plugin).
+  It no longer brings its own connection, so then
+  [connect Claude to oneloop](https://code19m.github.io/oneloop/mcp.html#connect-an-assistant)
+  once. If you wrote permission rules for its tools, such as
+  `mcp__plugin_oneloop_oneloop__read_task`, change them to the names that your
+  connection has.
+- From 0.1.0-rc.8 or older, read the upgrade notes of each release after yours
+  too.
 
 ### Added
 
@@ -140,12 +168,15 @@ All notable changes to oneloop are recorded here. The format follows
   types into it only in the address of a link that they open. Firefox, Safari
   and all browsers on an iPhone or iPad leave more ways open, such as WebRTC.
   Never type a password into a file.
-- Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
-  RUSTSEC-2026-0659). oneloop reads requests with it.
-- Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,
-  RUSTSEC-2026-0461 and RUSTSEC-2026-0462). Two of the three concern MCP
-  clients only, and oneloop is a server. rmcp no longer brings in chrono,
-  which is unmaintained (RUSTSEC-2026-0543).
+- Updated serde_json to 1.0.157 (RUSTSEC-2026-0650). oneloop was affected: a
+  signed-in person or a connected assistant could send a request that stopped
+  the server. Someone without an account couldn't. The update also covers
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0659, which didn't affect oneloop.
+- Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0461). oneloop was
+  affected: a connected assistant could make the server's memory grow with each
+  request until oneloop restarted. The update also covers RUSTSEC-2026-0457 and
+  RUSTSEC-2026-0462, which concern MCP clients only. rmcp no longer brings in
+  chrono, which is unmaintained (RUSTSEC-2026-0543).
 - Updated the bundled SQLite to 3.54.1 (RUSTSEC-2026-0459, CVE-2026-119375).
   The flaw needs a crafted database file and `-wal` file, so only someone who
   can already change oneloop's data folder or its backups could use it.
@@ -163,6 +194,13 @@ All notable changes to oneloop are recorded here. The format follows
   ([GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877)).
   Mermaid doesn't use the affected `template` function, so oneloop was not
   affected.
+
+### Distribution
+
+- Docker: `ghcr.io/code19m/oneloop:0.1.0-rc.10`, for linux/amd64 and
+  linux/arm64
+- From source:
+  `cargo install --git https://github.com/code19m/oneloop --tag v0.1.0-rc.10 --locked`
 
 ## [0.1.0-rc.9] - 2026-10-29
 
@@ -1366,7 +1404,8 @@ report what you find.
 - Browser testing covers current Chromium, Firefox and WebKit. Phones and
   tablets have had less testing than desktop browsers.
 
-[Unreleased]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.9...HEAD
+[Unreleased]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.10...HEAD
+[0.1.0-rc.10]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.9...v0.1.0-rc.10
 [0.1.0-rc.9]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.8...v0.1.0-rc.9
 [0.1.0-rc.8]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.7...v0.1.0-rc.8
 [0.1.0-rc.7]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.6...v0.1.0-rc.7
