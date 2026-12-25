@@ -6,10 +6,10 @@
 // The script seeds a fictional team project through the real CLI and HTTP API
 // into a disposable data directory under target/screenshots/, then moves the
 // seeded timestamps into the past so the history reads like two weeks of work.
-// It serves the result on a local port, captures the Board, Search, the Roadmap
-// and a task page in Chromium, and stops the server. Dates are relative to
-// today, so the pictures always look current. pngquant and oxipng compress the
-// images when they are installed.
+// It serves the result on a local port, captures the Board, Search, the Roadmap,
+// a task page and an HTML file in Chromium, and stops the server. Dates are
+// relative to today, so the pictures always look current. pngquant and oxipng
+// compress the images when they are installed.
 //
 // It runs target/debug/oneloop, as the journeys do; a debug build serves the web
 // client from disk. Set ONELOOP_TEST_BINARY to use another build. CI does not run
@@ -72,6 +72,7 @@ const milestones = [
 
 const featured = 'Balance cards carousel';
 const blocked = 'Instant transfer confirmation sheet';
+const measured = 'Payee search with fuzzy matching';
 
 // Listed in their order within each column, from the top. The Planning tasks
 // are added later than the rest. A task is on its epic's track, or on `track`
@@ -96,7 +97,7 @@ const tasks = [
   { title: 'Recent transactions list', epic: 'home', status: 'in_progress', assignees: ['sofia', 'daniel'], started: 10 },
   { title: 'Welcome screen illustrations', epic: 'onboarding', status: 'in_progress', assignees: ['priya'], started: 5 },
   { title: 'Idempotent transfer requests', epic: 'payments', status: 'in_progress', assignees: ['kenji'], started: 12 },
-  { title: 'Payee search with fuzzy matching', epic: 'payments', status: 'in_review', assignees: ['kenji'], deadline: 1, started: 9,
+  { title: measured, epic: 'payments', status: 'in_review', assignees: ['kenji'], deadline: 1, started: 9,
     checklist: { done: 3, steps: ['Index payee names', 'Match names despite typos', 'Rank recent payees first'] } },
   { title: 'Biometric sign-in on Android', track: 'mobile', status: 'in_review', assignees: ['sofia'], started: 13 },
   { title: 'Dark mode for the accounts home', epic: 'home', status: 'in_review', assignees: ['priya', 'daniel'], started: 4 },
@@ -109,6 +110,52 @@ const tasks = [
 ];
 
 const ideas = ['Round-up savings on card payments', 'Split a bill with contacts'];
+
+// The results of the measured task: an HTML file whose script draws the chart and works its filter.
+const report = { name: 'payee-search-results.html', mimeType: 'text/html', content: `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Right payee on top</title>
+<style>
+  body { width:720px; margin:32px auto; color:#1a2a40; font:15px/1.4 system-ui, sans-serif; }
+  header { display:flex; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:24px; }
+  fieldset { display:flex; margin:0; padding:3px; border:0; border-radius:10px; background:#e9edf2; }
+  button { padding:6px 14px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; cursor:pointer; }
+  [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #1a2a4033; font-weight:600; }
+  .key { display:flex; gap:20px; margin:20px 0 12px; color:#56657a; }
+  .key span::before { content:''; display:inline-block; width:11px; height:11px; margin-right:7px; border-radius:3px; background:#c3ccd8; }
+  .key span + span::before { background:#1f6fa8; }
+  .chart, .typos { display:grid; grid-template-columns:repeat(3, 1fr); text-align:center; }
+  .chart { height:300px; margin-bottom:8px; border-bottom:1px solid #c3ccd8; background:repeating-linear-gradient(#e9edf2 0 1px, transparent 1px 25%); }
+  .chart div { display:flex; gap:10px; align-items:end; justify-content:center; }
+  .chart b { box-sizing:border-box; width:64px; height:calc(var(--share) * 1%); padding-top:6px; border-radius:6px 6px 0 0; background:#c3ccd8; }
+  .chart b + b { background:#1f6fa8; color:#fff; }
+</style>
+<header><h1>Right payee on top</h1><fieldset aria-label="Names"></fieldset></header>
+<div class="key"><span>Exact match</span><span>Fuzzy match</span></div>
+<div class="chart"></div>
+<div class="typos"><span>No typo</span><span>One typo</span><span>Two typos</span></div>
+<script>
+  // How many searches put the right payee on top, with an exact and with a fuzzy match, by the number of typos.
+  const shares = {
+    'All names': [[88, 99], [34, 96], [12, 81]],
+    'Short names': [[84, 98], [21, 89], [6, 58]],
+    'With accents': [[61, 99], [24, 95], [9, 79]],
+  };
+  const filter = document.querySelector('fieldset'), chart = document.querySelector('.chart');
+  function show(names) {
+    chart.innerHTML = shares[names].map(pair => '<div>' + pair.map(share => '<b style="--share:' + share + '">' + share + '%</b>').join('') + '</div>').join('');
+    for (const button of filter.children) button.ariaPressed = button.textContent === names;
+  }
+  for (const names of Object.keys(shares)) {
+    const button = filter.appendChild(document.createElement('button'));
+    button.textContent = names;
+    button.onclick = () => show(names);
+  }
+  show('All names');
+</script>
+` };
 
 const blockReason = 'Waiting for the final fee wording from compliance. @Maya Lindqvist is following up with them this week.';
 
@@ -281,6 +328,7 @@ async function seed(browser, log) {
     await phase(log, phases.started);
     for (const task of bottomUp('in_progress', 'in_review').filter(item => item.title !== featured)) await move(task, 'in_progress');
     for (const task of bottomUp('in_review')) await move(task, 'in_review');
+    await attachFile(clients.kenji, created[measured].id, report);
     // Each task's first assignee writes its checklist and ticks the steps done.
     for (const task of tasks.filter(item => item.checklist)) {
       const author = clients[task.assignees[0] ?? 'maya'];
@@ -307,7 +355,7 @@ async function seed(browser, log) {
       }
     }
     await phase(log, 0);
-    return { password: passwords.maya, taskKey };
+    return { password: passwords.maya, taskKey, reportKey: created[measured].taskKey };
   } finally {
     await Promise.all(Object.values(clients).map(api => api.dispose()));
     await stopServer(server);
@@ -375,7 +423,7 @@ async function settle(page) {
   await page.waitForTimeout(500);
 }
 
-async function capture(browser, url, password, taskKey) {
+async function capture(browser, url, { password, taskKey, reportKey }) {
   const context = await browser.newContext({
     viewport: VIEWPORT, deviceScaleFactor: 2, colorScheme: 'light', reducedMotion: 'reduce',
     locale: 'en-US', timezoneId: 'UTC',
@@ -406,6 +454,10 @@ async function capture(browser, url, password, taskKey) {
         const upload = document.querySelector('.attachment-dropzone');
         scroller.scrollTop += upload.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 1;
       }),
+    },
+    file: {
+      route: `task/${reportKey}?file=${report.name}`, ready: 'iframe.html-preview', size: { width: 1200, height: 580 },
+      arrange: () => page.frameLocator('iframe.html-preview').locator('.chart b').first().waitFor(),
     },
   };
   const files = [];
@@ -442,11 +494,11 @@ cli(binary, dataDir, ['db', 'migrate']);
 const browser = await chromium.launch();
 try {
   const log = [];
-  const { password, taskKey } = await seed(browser, log);
+  const story = await seed(browser, log);
   await backdate(log);
   const server = await serveData();
   try {
-    for (const file of await capture(browser, server.url, password, taskKey)) {
+    for (const file of await capture(browser, server.url, story)) {
       optimize(file);
       console.log(`${relative(repository, file)}  ${Math.round((await stat(file)).size / 1024)} KB`);
     }

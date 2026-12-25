@@ -294,6 +294,8 @@ An HTML page runs the scripts inside its file, so its filters, tabs and charts
 work. It can't use oneloop, and it can't load anything from other sites, such
 as images, styles and fonts.
 
+![An HTML report with a chart and its filter, under a bar with the file's name, task, type and size, and its tools](assets/screenshots/file.png)
+
 - Links inside the page work. A link to a website or to a page of oneloop opens
   in a new tab. One that is only a file's name, such as `notes.html`, doesn't
   open. If a script made the address, oneloop shows it and asks first, because
