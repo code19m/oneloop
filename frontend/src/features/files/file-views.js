@@ -2,9 +2,8 @@
 
 /**
  * How attachments and Knowledge show a file's text: rendered Markdown, an
- * HTML page in an opaque-origin sandbox without scripts, or plain text.
- * Originals stay unchanged. Task and epic descriptions use the same
- * Markdown renderer.
+ * HTML page in a frame of its own (html-page.js), or plain text. Originals
+ * stay unchanged. Task and epic descriptions use the same Markdown renderer.
  */
 
 import { linkAddress } from '../../app/address.js';
@@ -17,17 +16,17 @@ const vendor = /** @type {any} */ (globalThis);
 
 const remote=value=>{try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password;}catch{return false;}};
 const embedded=value=>/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(value||'');
-// A Markdown preview shows the start of the file, so its note shows in both
-// modes; an HTML preview shows the whole page, and only its source is cut.
-function shell(host,kind,text,truncated){
-  const sourceOnly=kind==='HTML';
-  setTrustedHTML(host,`<div class="html-preview-tools"><div class="seg" role="group" aria-label="${kind} preview mode"><button class="on" aria-pressed="true" data-view-preview>Preview</button><button aria-pressed="false" data-view-source>Source</button></div></div>${truncated?'<p class="access-note" data-truncated'+(sourceOnly?' hidden>Source truncated to 200,000 characters.':'>Preview truncated to 200 KB.')+' Download the full file.</p>':''}<div class="document-preview"></div><pre class="html-source" tabindex="0" hidden></pre>`);
+/** The most characters of a page's source that show. */
+const SOURCE_LIMIT=200_000;
+/** The Preview and Source modes of a `kind` of file. `cut` is what the note says when a part of the file doesn't show. */
+function shell(host,kind,cut){
+  setTrustedHTML(host,`<div class="html-preview-tools"><div class="seg" role="group" aria-label="${kind} preview mode"><button class="on" aria-pressed="true" data-view-preview>Preview</button><button aria-pressed="false" data-view-source>Source</button></div></div><p class="access-note" data-truncated hidden>${cut} Download the full file.</p><div class="document-preview"></div><pre class="html-source" tabindex="0" hidden></pre>`);
   const tools=host.querySelector('.html-preview-tools');host.closest('.file-dialog')?.querySelector('.file-tools')?.append(tools);
-  const view=host.querySelector('.document-preview'),source=host.querySelector('.html-source'),note=host.querySelector('[data-truncated]');source.textContent=text;
+  const view=host.querySelector('.document-preview'),source=host.querySelector('.html-source'),note=host.querySelector('[data-truncated]');
   let onMode=(/** @type {boolean} */ _rendered)=>{};
-  const mode=rendered=>{if(view.hidden===!rendered)return;onMode(rendered);view.hidden=!rendered;source.hidden=rendered;if(note&&sourceOnly)note.hidden=rendered;UIMotion.fade(rendered?view:source);for(const [key,on]of [['preview',rendered],['source',!rendered]]){const button=tools.querySelector('[data-view-'+key+']');button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));}};
+  const mode=rendered=>{if(view.hidden===!rendered)return;view.hidden=!rendered;source.hidden=rendered;onMode(rendered);UIMotion.fade(rendered?view:source);for(const [key,on]of [['preview',rendered],['source',!rendered]]){const button=tools.querySelector('[data-view-'+key+']');button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));}};
   tools.querySelector('[data-view-preview]').onclick=()=>mode(true);tools.querySelector('[data-view-source]').onclick=()=>mode(false);
-  return {view,tools,onMode(callback){onMode=callback;}};
+  return {view,source,note,tools,onMode(callback){onMode=callback;}};
 }
 // The app's files, as this module's address names them: `/v/<version>/` in a
 // release, so the libraries come from the same version.
@@ -313,7 +312,7 @@ function nameHeadings(fragment,source,tokens,nonce){
  * @param {Element} host @param {{name:string}} file @param {string} text @param {boolean} truncated @param {MarkdownContext} [context]
  */
 export function markdownView(host,file,text,truncated,context={}){
-  const ui=shell(host,'Markdown',text,truncated);ui.view.classList.add('markdown-scroll');ui.view.tabIndex=0;ui.view.setAttribute('aria-label','Rendered Markdown');
+  const ui=shell(host,'Markdown','Preview truncated to 200 KB.');ui.source.textContent=text;ui.note.hidden=!truncated;ui.view.classList.add('markdown-scroll');ui.view.tabIndex=0;ui.view.setAttribute('aria-label','Rendered Markdown');
   if(!text.trim()){setTrustedHTML(ui.view,'<p class="preview-unavailable">This file is empty.</p>');return;}
   const show=()=>{if(!renderMarkdown(ui.view,text,context))setTrustedHTML(ui.view,'<p class="preview-unavailable">This Markdown could not be rendered. Use Source or download the file.</p>');};
   if(readyFor(text)){show();return;}
@@ -446,21 +445,44 @@ function renderMarkdown(view,text,context){
   renderDiagrams(article);
   return true;
 }
-export function htmlView(host,file,text){
-  const ui=shell(host,'HTML',text.slice(0,200000),file.size>200000||text.length>200000);
+/**
+ * Show an HTML page (html-page.js) with its Preview and Source modes. The page
+ * runs on behind its source, so it comes back as it was left. `readSource`
+ * reads the source once someone asks for it, and a `fresh` one after a reload.
+ * @param {Element} host @param {{name:string,size:number,htmlPreviewUrl?:string|null}} file
+ * @param {{readSource:(fresh:boolean)=>Promise<string>,takesFocus?:()=>boolean,onEscape?:()=>void,notify:(text:string)=>void}} app
+ */
+export function htmlView(host,file,{readSource,...app}){
+  const {name,htmlPreviewUrl}=file,ui=shell(host,'HTML','Source truncated to 200 KB.');
   // Preserve existing selectors used by callers and checks.
   ui.tools.querySelector('[data-view-preview]').setAttribute('data-html-rendered','');ui.tools.querySelector('[data-view-source]').setAttribute('data-html-source','');
-  const restart=document.createElement('button');restart.className='btn icon';restart.type='button';restart.title='Reload preview';restart.setAttribute('aria-label','Reload preview');setTrustedHTML(restart,'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg>');restart.setAttribute('data-html-restart','');restart.hidden=!file.htmlPreviewUrl;ui.tools.append(restart);
+  const restart=document.createElement('button');restart.className='btn icon';restart.type='button';restart.title='Reload preview';restart.setAttribute('aria-label','Reload preview');setTrustedHTML(restart,'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg>');restart.setAttribute('data-html-restart','');restart.hidden=!htmlPreviewUrl;ui.tools.append(restart);
+  const unavailable=()=>setTrustedHTML(ui.view,'<p class="preview-unavailable">Preview unavailable. Download the original file.</p>');
   // Only the server's preview address shows the page, under its sandbox policy.
   // The browser keeps the page and checks it with the server when it opens
   // again; **Reload preview** asks for a new copy.
-  const start=(reload=false)=>{
-    if(!file.htmlPreviewUrl){setTrustedHTML(ui.view,'<p class="preview-unavailable">Preview unavailable. Download the original file.</p>');return;}
-    const frame=document.createElement('iframe');frame.className='html-preview';frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'; payment 'none'");frame.title=file.name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')+' preview';frame.tabIndex=0;
-    const url=new URL(file.htmlPreviewUrl,location.href);if(reload)url.searchParams.set('reload','1');frame.src=url.href;ui.view.replaceChildren(frame);
+  const start=async(reload=false)=>{
+    if(!htmlPreviewUrl){unavailable();return;}
+    setTrustedHTML(ui.view,'<p class="preview-unavailable" role="status">Loading preview…</p>');
+    try{
+      const {showPage}=await import('./html-page.js');
+      // Another Reload may have come first.
+      if(ui.view.isConnected&&!ui.view.querySelector('iframe'))showPage(ui.view,{name,htmlPreviewUrl},{...app,restart:start,unavailable},reload);
+    }catch{if(ui.view.isConnected)unavailable();}
   };
-  ui.onMode(rendered=>{restart.hidden=!rendered||!file.htmlPreviewUrl;if(rendered){if(!ui.view.firstChild)start();}else ui.view.replaceChildren();});
-  restart.onclick=()=>start(true);start();
+  let fresh=false,cut=false,reading=/** @type {Promise<string>|null} */ (null);
+  // The preview shows the whole page, so the note about a cut source shows only beside that.
+  const showNote=()=>{ui.note.hidden=ui.source.hidden||!cut;};
+  const showSource=async()=>{
+    if(reading)return;
+    const read=reading=readSource(fresh);ui.source.textContent='Loading source…';
+    try{
+      const text=await read;if(read!==reading)return;
+      ui.source.textContent=text.slice(0,SOURCE_LIMIT);cut=Math.max(file.size,text.length)>SOURCE_LIMIT;showNote();
+    }catch{if(read===reading){reading=null;ui.source.textContent='Source unavailable. Download the original file.';}}
+  };
+  ui.onMode(rendered=>{restart.hidden=!rendered||!htmlPreviewUrl;if(!rendered)showSource();showNote();});
+  restart.onclick=()=>{fresh=true;reading=null;start(true);};start();
 }
 
 /** Plain text, with JSON indented when the whole file is present. */

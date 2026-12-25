@@ -317,8 +317,10 @@ schema describes the payload of each operation.
 - **Links.** A task's page is at oneloop's web address, which `get_identity`
   returns, followed by `/#/task/` and the task's key, such as
   `https://tasks.example.com/#/task/WEB-042`. With `?comment=` and a comment's
-  ID after the key, it opens at that comment. An epic opens on its Roadmap, at
-  `/#/roadmap/`, its project's prefix, `?epic=` and the epic's ID.
+  ID after the key, it opens at that comment, and with `?file=` and the
+  percent-encoded name of a file on it, at the newest file with that name. An
+  epic opens on its Roadmap, at `/#/roadmap/`, its project's prefix, `?epic=`
+  and the epic's ID.
 - **Retries.** Every write takes an `idempotencyKey` of 1 to 128 visible ASCII
   characters. If you retry with the same key and the same input, oneloop applies
   the change only once. The same key with different input fails with
@@ -411,6 +413,11 @@ schema describes the payload of each operation.
   ID as `replacesAttachmentId`: when the upload completes, the new file takes
   its place and the old one is deleted. If the upload fails, the old file
   stays. Another person's file can only be deleted, with `delete_attachment`.
+  An HTML file, such as a report, [runs the scripts inside it](user-guide.md#files)
+  when someone opens it. It has no network, so put everything it needs into
+  the file, and write the addresses of its links in full. A script opens an
+  address with `window.open`. One that sets `location` or submits a form opens
+  nothing, and in Chrome and Edge the page then starts over.
 - **Knowledge base.** `read_knowledge_overview` returns the README and a list
   of files, each Markdown file with its title and headings; pass a `folder`, or
   use `search_knowledge`, to see more. `read_knowledge_file` returns text within

@@ -701,6 +701,7 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/api/tasks/missing/attachments", false),
     ("POST", "/api/tasks/missing/attachments", false),
     ("POST", "/api/tasks/missing/attachments/reorder", false),
+    ("GET", "/api/attachments/missing", false),
     ("PATCH", "/api/attachments/missing", false),
     ("DELETE", "/api/attachments/missing", false),
     ("POST", "/api/attachments/missing/restore", false),
@@ -709,6 +710,7 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/api/attachments/missing/thumbnail", false),
     ("GET", "/api/attachments/missing/source", false),
     ("GET", "/api/attachments/missing/preview/html", false),
+    ("GET", "/api/attachments/missing/preview/links", false),
     ("GET", "/api/search?query=any", false),
     ("GET", "/api/projects/missing/knowledge", false),
     ("GET", "/api/projects/missing/knowledge/search?q=x", false),
@@ -721,6 +723,11 @@ const BROWSER_ROUTES: &[(&str, &str, bool)] = &[
     (
         "GET",
         "/api/projects/missing/knowledge/preview/html?path=a",
+        false,
+    ),
+    (
+        "GET",
+        "/api/projects/missing/knowledge/preview/links?path=a",
         false,
     ),
     (
@@ -753,6 +760,8 @@ async fn browser_route_inventory_enforces_auth_and_origin_before_extraction() {
                     .uri(path)
                     .header("origin", "http://127.0.0.1:8080")
                     .header("content-type", "application/json")
+                    // HTML previews answer only a frame.
+                    .header("sec-fetch-dest", "iframe")
                     .body(Body::from("{}"))
                     .unwrap(),
             )
@@ -809,6 +818,7 @@ async fn browser_route_inventory_enforces_auth_and_origin_before_extraction() {
                     .uri(path)
                     .header("origin", "http://127.0.0.1:8080")
                     .header("content-type", "application/json")
+                    .header("sec-fetch-dest", "iframe")
                     .header(
                         "cookie",
                         "oneloop_session=inventory-session-00000000000000000000",

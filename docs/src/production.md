@@ -9,20 +9,10 @@ Before your team uses oneloop, set up three things:
 Give oneloop at least 512 MB of memory. It uses about 50 MiB when idle, and up
 to about 200 MiB more while it decodes an image for a thumbnail or an avatar,
 one image at a time. Knowledge search keeps up to 64 MiB of indexes, and
-needs up to about 100 MiB more while it builds one. HTML previews prepare two
-pages at once, which takes about 50 MiB more for two 10 MiB pages. Up to four
-searches across projects run at once. One that finds 100,000 tasks takes about
-35 MiB, and oneloop keeps much of it for the next ones, so with that many tasks
-give it 1 GB.
-
-A prepared HTML preview waits on disk while it is sent, in a temporary file in
-the data folder that has no name, so it goes away when the response ends,
-however it ends. It takes about the size of the file, and up to 4 times as
-much for a page full of `<` characters, and under 1 MiB of memory. Each person
-can have three attachment pages and three Knowledge pages being sent at once.
-So HTML previews need free disk space, as uploads do: a preview that would
-leave less than [`ONELOOP_DISK_MIN_FREE`](reference.md#configuration) free
-shows that the server is low on disk space instead.
+needs up to about 100 MiB more while it builds one. Up to four searches across
+projects run at once. One that finds 100,000 tasks takes about 35 MiB, and
+oneloop keeps much of it for the next ones, so with that many tasks give it
+1 GB.
 
 ## HTTPS with a reverse proxy
 
@@ -349,8 +339,14 @@ oneloop also protects you by itself:
   its own pages.
 - It slows down repeated failed sign-ins, for each account and each address.
 - It never runs uploaded or synced files on the server. Downloads are always
-  saved as files, HTML previews run in a sandbox, and Markdown is cleaned
-  before display.
+  saved as files, and Markdown is cleaned before display.
+- An HTML file runs its scripts in a sandbox, without a network, so they can't
+  use oneloop or anyone's session. In Chrome and Edge, from version 152 on, a
+  file made for an attack can send out what someone types into it only in the
+  address of a link that they open. oneloop shows them that address first, unless
+  it is written in the file or they open the link in the browser's own way, such
+  as Alt+click or the right-click menu. Firefox, Safari and all browsers on an
+  iPhone or iPad leave more ways open, such as WebRTC.
 
 Report security problems privately, as described in
 [SECURITY.md](https://github.com/code19m/oneloop/blob/main/SECURITY.md).

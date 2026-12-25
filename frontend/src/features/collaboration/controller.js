@@ -396,7 +396,7 @@ export function installCollaborationController({ transport, recovery, eventSourc
       // A task removed since the Inbox loaded is reported here; the Inbox stays.
       const loaded=await transport.reload({taskId:item.taskId,routeErrors:false});if(loaded?.stale)return;
       const task=loaded?.unavailable?null:currentTask(item.taskId);if(!task){app.toast('This item is no longer available','info');await readInbox(facade.filter());return;}
-      app.openTask(task.id,item.commentId);
+      app.openTask(task.id,{commentId:item.commentId});
       if(item.blockId)facade?.showTarget?.({blockId:item.blockId});
     }catch(error){report(error,false);}
   }

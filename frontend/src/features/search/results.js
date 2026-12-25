@@ -58,7 +58,7 @@ const row = ({ href, icon, key = '', title, done = false, where = '', label = ''
 function workRow(/** @type {Hit} */ hit, /** @type {string[]} */ found, /** @type {Page} */ { projectId, projects, lead }) {
   const task = hit.type === 'task', done = hit.status === 'done', starts = { starts: true };
   return row({
-    href: task ? taskAddress(hit.key ?? hit.id, hit.commentId) : projectAddress('roadmap', projectNameOf(hit.projectId, projects), { epicId: hit.id }),
+    href: task ? taskAddress(hit.key ?? hit.id, { commentId: hit.commentId }) : projectAddress('roadmap', projectNameOf(hit.projectId, projects), { epicId: hit.id }),
     icon: ICONS[/** @type {keyof typeof ICONS} */ (task ? `st_${toLegacyStatus(hit.status)}` : done ? 'check' : 'roadmap')],
     key: task ? `<span class="mono">${hit.foundIn === 'key' ? `<mark>${esc(hit.key)}</mark>` : esc(hit.key)}</span>` : '',
     title: highlight(hit.title, found, starts), done,
@@ -107,7 +107,7 @@ export function knowledgeGroups(knowledge, page) {
       title: highlight(baseName(path), found), where: parentPath(path), kind: folder ? 'Folder' : 'File',
     })),
     ...knowledge.documents.filter((document) => !named.has(document.path)).map(({ path, hits: [hit] }) => row({
-      href: routeHash(project, 'blob', path, hit.section ?? ''), icon: fileMark(path),
+      href: routeHash(project, 'blob', path, { section: hit.section }), icon: fileMark(path),
       title: esc(baseName(path)), where: parentPath(path), label: highlight(hit.heading, found),
       excerpt: excerptHtml(hit.snippet, found, page.lead), kind: 'File',
     })),

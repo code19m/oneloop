@@ -21,7 +21,7 @@ import { lastSwitch, pageOf, projectIdOf, readAddress, rememberSwitch } from './
  */
 export function routeScope(hash, projects, app, scope = {}) {
   const {page,project,taskId,filters}=readAddress(hash);
-  if(page==='task')return {taskId,view:'task',...scope};
+  if(page==='task'&&taskId)return {taskId,view:'task',...scope};
   const projectId=project===null?app?.context().projectId:projectIdOf(project,projects);
   const view=page==='board'?'board':page==='roadmap'?'roadmap':'metadata';
   const shown=projectId?{projectId,view}:{view},next={...shown,...scope};
@@ -156,7 +156,8 @@ export function createProjectionReload({ data, bootstrap, reads, getApp, getBrid
       // new to this tab. Its page then loads as it does after a sign-in.
       const missing=app.context().view==='notfound';
       if(missing)app.resolveRoute();
-      const current=app.context(),found=missing&&current.view!=='notfound',bridge=getBridge();
+      // Only the server knows the task of a file's address, so that page loads once more.
+      const current=app.context(),found=missing&&(current.view!=='notfound'||app.awaitsTask()),bridge=getBridge();
       if(found){recovery?.clearPageError();app.refreshAfterDialog();}
       const readOptions={background:!!scope.background};
       // The bootstrap replaces only its own projection. Reload every window

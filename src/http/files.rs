@@ -11,7 +11,7 @@ use axum::{
     extract::{DefaultBodyLimit, Extension, Multipart, Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, patch, post, put},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 
@@ -20,8 +20,8 @@ use crate::{
     auth::Actor,
     files::{
         AttachmentList, AttachmentPatch, AttachmentReorder, AttachmentRestore, AttachmentView,
-        MAX_ATTACHMENT_BYTES, MAX_AVATAR_BYTES, NewAttachment, ReadMode, ThumbnailRead,
-        UploadDeadline, check_attachment_size,
+        ConditionalRead, MAX_ATTACHMENT_BYTES, MAX_AVATAR_BYTES, NewAttachment, ReadMode,
+        ThumbnailRead, UploadDeadline, check_attachment_size,
     },
 };
 
@@ -51,7 +51,9 @@ pub(crate) fn router() -> Router<AppState> {
         )
         .route(
             "/api/attachments/{attachment_id}",
-            patch(update_attachment).delete(delete_attachment),
+            get(read_attachment)
+                .patch(update_attachment)
+                .delete(delete_attachment),
         )
         .route(
             "/api/attachments/{attachment_id}/restore",
@@ -72,6 +74,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/api/attachments/{attachment_id}/source",
             get(source_attachment),
+        )
+        .route(
+            "/api/attachments/{attachment_id}/preview/links",
+            get(html_preview_links),
         )
         .route(
             "/api/auth/avatar",
@@ -168,6 +174,18 @@ async fn list_attachments(
     state
         .files
         .list_attachments(&actor, &task_id)
+        .await
+        .map(Json)
+}
+
+async fn read_attachment(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(attachment_id): Path<String>,
+) -> AppResult<Json<AttachmentView>> {
+    state
+        .files
+        .attachment(&actor, &attachment_id)
         .await
         .map(Json)
 }
@@ -325,7 +343,7 @@ async fn source_attachment(
     file_response::conditional(read, &headers).await
 }
 
-/// **Reload preview** adds `reload`, so the page is read and cleaned again.
+/// **Reload preview** adds `reload`, so the browser gets a new copy.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreviewQuery {
@@ -341,18 +359,43 @@ async fn html_preview(
     headers: HeaderMap,
 ) -> Response {
     let response: AppResult<Response> = async {
-        file_response::require_safe_destination(&headers)?;
         let ApiQuery(query) = query?;
         let reload = query.reload.is_some();
         let validator = file_response::preview_validator(&headers, reload);
-        let preview = state
+        let read = state
             .files
-            .html_preview(&actor, &attachment_id, validator)
+            .open_for_read_conditional(&actor, &attachment_id, ReadMode::HtmlPreview, validator)
             .await?;
-        Ok(file_response::html_preview(preview, reload))
+        Ok(match read {
+            ConditionalRead::NotModified(etag) => file_response::html_preview_not_modified(etag),
+            ConditionalRead::Modified(read) => {
+                let chunks = file_response::chunks(read.file, read.size);
+                file_response::html_preview(chunks, read.size, read.etag, reload)
+            }
+        })
     }
     .await;
     response.unwrap_or_else(file_response::html_preview_error)
+}
+
+async fn html_preview_links(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(attachment_id): Path<String>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let validator = file_response::validator(&headers);
+    let read = state
+        .files
+        .open_for_read_conditional(&actor, &attachment_id, ReadMode::HtmlPreview, validator)
+        .await?;
+    Ok(match read {
+        ConditionalRead::NotModified(etag) => file_response::not_modified(etag),
+        ConditionalRead::Modified(read) => {
+            let chunks = file_response::chunks(read.file, read.size);
+            file_response::html_preview_links(chunks, read.etag).await?
+        }
+    })
 }
 
 async fn upload_avatar(

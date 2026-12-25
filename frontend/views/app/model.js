@@ -13,6 +13,8 @@ export const collaborationController = window.OneloopCollaboration;
 export const knowledge = window.OneloopKnowledge;
 /** The view bridge's server-backed functions, which boot.js installs once the views have loaded. */
 export const runtime = () => window.OneloopRuntime;
+/** Whether the server refused the page: what it shows is gone, or not this person's to see. */
+export const pageRefused = () => ['403', '404'].includes(recovery.pageError);
 /** Report a failed runtime call as a failed save is reported. */
 export const report = (error) => runtime().report(error);
 export const instanceNow = () => runtime()?.now?.() ?? Date.now();
@@ -32,6 +34,8 @@ export const state = {
   sideOpen: false,
   view: (location.hash.replace('#/', '') || 'roadmap'),
   taskId: null,
+  // The file that shows over the task's page, or will once the task's files are read, as the address calls it.
+  file: null,
   rail: (() => { try { return localStorage.getItem('oneloop.sidebar') === 'rail'; } catch { return false; } })(),
   poolTab: 'mine',
   // Where each Pool tab's list was scrolled, from when the Pool opened.

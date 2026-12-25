@@ -11,6 +11,11 @@ export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ESCAPES[character]);
 }
 
+/** A name from someone's file, without the direction controls that could make it read as another. @param {unknown} value */
+export function displayText(value) {
+  return String(value ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+}
+
 /**
  * `value` as HTML, with the parts of it marked that `matchRanges` finds.
  * @param {string} value @param {string[]} parts @param {{starts?:boolean}} [options]

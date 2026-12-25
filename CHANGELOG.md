@@ -22,6 +22,17 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Added
 
+- HTML files run their scripts when you open them, on a task and in Knowledge,
+  so a report can have filters, tabs and charts. The page still can't use
+  oneloop or load anything from other sites. Its links open in a new tab, and
+  oneloop asks first about an address that a script made, because it can
+  contain what you typed into the page. To print a page, download it first.
+- A file that you open has its own address, such as
+  `#/task/WEB-042?file=plan.html`, so a refresh, a bookmark or a link opens it
+  again, and the link to a plan stays good when a new version replaces it.
+  **Open in new tab** gives the file a tab of its own. **Full view** in
+  **Knowledge** has an address too, and older links to the page of an HTML file
+  open the file in oneloop.
 - **Search**: press Ctrl+K (Cmd+K on macOS) on any page, or the magnifier next
   to the oneloop logo, to find tasks and epics in all your projects, and
   Knowledge of the project on screen. It looks in titles, descriptions,
@@ -69,6 +80,13 @@ All notable changes to oneloop are recorded here. The format follows
   Links and bookmarks with an ID, small letters or a prefix the project had
   before still open the same page, and the address then shows the current
   form.
+- A file that you open fills the window, under one bar with its name, task,
+  type and size, and its tools.
+- When a newer file with the same name replaces one that you are reading, the
+  old one stays until you choose **Show new version**. Before, it closed.
+- HTML files on tasks open up to 25 MiB, the largest attachment, instead of
+  10 MiB. The server sends each page as it is stored, so previews no longer
+  wait for each other or need extra memory and disk space.
 - A task's **Activity** lists what happened in rows that open, one for each time
   in a stage, instead of one line for each change, and comments stand between
   them where they were written. Days have headings, and times show the clock
@@ -117,6 +135,11 @@ All notable changes to oneloop are recorded here. The format follows
 
 ### Security
 
+- The scripts of an HTML file run in a sandbox, without a network. In Chrome and
+  Edge, from version 152 on, a file made for an attack can send out what someone
+  types into it only in the address of a link that they open. Firefox, Safari
+  and all browsers on an iPhone or iPad leave more ways open, such as WebRTC.
+  Never type a password into a file.
 - Updated serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
   RUSTSEC-2026-0659). oneloop reads requests with it.
 - Updated rmcp, which serves MCP, to 3.17.0 (RUSTSEC-2026-0457,

@@ -37,6 +37,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/api/projects/{project_id}/knowledge/content", get(content))
         .route("/api/projects/{project_id}/knowledge/text", get(text))
         .route(
+            "/api/projects/{project_id}/knowledge/preview/links",
+            get(html_preview_links),
+        )
+        .route(
             "/api/projects/{project_id}/knowledge/download",
             get(download),
         )
@@ -54,7 +58,7 @@ struct FileQuery {
     path: String,
 }
 
-/// **Reload preview** adds `reload`, so the page is read and cleaned again.
+/// **Reload preview** adds `reload`, so the browser gets a new copy.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreviewQuery {
@@ -123,18 +127,43 @@ async fn html_preview(
     headers: HeaderMap,
 ) -> Response {
     let response: AppResult<Response> = async {
-        file_response::require_safe_destination(&headers)?;
         let ApiQuery(query) = query?;
         let reload = query.reload.is_some();
         let validator = file_response::preview_validator(&headers, reload);
-        let preview = state
+        let mode = FileMode::HtmlPreview;
+        let read = state
             .knowledge
-            .html_preview(&actor, &project_id, &query.path, validator)
+            .file(&actor, &project_id, &query.path, mode, validator)
             .await?;
-        Ok(file_response::html_preview(preview, reload))
+        Ok(match read.body {
+            None => file_response::html_preview_not_modified(read.etag),
+            Some(body) => {
+                let size = body.len();
+                file_response::html_preview(body.into_stream(), size, read.etag, reload)
+            }
+        })
     }
     .await;
     response.unwrap_or_else(file_response::html_preview_error)
+}
+
+async fn html_preview_links(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(project_id): Path<String>,
+    ApiQuery(query): ApiQuery<FileQuery>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let validator = file_response::validator(&headers);
+    let mode = FileMode::HtmlPreview;
+    let read = state
+        .knowledge
+        .file(&actor, &project_id, &query.path, mode, validator)
+        .await?;
+    Ok(match read.body {
+        None => file_response::not_modified(read.etag),
+        Some(body) => file_response::html_preview_links(body.into_stream(), read.etag).await?,
+    })
 }
 
 async fn file(

@@ -32,11 +32,7 @@ pub(super) fn detect_preview(name: &str, bytes: &[u8]) -> Option<PreviewKind> {
         return Some(PreviewKind::Pdf);
     }
     std::str::from_utf8(bytes).ok()?;
-    // In UTF-8, a byte below 0x20 is always a whole character.
-    if bytes
-        .iter()
-        .any(|byte| *byte < b' ' && !matches!(byte, b'\t' | b'\n' | 0x0c | b'\r'))
-    {
+    if has_binary_control(name, bytes) {
         return None;
     }
     let ext = extension(name);
@@ -225,6 +221,19 @@ pub(crate) fn validate_original_name(value: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Whether UTF-8 `bytes` of the file `name` hold a control character that only
+/// binary files have. In an HTML page that is NUL alone: minified libraries
+/// hold others, and browsers run them.
+fn has_binary_control(name: &str, bytes: &[u8]) -> bool {
+    let html = matches!(extension(name).as_str(), "html" | "htm");
+    // In UTF-8, a byte below 0x20 is always a whole character.
+    bytes.iter().any(|byte| match byte {
+        0 => true,
+        b'\t' | b'\n' | 0x0c | b'\r' => false,
+        _ => *byte < b' ' && !html,
+    })
+}
+
 // Whole-file UTF-8/control validation on a blocking worker, with bounded memory.
 // Keep up to three trailing bytes between reads for a split Unicode scalar.
 pub(super) fn inspect_file_media(name: &str, path: &Path, prefix: &[u8]) -> AppResult<String> {
@@ -232,7 +241,7 @@ pub(super) fn inspect_file_media(name: &str, path: &Path, prefix: &[u8]) -> AppR
         && signature_image(prefix).is_none()
         && !prefix.starts_with(b"%PDF-")
     {
-        if valid_text_reader(std::fs::File::open(path)?)? {
+        if valid_text_reader(name, std::fs::File::open(path)?)? {
             detect_preview(name, b"")
         } else {
             None
@@ -243,7 +252,10 @@ pub(super) fn inspect_file_media(name: &str, path: &Path, prefix: &[u8]) -> AppR
     Ok(detected_media_type(prefix, preview))
 }
 
-pub(super) fn valid_text_reader(mut reader: impl std::io::Read) -> std::io::Result<bool> {
+pub(super) fn valid_text_reader(
+    name: &str,
+    mut reader: impl std::io::Read,
+) -> std::io::Result<bool> {
     let mut buffer = [0_u8; 64 * 1024 + 3];
     let mut carry = 0;
     loop {
@@ -256,10 +268,7 @@ pub(super) fn valid_text_reader(mut reader: impl std::io::Read) -> std::io::Resu
         }
         let len = carry + read;
         let bytes = &buffer[..len];
-        if bytes
-            .iter()
-            .any(|b| *b < b' ' && !matches!(*b, b'\t' | b'\n' | 12 | b'\r'))
-        {
+        if has_binary_control(name, bytes) {
             return Ok(false);
         }
         match std::str::from_utf8(bytes) {
@@ -278,29 +287,13 @@ pub(super) fn valid_text_reader(mut reader: impl std::io::Read) -> std::io::Resu
 /// uploads: by content first, with the name only choosing among text formats.
 pub(crate) fn classify_bytes(name: &str, bytes: &[u8]) -> (String, Option<PreviewKind>) {
     let media = detected_media_type(bytes, detect_preview(name, bytes));
-    let preview =
-        preview_kind_from_metadata(name, &media).filter(|kind| kind.fits(bytes.len() as u64));
+    let preview = preview_kind_from_metadata(name, &media);
     (media, preview)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn synced_html_previews_up_to_10_mib() {
-        let mut page = b"<!doctype html><p>Report</p>".to_vec();
-        page.resize(10 * 1024 * 1024, b' ');
-        assert_eq!(
-            classify_bytes("report.html", &page),
-            ("text/html".to_owned(), Some(PreviewKind::Html))
-        );
-        page.push(b' ');
-        assert_eq!(
-            classify_bytes("report.html", &page),
-            ("text/html".to_owned(), None)
-        );
-    }
 
     #[test]
     fn text_inspection_preserves_utf8_across_every_chunk_boundary() {
@@ -318,7 +311,7 @@ mod tests {
         }
         for size in 1..=8 {
             for bytes in ["aé世界👩‍💻\r\n\t\u{c}".as_bytes(), b"plain", b""] {
-                assert!(valid_text_reader(Chunks { bytes, size }).unwrap());
+                assert!(valid_text_reader("notes.txt", Chunks { bytes, size }).unwrap());
             }
             for bytes in [
                 b"a\xe2\x82".as_slice(),
@@ -327,7 +320,25 @@ mod tests {
                 b"a\xe2X\x82",
                 b"a\x7f\x01",
             ] {
-                assert!(!valid_text_reader(Chunks { bytes, size }).unwrap());
+                assert!(!valid_text_reader("notes.txt", Chunks { bytes, size }).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn only_an_html_page_may_hold_a_control_character_and_never_nul() {
+        for (name, page) in [
+            ("report.html", true),
+            ("REPORT.HTM", true),
+            ("notes.md", false),
+            ("app.js", false),
+        ] {
+            for (bytes, text) in [
+                (b"var keys = '\x01\x1b'", page),
+                (b"var keys = '\x01\x00'", false),
+            ] {
+                assert_eq!(detect_preview(name, bytes).is_some(), text, "{name}");
+                assert_eq!(valid_text_reader(name, &bytes[..]).unwrap(), text, "{name}");
             }
         }
     }

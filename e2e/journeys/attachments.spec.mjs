@@ -1,25 +1,10 @@
 // Attachments and their previews: Markdown, HTML, PDF and images.
-import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { connect } from 'node:net';
 import { crc32, deflateSync } from 'node:zlib';
-import { test, expect, openApp, holdResponses } from '../support/test.mjs';
+import { test, expect, attachFile, openApp, signIn, holdResponses } from '../support/test.mjs';
 
 const pdf = readFileSync(new URL('../support/fixtures/document.pdf', import.meta.url));
 const png = readFileSync(new URL('../../frontend/icons/icon-192.png', import.meta.url));
-
-/** The requests that reached the network. Chromium also reports loads that a policy blocked. */
-async function sent(requests) {
-  const urls = [];
-  for (const request of requests) {
-    await request.response();
-    if (!/^csp$|BLOCKED_BY_CSP/.test(request.failure()?.errorText ?? '')) urls.push(request.url());
-  }
-  return urls;
-}
-
-// The harness's init script can't run in the script-less preview frame either.
-const sandboxedScript = /Blocked script execution in '[^']*\/preview\/html[^']*' because the document's frame is sandboxed/;
 
 async function attach(page, name, mimeType, content) {
   await page.locator('#attIn').setInputFiles({ name, mimeType, buffer: Buffer.from(content) });
@@ -47,8 +32,31 @@ test('the attachment preview traps focus, exposes details and restores its trigg
   await expect(attachment).toBeFocused();
 });
 
-test('every page, theme, icon and preview type loads from the embedded assets', async ({ page, instance, allowedConsoleErrors }) => {
-  allowedConsoleErrors.push(sandboxedScript);
+test('a file has an address, which a link sent before leads to, and a tab of its own', { tag: '@smoke' }, async ({ page, context, instance }) => {
+  const { task } = instance.projects[0], address = `${instance.url}/#/task/${task.taskKey}`;
+  const { id } = await attachFile(instance.api, task.id, { name: 'plan.html', mimeType: 'text/html', content: '<h1>The plan</h1>' });
+  const plan = tab => tab.getByRole('dialog', { name: 'plan.html' }), heading = tab => tab.frameLocator('iframe.html-preview').getByRole('heading', { name: 'The plan' });
+  // The link is to the page itself, and its reader is signed out.
+  await page.goto(`${instance.url}/api/attachments/${id}/preview/html`);
+  await signIn(page, instance);
+  await expect(heading(page)).toBeVisible();
+  await expect(page).toHaveURL(`${address}?file=plan.html`);
+  await expect(page).toHaveTitle(`plan.html · ${task.taskKey} · oneloop`);
+  await page.reload();
+  await expect(heading(page)).toBeVisible();
+
+  const opened = context.waitForEvent('page');
+  await plan(page).getByRole('link', { name: 'Open in new tab' }).click();
+  const tab = await opened;
+  await expect(heading(tab)).toBeVisible();
+  await expect(tab).toHaveURL(`${address}?file=plan.html`);
+  await tab.getByRole('button', { name: 'Close file preview' }).click();
+  await expect(tab.getByRole('heading', { name: task.taskKey })).toBeFocused();
+  await expect(tab).toHaveURL(address);
+  await expect(plan(page)).toBeVisible();
+});
+
+test('every page, theme, icon and preview type loads from the embedded assets', async ({ page, instance }) => {
   const missing = [];
   page.on('response', response => { if (response.status() === 404) missing.push(response.url()); });
   await openApp(page, instance);
@@ -107,41 +115,6 @@ test('previews render under a policy that refuses HTML strings and inline style 
   await expect.poll(() => page.evaluate(() => window.violations)).toEqual(['require-trusted-types-for', 'style-src-elem']);
 });
 
-const outside = 'https://outside.invalid';
-const dot = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const hostile = `<!doctype html><title>Isolation probe</title><link rel="stylesheet" href="${outside}/style.css"><link rel="preconnect" href="${outside}">
-<style>@font-face{font-family:probe;src:url(${outside}/font.woff)}h1{font-family:probe}body{background:url(${outside}/background.png)}</style>
-<h1 id="status" style="color: rgb(1, 2, 3)">Static</h1><img alt="Dot" src="${dot}"><img alt="Outside" src="${outside}/image.png"><script src="${outside}/script.js"></script>
-<form action="/?preview-form-probe" method="get"><input name="probe" value="1"></form><script>
-document.getElementById('status').textContent='Script ran';
-fetch('/?preview-fetch-probe');document.forms[0].submit();location.href='${outside}/navigation';
-</script>`;
-
-test('HTML previews run no scripts and load nothing from other sites, framed or at their direct URL', { tag: '@smoke' }, async ({ page, context, instance, allowedConsoleErrors }) => {
-  allowedConsoleErrors.push(/Content Security Policy|Content-Security-Policy|content security policy|violates.*policy|sandbox|Sandbox|Blocked script|downloadable font: .*content blocked|insecure/i);
-  const escapes = [];
-  context.on('request', request => { if (request.url().startsWith(outside) || /preview-(?:form|fetch)-probe/.test(request.url())) escapes.push(request); });
-  await openApp(page, instance);
-  await attach(page, 'hostile.html', 'text/html', hostile);
-  await page.locator('.attachment-title').filter({ hasText: 'hostile.html' }).click();
-  const iframe = page.locator('iframe.html-preview');
-  await expect(iframe).toHaveAttribute('sandbox', '');
-  const src = new URL(await iframe.getAttribute('src'), instance.url).href, original = page.url();
-  const direct = await context.newPage();
-  await direct.goto(src);
-  for (const [frame, view] of [[page.frames().find(item => item.url().includes('/preview/html')), page.frameLocator('iframe.html-preview')], [direct.mainFrame(), direct]]) {
-    // Every request the page could make has started once it has loaded.
-    await frame.waitForLoadState('load');
-    await expect(view.locator('#status')).toHaveText('Static');
-    await expect(view.locator('#status')).toHaveCSS('color', 'rgb(1, 2, 3)');
-    await expect(view.getByRole('img', { name: 'Dot' })).toHaveJSProperty('naturalWidth', 1);
-  }
-  expect(await sent(escapes)).toEqual([]);
-  expect(page.url()).toBe(original);
-  expect(direct.url()).toBe(src);
-  await direct.close();
-});
-
 /** A PNG of `size` × `size` pixels of noise, which doesn't compress: about 120 KB for 200. */
 function noisePng(size, seed) {
   const chunk = (type, data) => {
@@ -159,13 +132,11 @@ function noisePng(size, seed) {
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-test('a 3 MiB HTML report with embedded screenshots previews, and opens again from the cache', async ({ page, instance, browserName, allowedConsoleErrors }) => {
-  allowedConsoleErrors.push(/Content Security Policy|Content-Security-Policy|content security policy|violates.*policy|sandbox|Sandbox|Blocked script/i);
+test('a 3 MiB HTML report with embedded screenshots previews, and opens again from the cache', async ({ page, instance, browserName }) => {
   const shots = Array.from({ length: 20 }, (_, index) => `<h2>Step ${index + 1}</h2><img alt="Screenshot ${index + 1}" src="data:image/png;base64,${noisePng(200, index + 1).toString('base64')}">`);
-  const report = `<!doctype html><title>Daily report</title><h1 id="status">Static</h1><img alt="Outside" src="${outside}/image.png"><script>document.getElementById('status').textContent='Script ran'</script>${shots.join('\n')}`;
+  const report = `<!doctype html><title>Daily report</title>${shots.join('\n')}`;
   expect(report.length).toBeGreaterThan(3 * 1024 * 1024);
-  const escapes = [], previews = [];
-  page.context().on('request', request => { if (request.url().startsWith(outside)) escapes.push(request); });
+  const previews = [];
   page.on('requestfinished', request => { if (request.url().includes('/preview/html')) previews.push(request); });
   // Whether the server sent the page, rather than 304 for the browser's copy.
   // Chromium reports such a copy with no body, Firefox with its 304.
@@ -174,14 +145,9 @@ test('a 3 MiB HTML report with embedded screenshots previews, and opens again fr
   await attach(page, 'report.html', 'text/html', report);
   const title = page.locator('.attachment-title').filter({ hasText: 'report.html' });
   const view = page.frameLocator('iframe.html-preview');
-  const shown = async () => {
-    await expect(page.locator('iframe.html-preview')).toHaveAttribute('sandbox', '');
-    await expect(view.getByRole('img', { name: 'Screenshot 20' })).toHaveJSProperty('naturalWidth', 200);
-    await expect(view.locator('#status')).toHaveText('Static');
-  };
+  const shown = () => expect(view.getByRole('img', { name: 'Screenshot 20' })).toHaveJSProperty('naturalWidth', 200);
   await title.click();
   await shown();
-  expect(await sent(escapes)).toEqual([]);
   await expect.poll(() => previews.length).toBe(1);
   // WebKit reports the copy it checked with the server as a new response, so
   // only the other browsers show what the server sent.
@@ -203,53 +169,21 @@ test('a 3 MiB HTML report with embedded screenshots previews, and opens again fr
   expect(await sentPage(previews[2])).toBe(true);
 });
 
-/** A request for `url` that stops reading once its response starts, as a stalled connection does. */
-function stalledRequest(url, cookie) {
-  return new Promise((resolve, reject) => {
-    const socket = connect(Number(url.port), url.hostname, () => {
-      socket.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\nCookie: ${cookie}\r\nSec-Fetch-Dest: iframe\r\n\r\n`);
-    });
-    socket.once('error', reject);
-    socket.once('data', chunk => {
-      socket.pause();
-      if (!chunk.toString('latin1').startsWith('HTTP/1.1 200')) reject(new Error(chunk.toString('latin1', 0, 200)));
-      resolve(socket);
-    });
-  });
-}
-
-test('a preview that cannot be prepared or whose session ended says why in its frame', async ({ page, instance, allowedConsoleErrors }) => {
-  allowedConsoleErrors.push(/sandbox|Sandbox|Blocked script|status of (503|401)|Service Unavailable|Unauthorized/i);
-  // A page at the size limit is far more than a stalled connection buffers.
-  const heading = '<!doctype html><title>Big report</title><h1>Big report</h1><p>';
+test('a preview whose session ended says so in its frame', async ({ page, instance, allowedConsoleErrors }) => {
+  allowedConsoleErrors.push(/status of 401|Unauthorized/);
   await openApp(page, instance);
-  await attach(page, 'big.html', 'text/html', heading + 'word '.repeat((10 * 1024 * 1024 - heading.length) / 5));
-  await page.locator('.attachment-title').filter({ hasText: 'big.html' }).click();
+  await attach(page, 'report.html', 'text/html', '<h1>Report</h1>');
+  await page.locator('.attachment-title').click();
   const view = page.frameLocator('iframe.html-preview');
-  await expect(view.getByRole('heading', { name: 'Big report' })).toBeVisible();
-  // Three other pages of this person are still being sent.
-  const preview = new URL(await page.locator('iframe.html-preview').getAttribute('src'), instance.url);
-  preview.searchParams.set('reload', '1');
-  const cookie = (await page.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
-  const stalled = [];
-  for (let index = 0; index < 3; index++) stalled.push(await stalledRequest(preview, cookie));
+  await expect(view.getByRole('heading', { name: 'Report' })).toBeVisible();
+  await page.context().clearCookies();
   await page.getByRole('button', { name: 'Reload preview' }).click();
   await expect(view.locator('main')).toMatchAriaSnapshot(`
     - main:
       - heading "Preview unavailable" [level=1]
-      - paragraph: Your other previews are still loading, maybe in another tab or window.
-      - paragraph:
-        - text: Use
-        - strong: Reload preview
-        - text: to try again.
+      - paragraph: Your session has ended. Sign in to oneloop again.
+      - paragraph: Reload the preview to try again.
   `);
-  for (const socket of stalled) socket.destroy();
-  await page.getByRole('button', { name: 'Reload preview' }).click();
-  await expect(view.getByRole('heading', { name: 'Big report' })).toBeVisible();
-  // A session that ended while the preview was open.
-  await page.context().clearCookies();
-  await page.getByRole('button', { name: 'Reload preview' }).click();
-  await expect(view.getByText('Your session has ended. Sign in to oneloop again.')).toBeVisible();
 });
 
 test('Markdown strips app actions and SVG navigation while keeping math, diagrams and footnotes', async ({ page, instance }) => {
@@ -314,7 +248,7 @@ test('Markdown keeps renderer formatting and cannot borrow dialog classes', asyn
 });
 
 test('Markdown loads on demand and a dependency failure is local and retryable', async ({ page, instance, allowedConsoleErrors }) => {
-  allowedConsoleErrors.push(/(?:ERR_FAILED|Failed to load resource|Loading failed).*katex(?:\.min)?\.js/, sandboxedScript);
+  allowedConsoleErrors.push(/(?:ERR_FAILED|Failed to load resource|Loading failed).*katex(?:\.min)?\.js/);
   const preview = page.locator('.file-overlay:not([data-motion-exiting])');
   let mathRequests = 0;
   await page.route('**/vendor/katex/katex.min.js', route => ++mathRequests === 1 ? route.abort() : route.continue());
@@ -391,11 +325,7 @@ test('a file list read before an upload finished neither hides the new file nor 
 });
 
 test('an attachment response survives task projection replacement', async ({ page, instance }) => {
-  const upload = await instance.api.post(`/api/tasks/${instance.projects[0].task.id}/attachments`, {
-    headers: { 'Idempotency-Key': randomUUID(), 'X-File-Size': '12' },
-    multipart: { file: { name: 'retained.txt', mimeType: 'text/plain', buffer: Buffer.from('Hello world!') } },
-  });
-  expect(upload.ok(), await upload.text()).toBeTruthy();
+  await attachFile(instance.api, instance.projects[0].task.id, { name: 'retained.txt', mimeType: 'text/plain', content: 'Hello world!' });
   await openApp(page, instance, 'inbox');
   const taskKey = instance.projects[0].task.taskKey;
   await page.evaluate(key => { window.__attachmentTaskBefore = window.DATA.tasks.find(item => item.id === key); }, taskKey);

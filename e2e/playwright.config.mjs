@@ -28,7 +28,11 @@ export default defineConfig({
         // under load Playwright can lose that navigation and never see it
         // commit. Keep Firefox in one group; the header itself is still sent
         // and checked by the startup journey.
-        launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } },
+        launchOptions: { firefoxUserPrefs: {
+          'browser.tabs.remote.useCrossOriginOpenerPolicy': false,
+          // Lets a page make a WebRTC call to a server of the test, as the other two do.
+          'media.peerconnection.ice.loopback': true,
+        } },
       },
     },
     { name: 'webkit', use: { browserName: 'webkit' } },

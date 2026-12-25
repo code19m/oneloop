@@ -34,7 +34,9 @@ The rules a plan, a task report and a period report share. Each template adds on
 
 ## The file
 
-oneloop shows a page with scripts and outside files blocked, so the page you attach is one HTML file with everything inside: `page.css`, next to this file, in a `<style>` in place of the template's `<link>`, and each image as a `data:` URI. Under 10 MB. Keep the theme switcher at the top of `<body>`.
+oneloop shows a page without a network, so the page you attach is one HTML file with everything inside: `page.css`, next to this file, in a `<style>` in place of the template's `<link>`, and each image as a `data:` URI. Under 10 MB. Keep the theme switcher at the top of `<body>`. Write the addresses of links in full.
+
+A script inside the file may do what the page's own tabs and switches can't, such as filter a long table. Use one only when the description of `create_attachment_upload` says that an HTML file opens with its scripts: an older oneloop blocks them.
 
 Look at the whole finished page before you attach it, every tab and slide, at 1280 and 375 px wide. Read its first screen as the user would: is it clear in 10 seconds? Then check that every image shows, every mark sits on its part, every link lands on what it names, every tab, full screen and Compare opens (a button's `popovertarget` is the id of the `.z` or `.sides` around it), and no id is used twice.
 
@@ -42,4 +44,4 @@ Look at the whole finished page before you attach it, every tab and slide, at 12
 
 A message that hands the user something to look at ends with its links, so they can open it at once: `[Plan](…) · [Report](…) · [PR #12](…) · [Task](…)`, only those that matter now. Full addresses, never a file path or "attached to the task".
 
-On oneloop, an address is the `url` that `get_identity` returns, followed by the file's `htmlPreviewUrl` (`list_attachments` has it), or `/#/task/<task key>` for the task. A replaced file has a new address: read it again.
+On oneloop, an address is the `url` that `get_identity` returns, followed by `/#/task/<task key>` for the task, and `?file=<name>` after that for a file on it, the name percent-encoded. The address of a plan or a report stays the same when you replace the file. An older oneloop, whose MCP instructions don't name `?file=`, has only the file's `htmlPreviewUrl` (`list_attachments` has it), which changes with each file: read it again.

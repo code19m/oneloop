@@ -215,7 +215,7 @@ Click a card to open the task. Your changes save automatically. To save the
 field you are typing in at once, press Ctrl+S (Cmd+S on macOS); you stay where
 you are. In a dialog, such as **New task**, or while you edit a comment, Ctrl+S
 does what the dialog's main button does. It never sends a new comment or reply,
-and it doesn't save the page as a file, except from inside an HTML file preview.
+and it doesn't save the page as a file.
 
 - The **Description** shows formatted Markdown (GitHub style), such as
   headings, lists, tables and code, and keeps the line breaks you type. Click
@@ -281,12 +281,34 @@ files. Comments can't have files.
 Click a file to preview it. oneloop shows images, PDFs, Markdown (with tables,
 math and Mermaid diagrams), HTML pages, text and code. You can download any
 file. Diagrams show math in their labels as plain text, such as `$$x^2$$`.
+When a newer file with the same name replaces one that you are reading, the old
+one stays until you choose **Show new version**.
 
-HTML previews show the page without running its scripts or loading anything
-from other sites, such as images, styles and fonts. Styles, images and fonts
-inside the file still show. To use the page fully, download it. The browser
-keeps the page and usually opens it again without downloading it, unless the
-file changed; **Reload preview** gets it from the server again.
+A file that you open has its own address, such as
+`#/task/WEB-042?file=plan.html`, so a refresh or a link opens it again. The
+address leads to the newest file with that name, so the link to a plan stays
+good when a new version replaces it. **Open in new tab** gives the file a tab of
+its own.
+
+An HTML page runs the scripts inside its file, so its filters, tabs and charts
+work. It can't use oneloop, and it can't load anything from other sites, such
+as images, styles and fonts.
+
+![An HTML report with a chart and its filter, under a bar with the file's name, task, type and size, and its tools](assets/screenshots/file.png)
+
+- Links inside the page work. A link to a website or to a page of oneloop opens
+  in a new tab. One that is only a file's name, such as `notes.html`, doesn't
+  open. If a script made the address, oneloop shows it and asks first, because
+  it can contain what you typed into the page. The browser's right-click menu
+  doesn't ask.
+- The page forgets what you chose or typed when you close it.
+- Downloads, message boxes and printing don't work. To print a page, download
+  it, open it in your browser and print it there.
+- Never type a password into a file. Some browsers can't stop a file that was
+  made to send out what you type.
+
+The browser keeps the page and usually opens it again without downloading it,
+unless the file changed; **Reload preview** gets it from the server again.
 
 Mark a file **Temporary** if oneloop may remove it when storage runs low. A
 removed file then shows **Cleaned up**. oneloop never removes other files by
@@ -373,7 +395,7 @@ after its next [sync](reference.md#limits).
   include a file's last change, the date can be newer than the change.
 - Files that oneloop previews [on tasks](#files) open inside the page; other
   files can only be downloaded. **Full view** opens the same viewer as task
-  files.
+  files, and has its own address too.
 - Relative links in Markdown open the linked file or folder here, and relative
   images appear in the text.
 - To copy a link to part of a document, hover over a heading and choose

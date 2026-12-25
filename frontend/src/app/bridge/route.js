@@ -2,7 +2,7 @@
 
 /** The view bridge's page changes: asking before typed text is lost, and loading what each page shows. */
 
-import { pageOf, readAddress } from '../address.js';
+import { pageOf, readAddress, taskAddress } from '../address.js';
 
 /**
  * @param {import('../view-bridge.js').BridgeContext} ctx
@@ -10,7 +10,7 @@ import { pageOf, readAddress } from '../address.js';
  * @param {ReturnType<typeof import('./roadmap.js').installRoadmap>} roadmap
  */
 export function installRoute(ctx, account, roadmap) {
-  const { app, data, reads, recovery, reloadBootstrap, task, context, sessionScope, nav, report } = ctx;
+  const { app, data, api, reads, recovery, reloadBootstrap, task, context, sessionScope, nav, report } = ctx;
   const { loadUsers, loadProfileAccess } = account;
   let projectGeneration=0,routeGeneration=0;
 
@@ -32,7 +32,7 @@ export function installRoute(ctx, account, roadmap) {
   };
   document.addEventListener('click',(event)=>{
     const link=/** @type {HTMLAnchorElement|null} */(/** @type {Element} */(event.target).closest('a[href^="#/"]'));
-    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    if(!link||link.target==='_blank'||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     const keeps=app.keepsPage(link.hash);
     // The browser goes nowhere on a link to the address that shows, so nothing is lost.
     if(!keeps&&(link.href===location.href||!losesInput()))return;
@@ -64,6 +64,15 @@ export function installRoute(ctx, account, roadmap) {
     if(!['users','settings'].includes(current.view))account.leaveUsers();
     if(current.view!=='profile')account.leaveProfile();
     try{
+      // A file's address without its task: only the server knows the task, whose page then loads.
+      const place=readAddress(routeHash);
+      if(place.page==='task'&&!place.taskId){
+        recovery.beginRouteLoad();
+        const {taskId}=await api.attachment(place.file,{background});
+        if(!stillCurrent())return {stale:true};
+        app.resolveRoute(taskAddress(taskId,place));app.refreshAfterDialog();
+        return loadCurrentRoute({background});
+      }
       let reuse=reuseBootstrap;
       // An address can name a project whose tracks, epics and people aren't
       // loaded, as after a Knowledge link, Back or a pasted link. They load
@@ -86,9 +95,8 @@ export function installRoute(ctx, account, roadmap) {
         if(stillCurrent())void roadmap.readPanel({background}).catch(report);
       }
       else if(current.taskId&&routeHash?.startsWith('#/task/')){
-        const {commentId}=readAddress(routeHash);
         if(reuseBootstrap&&task(current.taskId)?.detailsLoaded){
-          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id,commentId);}
+          if(current.view!=='task'){recovery.clearPageError();app.openTask(task(current.taskId).id,place);}
           return {stale:false};
         }
         if(!task(current.taskId)||task(current.taskId)?.detailsLoaded===false)recovery.beginRouteLoad();
@@ -102,7 +110,7 @@ export function installRoute(ctx, account, roadmap) {
           }
           // The read already drew a page that shows this task, unless its loading state shows.
           const shown=context(),redraw=!!recovery.pageError||shown.view!=='task'||shown.taskId!==loaded.task.id;
-          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id,commentId);
+          recovery.clearPageError();if(redraw)app.openTask(loaded.task.id,place);
           // Its key took the place of its ID in the address; the page is the same.
           routeHash=location.hash;
         }
@@ -124,7 +132,7 @@ export function installRoute(ctx, account, roadmap) {
     async followLink(address){
       if(!app.keepsPage(address)&&!await mayLeavePage())return;
       // A page that comes takes focus from the heading, not from a control that stays.
-      /** @type {HTMLElement|null} */(document.querySelector('.topbar h1'))?.focus({preventScroll:true});
+      app.restFocus();
       app.followAddress(address);
     },
     /** @param {{search?:string,blocked?:boolean,trackIds?:string[],epicIds?:string[],assigneeIds?:string[]}} filters */

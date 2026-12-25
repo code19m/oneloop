@@ -5,16 +5,21 @@
 use std::io::SeekFrom;
 
 use axum::{
-    body::Body,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    Json,
+    body::{Body, Bytes},
+    extract::Request,
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    middleware::Next,
+    response::{IntoResponse, Redirect, Response},
 };
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, Take};
+use tokio_stream::Stream;
 use tokio_util::io::ReaderStream;
+use url::Url;
 
 use crate::{
     AppError, AppResult,
-    files::{ConditionalRead, FileRead, HtmlPreview},
+    files::{ConditionalRead, FileRead, LeasedFile, PAGE_SCRIPT, PreviewPage, written_links},
 };
 
 /// How the browser treats a file.
@@ -135,9 +140,8 @@ pub(crate) async fn leased(
     if start > 0 {
         read.file.seek(SeekFrom::Start(start)).await?;
     }
-    let stream = ReaderStream::with_capacity(read.file.take(length), 64 * 1024);
     let mut response = full(
-        Body::from_stream(stream),
+        Body::from_stream(chunks(read.file, length)),
         length,
         &read.media_type,
         &read.name,
@@ -159,6 +163,11 @@ pub(crate) async fn leased(
     Ok(response)
 }
 
+/// The next `length` bytes of `file`, read as they are taken.
+pub(crate) fn chunks(file: LeasedFile, length: u64) -> ReaderStream<Take<LeasedFile>> {
+    ReaderStream::with_capacity(file.take(length), 64 * 1024)
+}
+
 /// A preview that caches revalidate: the file shown inline, or 304.
 pub(crate) async fn conditional(read: ConditionalRead, request: &HeaderMap) -> AppResult<Response> {
     match read {
@@ -170,32 +179,59 @@ pub(crate) async fn conditional(read: ConditionalRead, request: &HeaderMap) -> A
     }
 }
 
-/// Sanitized HTML for the preview frame of an attachment or Knowledge file.
-/// It runs in an opaque origin without scripts, forms, popups or plugins, and
-/// loads nothing from other sites: only inline styles, and images and fonts
-/// embedded as data. The app's own `frame-src 'self'` stops the framed page
-/// from navigating to other sites; without scripts, the page opened on its own
-/// navigates only when someone follows a link.
-///
-/// Caches keep the page and check it with the server before each use, as for
-/// other previews. A `reload` gets a new copy, which caches don't keep.
-pub(crate) fn html_preview(preview: HtmlPreview, reload: bool) -> Response {
-    let (mut response, etag) = match preview {
-        HtmlPreview::NotModified(etag) => (StatusCode::NOT_MODIFIED.into_response(), etag),
-        HtmlPreview::Page { page, etag } => {
-            let length = page.len();
-            let stream = ReaderStream::with_capacity(page, 64 * 1024);
-            let mut response = Response::new(Body::from_stream(stream));
-            let headers = response.headers_mut();
-            headers.insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("text/html; charset=utf-8"),
-            );
-            headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-            (response, etag)
+/// Lets only the app's preview frame load a preview. On its own in a tab, a
+/// page could pass for oneloop at oneloop's address, so anything else that
+/// asks for one, such as an older link, goes to the file in the app, where
+/// someone signed out signs in first.
+pub(crate) async fn only_in_frame(request: Request, next: Next) -> Response {
+    let framed = request
+        .headers()
+        .get("sec-fetch-dest")
+        .is_some_and(|destination| destination == "iframe");
+    if framed {
+        next.run(request).await
+    } else {
+        Redirect::to(&app_address(request.uri())).into_response()
+    }
+}
+
+/// Where the app shows the file of the preview address `uri`, at full window.
+fn app_address(uri: &Uri) -> String {
+    let owner = uri.path().split('/').nth(3).unwrap_or_default();
+    if uri.path().starts_with("/api/attachments/") {
+        return format!("/#/file/{owner}");
+    }
+    let mut route = Url::parse("https://knowledge").expect("a static address");
+    for (name, value) in url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes()) {
+        if name == "path" {
+            route
+                .path_segments_mut()
+                .expect("an https address has a path")
+                .extend(value.split('/'));
         }
-    };
+    }
+    format!("/#/knowledge/{owner}/blob{}?view=full", route.path())
+}
+
+/// An HTML attachment or Knowledge file for the preview frame, from the
+/// `chunks` of its `size` bytes. Caches keep the page and check it with the
+/// server before each use, as for other previews. A `reload` gets a new copy,
+/// which caches don't keep.
+pub(crate) fn html_preview<S, B, E>(chunks: S, size: u64, etag: String, reload: bool) -> Response
+where
+    S: Stream<Item = Result<B, E>> + Send + Unpin + 'static,
+    B: AsRef<[u8]> + From<Vec<u8>> + Into<Bytes> + 'static,
+    E: Into<axum::BoxError> + 'static,
+{
+    let page = PreviewPage::new(chunks, size);
+    let length = page.length;
+    let mut response = Response::new(Body::from_stream(page));
     let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     protect(
         headers,
         if reload {
@@ -208,31 +244,58 @@ pub(crate) fn html_preview(preview: HtmlPreview, reload: bool) -> Response {
     response
 }
 
+/// The answer to a preview request whose copy is current. A cache replaces the
+/// headers of its copy with these.
+pub(crate) fn html_preview_not_modified(etag: String) -> Response {
+    let mut response = not_modified(etag);
+    frame(response.headers_mut());
+    response
+}
+
+/// The addresses written in the HTML file of `chunks`, which the app opens at
+/// once. Caches check them with the server, as they do the file's page.
+pub(crate) async fn html_preview_links<S, B, E>(chunks: S, etag: String) -> Result<Response, E>
+where
+    S: Stream<Item = Result<B, E>> + Unpin,
+    B: AsRef<[u8]>,
+{
+    let links = written_links(chunks).await?;
+    let mut response = Json(serde_json::json!({ "links": links })).into_response();
+    protect(response.headers_mut(), Caching::Revalidate(etag));
+    Ok(response)
+}
+
 /// Marks the page of `html_preview_error`, which API errors keep as it is.
 #[derive(Clone, Copy)]
 pub(crate) struct PreviewErrorPage;
 
 /// What the preview frame shows when `error` stops a preview: a short, fixed
-/// page that says why and points to **Reload preview**. It has the preview's
-/// own headers, so the frame may show it, and keeps the status and
+/// page that says why. It has the preview's own headers, so the frame may show
+/// it, and its script, so Escape closes the file. It keeps the status and
 /// `Retry-After` of the error.
 pub(crate) fn html_preview_error(error: AppError) -> Response {
     let reference = error.log_server_error();
-    let problem = crate::files::html_preview_problem(&error);
+    let problem = match &error {
+        AppError::NotFound { .. } => {
+            "This file is no longer available. It may have been deleted or changed."
+        }
+        AppError::Unauthorized => "Your session has ended. Sign in to oneloop again.",
+        _ => "This preview can't be shown.",
+    };
     // A fault's reference lets an administrator find it in the log.
     let reference = reference
         .filter(|_| error.status() == StatusCode::INTERNAL_SERVER_ERROR)
         .map(|reference| format!("<p class=reference>Reference: {reference}</p>"))
         .unwrap_or_default();
     let page = format!(
-        "<!doctype html><html lang=en><meta charset=utf-8>\
+        "<!doctype html><html lang=en><meta charset=utf-8>{PAGE_SCRIPT}\
          <meta name=color-scheme content=\"light dark\"><title>Preview unavailable</title>\
          <style>:root{{color-scheme:light dark}}body{{margin:0;min-height:100vh;display:grid;\
          place-items:center;background:Canvas;color:CanvasText;font:15px/1.6 system-ui,sans-serif}}\
          main{{max-width:44ch;padding:32px 20px;text-align:center}}h1{{margin:0 0 8px;font-size:17px}}\
          p{{margin:8px 0}}.reference{{font-size:13px;opacity:.75}}</style>\
          <main><h1>Preview unavailable</h1><p>{problem}</p>\
-         <p>Use <strong>Reload preview</strong> to try again.</p>{reference}</main>"
+         <p>Reload the preview to try again.</p>{reference}</main>"
     );
     let mut response = (error.status(), page).into_response();
     response.extensions_mut().insert(PreviewErrorPage);
@@ -249,8 +312,13 @@ pub(crate) fn html_preview_error(error: AppError) -> Response {
     response
 }
 
-/// The headers that let the app's preview frame, and only it, show a page,
-/// under the sandbox.
+/// The headers that let the app's preview frame, and only it, show a page. The
+/// page's scripts run, but in an origin of their own: they can't read the app
+/// or use its session, and the sandbox gives them no window, message box or
+/// download. The page loads nothing but what is inside it, and the app's own
+/// `frame-src 'self'` stops it from going to another site.
+/// `Connection-Allowlist` also closes the ways out that a policy doesn't
+/// cover, such as WebRTC, in the browsers that know it.
 fn frame(headers: &mut HeaderMap) {
     headers.insert(
         header::REFERRER_POLICY,
@@ -267,16 +335,20 @@ fn frame(headers: &mut HeaderMap) {
     headers.insert(
         "permissions-policy",
         HeaderValue::from_static(
-            "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), fullscreen=(), payment=(), usb=()",
+            "camera=(), microphone=(), geolocation=(), clipboard-read=(), fullscreen=(), payment=(), usb=()",
         ),
     );
     headers.insert(
         "content-security-policy",
         HeaderValue::from_static(
-            "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; \
-             font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+            "sandbox allow-scripts allow-forms; default-src 'none'; \
+             script-src 'unsafe-inline' 'unsafe-eval' data: blob:; \
+             style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; \
+             media-src data: blob:; connect-src data: blob:; worker-src data: blob:; \
+             base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
         ),
     );
+    headers.insert("connection-allowlist", HeaderValue::from_static("()"));
     headers.insert("x-dns-prefetch-control", HeaderValue::from_static("off"));
 }
 

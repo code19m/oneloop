@@ -25,6 +25,13 @@ const frontend = path.resolve(__dirname, '../..');
 const fixtures = path.join(__dirname, 'fixtures');
 const open = new Set();
 
+/** jsdom doesn't know `inert`: say it in the attribute, and give what is in such an element no focus, as browsers do. */
+function reflectInert(w) {
+  const { prototype } = w.HTMLElement, { focus } = prototype;
+  Object.defineProperty(prototype, 'inert', { configurable: true, get() { return this.hasAttribute('inert'); }, set(value) { this.toggleAttribute('inert', !!value); } });
+  prototype.focus = function (options) { if (!this.closest('[inert]')) focus.call(this, options); };
+}
+
 class JSDOM extends jsdom.JSDOM {
   constructor(html, options = {}) {
     const virtualConsole = options.virtualConsole || new jsdom.VirtualConsole();
@@ -34,6 +41,7 @@ class JSDOM extends jsdom.JSDOM {
     super(html, { ...options, virtualConsole });
     this.errors = errors;
     this.window.TestApiError = ApiError;
+    reflectInert(this.window);
     open.add(this);
   }
 }
@@ -153,8 +161,11 @@ function load(dom, name) {
 /** The browser libraries that Markdown previews load on demand, already present. */
 const previewLibraries = ['vendor/marked/marked', 'vendor/dompurify/purify', 'vendor/cdn-assets/highlight', 'vendor/marked-footnote/index', 'vendor/marked-alert/index'];
 
-/** Knowledge, which view tests leave out: a page and sections with nothing in them. */
-const knowledgeStub = () => ({ route: (_route, projectId) => projectId, render: () => '', topbar: () => '<h1>Knowledge base</h1>', beforeRender() {}, mount() {}, settingsHtml: () => '', modalHtml: () => '', clear() {} });
+/** Knowledge, which view tests leave out: a page and sections with nothing in them, at the top folder of the project that shows. */
+function knowledgeStub() {
+  let shown = null;
+  return { route: (_route, projectId) => shown = projectId, address: () => `#/knowledge/${shown}/tree`, render: () => '', topbar: () => '<h1>Knowledge base</h1>', beforeRender() {}, mount() {}, settingsHtml: () => '', modalHtml: () => '', clear() {} };
+}
 
 /** A stand-in for the browser's EventSource that the test drives with `emit`. */
 function fakeEventSource(url) {
@@ -266,7 +277,7 @@ function wire(dom, { api: answers = {}, reads: readAnswers = {}, reloadBootstrap
  * @param {boolean} [options.layout] give every element the same 300 by 500 pixel box, as jsdom lays nothing out
  * @param {Record<string,object>} [options.modules] exports that stand in for modules, by their path in frontend/
  * @param {(window: any) => void} [options.setup] runs before any script
- * @param {(data: any, window: any) => void} [options.prepare] runs after the fixture and the controllers load, before the views
+ * @param {(data: any, window: any, module: (file: string) => any) => void} [options.prepare] runs after the fixture and the controllers load, before the views; `module` imports one by its path in frontend/
  */
 function bootApp({
   route = 'board', url, html = '<meta name="theme-color"><div id="app"></div>',
@@ -288,15 +299,15 @@ function bootApp({
   setup?.(w);
   load(dom, 'theme');
   load(dom, 'data');
-  const wiring = wire(dom, { api, reads, reloadBootstrap });
+  const wiring = wire(dom, { api, reads, reloadBootstrap }), module = file => importModule(dom, file);
   importModule(dom, 'src/app/motion.js').installDisclosures(w.document);
   importModule(dom, 'src/features/files/preview.js').installPreviews(w.document, wiring.runtime);
   importModule(dom, 'src/app/save-shortcut.js').installSaveShortcut(w.document, w.Recovery);
-  prepare?.(w.DATA, w);
+  prepare?.(w.DATA, w, module);
   for (const name of libraries) load(dom, name);
   load(dom, 'app');
   const bridge = wiring.start();
-  return { dom, w, d: w.document, A: w.App, D: w.DATA, bridge, module: file => importModule(dom, file), ...wiring };
+  return { dom, w, d: w.document, A: w.App, D: w.DATA, bridge, module, ...wiring };
 }
 
 /**

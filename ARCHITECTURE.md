@@ -80,8 +80,8 @@ small hints over SSE, and clients then fetch what changed.
   cleanup of temporary files), `deletion` (deletion jobs) and `maintenance`
   (crash recovery and reconciliation). `FileStore` owns the bytes on disk.
   Attachments and Knowledge files share `detect`, which decides a file's type
-  and preview from its bytes, and `preview`, which cleans HTML before it is
-  shown.
+  and preview from its bytes, and `preview`, which adds the app's own script to
+  an HTML page and lists the addresses written in it.
 - `knowledge/`: `KnowledgeService` shows one folder of a Git repository per
   project, read-only. Its commands (`service/commands`) manage the source, and
   each connect or change starts a new source generation; results from an older
@@ -219,12 +219,18 @@ and an update here.
   MCP.
 - **Private data stays private, even from admins.** My Pool items and Inbox
   items are visible only to the person they belong to.
-- **Uploaded and synced HTML is never same-origin.** Previews of attachments
-  and Knowledge files are served with a `Content-Security-Policy` whose
-  `sandbox` allows neither scripts nor the same origin and that loads nothing
-  from other sites, so a preview can't read cookies, call the API or tell
-  another site it was opened. Downloads are `application/octet-stream` with
-  `nosniff`.
+- **Uploaded and synced HTML is never same-origin and has no network.** Its
+  scripts run, so the headers in `http::file_response` keep them alone: a
+  `Content-Security-Policy` whose `sandbox` never allows the same origin, new
+  windows or downloads and that loads nothing from other sites, and an empty
+  `Connection-Allowlist`, which closes what that policy doesn't cover, such as
+  WebRTC, in the browsers that know it. A preview therefore can't read cookies
+  or call the API, and in these browsers its scripts can't reach another site
+  either. The server gives it only to a frame and sends a browser tab to the app
+  instead. The app opens the page's links, and asks about an address that isn't
+  written in the file, because it can carry what someone typed.
+  `e2e/support/ways-out.mjs` tries every known way out. Downloads are
+  `application/octet-stream` with `nosniff`.
 - **The app page runs and styles only its own code.** Its
   `Content-Security-Policy` allows scripts and style elements from the app
   only, and Trusted Types let HTML reach the page only through the app's

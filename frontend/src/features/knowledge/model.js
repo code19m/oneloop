@@ -5,15 +5,19 @@
 import { escapeHtml } from '../../app/markup.js';
 
 /** @typedef {{path:string,size:number,kind:string|null,updatedAt:number,version?:string}} KnowledgeFile */
-/** @typedef {{project:string|null,mode:'tree'|'blob',path:string,section:string,valid:boolean}} KnowledgeRoute */
+/** @typedef {{project:string|null,mode:'tree'|'blob',path:string,section:string,full:boolean,valid:boolean}} KnowledgeRoute */
 /** @typedef {{name:string,path:string,folder:boolean,updatedAt:number,kind:string|null}} Entry */
 
-/** Parse a route such as `knowledge/WEB/blob/guides/setup.md?section=install`. Its project stays as the address names it. */
+/**
+ * Parse a route such as `knowledge/WEB/blob/guides/setup.md?section=install`.
+ * Its project stays as the address names it. With `view=full`, the file that
+ * the page shows fills the window.
+ */
 export function parseRoute(route) {
   const [pathPart, query = ''] = String(route ?? '').replace(/^#?\/?/, '').split('?');
   const parts = pathPart.split('/');
   /** @type {KnowledgeRoute} */
-  const parsed = { project: null, mode: 'tree', path: '', section: '', valid: parts[0] === 'knowledge' };
+  const parsed = { project: null, mode: 'tree', path: '', section: '', full: false, valid: parts[0] === 'knowledge' };
   if (!parsed.valid) return parsed;
   try {
     parsed.project = parts[1] ? decodeURIComponent(parts[1]) : null;
@@ -22,7 +26,8 @@ export function parseRoute(route) {
       parsed.mode = parts[2] === 'blob' ? 'blob' : 'tree';
       parsed.path = parts.slice(3).map(decodeURIComponent).join('/');
     }
-    parsed.section = new URLSearchParams(query).get('section') ?? '';
+    const params = new URLSearchParams(query);
+    parsed.section = params.get('section') ?? ''; parsed.full = params.get('view') === 'full';
   } catch {
     parsed.valid = false;
   }
@@ -32,12 +37,12 @@ export function parseRoute(route) {
 
 /**
  * The hash for a folder (`tree`) or a file (`blob`) of the project that
- * addresses call `project`, with an optional section anchor.
+ * addresses call `project`: with its file in full view, and at a section.
  */
-export function routeHash(project, mode = 'tree', path = '', section = '') {
+export function routeHash(project, mode = 'tree', path = '', { section = '', full = false } = {}) {
   const encoded = path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '';
-  const query = section ? '?' + new URLSearchParams({ section }) : '';
-  return `#/knowledge/${encodeURIComponent(project)}/${mode}${encoded}${query}`;
+  const query = String(new URLSearchParams([...full ? [['view', 'full']] : [], ...section ? [['section', section]] : []]));
+  return `#/knowledge/${encodeURIComponent(project)}/${mode}${encoded}${query && `?${query}`}`;
 }
 
 export const baseName = (/** @type {string} */ path) => path.split('/').at(-1) ?? path;
@@ -102,7 +107,7 @@ export function resolveLink(/** @type {string} */ value, /** @type {string} */ f
   if (!target) return null;
   // A link with only a fragment or query stays on its file; `''` is the root.
   const path = target.path ?? fromPath;
-  if (path && fileAt(files, path)) return routeHash(project, 'blob', path, target.fragment);
+  if (path && fileAt(files, path)) return routeHash(project, 'blob', path, { section: target.fragment });
   if (folderExists(files, path)) return routeHash(project, 'tree', path);
   return null;
 }

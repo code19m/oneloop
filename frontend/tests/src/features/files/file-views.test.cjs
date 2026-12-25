@@ -37,10 +37,10 @@ test('the preview sequence spans every previewable format and keeps its shell', 
   // Download-only and cleaned records are skipped.
   task.attachments.push({ id: 'cleaned-test', name: 'old.txt', previewKind: 'text', state: 'cleaned' });
   open('README.md'); assert.equal(d.querySelector('[data-file-position]').textContent, 'File 1 of 5'); assert(d.querySelector('[data-file-prev]').disabled);
-  const shell = d.querySelector('.file-dialog'), scrim = d.querySelector('.file-overlay>.scrim'); d.querySelector('[data-file-details]').click();
+  const shell = d.querySelector('.file-dialog'), layer = d.querySelector('.file-overlay'); d.querySelector('[data-file-details]').click();
   for (const name of ['broken.json', 'source.ts', 'Dockerfile', 'report.html']) {
     d.querySelector('[data-file-next]').click(); assert.equal(d.querySelector('#file-preview-title').textContent, name);
-    assert.strictEqual(d.querySelector('.file-dialog'), shell); assert.strictEqual(d.querySelector('.file-overlay>.scrim'), scrim); assert.equal(d.querySelector('[data-file-details]').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(d.querySelector('.file-dialog'), shell); assert.strictEqual(d.querySelector('.file-overlay'), layer); assert.equal(d.querySelector('[data-file-details]').getAttribute('aria-expanded'), 'true');
   }
   assert(d.querySelector('[data-file-next]').disabled); d.querySelector('[data-file-prev]').click(); assert.equal(d.querySelector('#file-preview-title').textContent, 'Dockerfile'); assert(!d.querySelector('iframe')); close();
 });
@@ -78,18 +78,20 @@ test('Markdown can\'t point a label or a control at the app\'s own elements', as
   assert.deepEqual(clicks, [], 'the label reaches nothing outside the file');
 });
 
-test('HTML previews frame the server preview in a sandbox, open it from the cache and reload it', async () => {
+test('an HTML preview opens from the browser\'s copy, reloads on demand and stays as it was behind its source', async () => {
   const { d, file, open, close } = await taskWithFiles();
   file('report.html').htmlPreviewUrl = '/api/attachments/report/preview/html';
+  const shown = () => { const { pathname, search } = new URL(d.querySelector('.document-preview iframe').src); return pathname + search; };
   open('report.html');
   await waitFor(() => d.querySelector('iframe'), 'the preview loads');
-  let frame = d.querySelector('iframe');
-  assert.equal(frame.getAttribute('sandbox'), ''); assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
+  const first = d.querySelector('iframe');
   // The same address each time, so the browser's copy serves it again.
-  assert.equal(new URL(frame.src).href, new URL('/api/attachments/report/preview/html', frame.src).href); assert(!frame.hasAttribute('srcdoc'));
-  d.querySelector('[data-html-restart]').click(); assert(!frame.isConnected); frame = d.querySelector('iframe'); assert.equal(new URL(frame.src).pathname, '/api/attachments/report/preview/html'); assert.equal(new URL(frame.src).searchParams.get('reload'), '1');
-  d.querySelector('[data-view-source]').click(); assert(!frame.isConnected); assert(!d.querySelector('.document-preview iframe')); assert(d.querySelector('[data-html-restart]').hidden);
-  d.querySelector('[data-view-preview]').click(); frame = d.querySelector('.document-preview iframe'); assert.equal(new URL(frame.src).search, ''); assert(!d.querySelector('[data-html-restart]').hidden); close();
+  assert.equal(shown(), '/api/attachments/report/preview/html'); assert(!first.hasAttribute('srcdoc'));
+  d.querySelector('[data-html-restart]').click(); assert(!first.isConnected);
+  await waitFor(() => d.querySelector('iframe'), 'the preview loads again'); assert.equal(shown(), '/api/attachments/report/preview/html?reload=1');
+  const page = d.querySelector('iframe');
+  d.querySelector('[data-view-source]').click(); assert(page.closest('.document-preview').hidden); assert(d.querySelector('[data-html-restart]').hidden);
+  d.querySelector('[data-view-preview]').click(); assert.strictEqual(d.querySelector('.document-preview:not([hidden]) iframe'), page); assert(!d.querySelector('[data-html-restart]').hidden); close();
 });
 
 test('large Markdown previews are bounded in both modes', async () => {
@@ -300,6 +302,7 @@ function lazyPreviews() {
   const dom = new JSDOM('<!doctype html><div id="host"></div>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
   const d = w.document, host = d.getElementById('host');
   w.matchMedia = () => ({ matches: true });
+  w.fetch = async () => ({ ok: false });
   const views = importModule(dom, 'src/features/files/file-views.js');
   const loaded = [], append = d.head.append.bind(d.head);
   const state = { failMath: true };
@@ -330,33 +333,49 @@ test('Markdown loads only the libraries it needs and retries a failed math libra
   await open('<pre><code class="language-js">const answer = 42;</code></pre>'); assert(host.querySelector('.hljs-keyword'));
 });
 
-test('a long HTML file says its source is cut only in Source mode, and a long Markdown file in both', () => {
-  const { host, views } = lazyPreviews();
+/** An HTML file in `host`, whose source `readSource` reads. */
+const showHTML = ({ views, host }, readSource, file = {}) => views.htmlView(host, { name: 'report.html', size: 20, htmlPreviewUrl: '/api/attachments/r/preview/html', ...file }, { readSource, notify() {} });
+
+test('a long HTML file says its source is cut only in Source mode, and a long Markdown file in both', async () => {
+  const page = lazyPreviews(), { host, views } = page;
   const note = () => host.querySelector('[data-truncated]');
-  views.htmlView(host, { name: 'report.html', size: 300000, htmlPreviewUrl: '/api/attachments/r/preview/html' }, '<h1>Report</h1>');
+  showHTML(page, async () => 'x'.repeat(300000), { size: 300000 });
   assert(note().hidden, 'the preview shows the whole page');
-  host.querySelector('[data-view-source]').click();
-  assert(!note().hidden); assert.match(note().textContent, /Source truncated to 200,000 characters/);
+  host.querySelector('[data-view-source]').click(); await waitFor(() => !note().hidden, 'the note shows with the source');
+  assert.match(note().textContent, /Source truncated to 200 KB/); assert.equal(host.querySelector('.html-source').textContent.length, 200000);
   host.querySelector('[data-view-preview]').click();
   assert(note().hidden);
   views.markdownView(host, { name: 'notes.md', size: 300000 }, '# Notes', true);
   assert(!note().hidden); assert.match(note().textContent, /Preview truncated to 200 KB/);
 });
 
-test('HTML previews keep Source usable without parsing, and show nothing without a server preview', () => {
-  const { d, host, views } = lazyPreviews();
+test('HTML previews keep Source usable without parsing, and show nothing without a server preview', async () => {
+  const page = lazyPreviews(), { d, host } = page;
   let parses = 0;
   const create = d.implementation.createHTMLDocument.bind(d.implementation);
   d.implementation.createHTMLDocument = (...args) => { parses++; return create(...args); };
-  views.htmlView(host, { name: 'server.html', size: 20, htmlPreviewUrl: '/api/attachments/f/preview' }, '<h1>Source</h1>');
-  assert(host.querySelector('iframe').src.includes('/api/attachments/f/preview')); assert.equal(host.querySelector('iframe').getAttribute('sandbox'), '');
-  host.querySelector('[data-html-restart]').click(); host.querySelector('[data-view-source]').click();
-  assert(!host.querySelector('iframe')); assert.equal(host.querySelector('.html-source').textContent, '<h1>Source</h1>');
-  host.querySelector('[data-view-preview]').click();
-  views.htmlView(host, { name: 'local.html', size: 20 }, '<h1>Local</h1><iframe src="bad"></iframe>');
+  const source = async text => { host.querySelector('[data-view-source]').click(); await waitFor(() => host.querySelector('.html-source').textContent === text, 'the source shows'); };
+  showHTML(page, async () => '<h1>Source</h1>');
+  await waitFor(() => host.querySelector('iframe')?.src.endsWith('/api/attachments/r/preview/html'), 'the page is on its way');
+  await source('<h1>Source</h1>');
+  showHTML(page, async () => '<h1>Local</h1><iframe src="bad"></iframe>', { htmlPreviewUrl: null });
   assert(!host.querySelector('iframe')); assert.match(host.querySelector('.preview-unavailable').textContent, /Preview unavailable/);
-  assert(host.querySelector('[data-html-restart]').hidden); assert.equal(host.querySelector('.html-source').textContent, '<h1>Local</h1><iframe src="bad"></iframe>');
+  assert(host.querySelector('[data-html-restart]').hidden); await source('<h1>Local</h1><iframe src="bad"></iframe>');
   assert.equal(parses, 0, 'uploaded HTML is never parsed in the app page');
+});
+
+test('an HTML file\'s source is read once someone asks for it, again after a reload, and again when a read failed', async () => {
+  const page = lazyPreviews(), { host } = page, reads = [], press = name => host.querySelector(`[data-${name}]`).click();
+  const source = () => host.querySelector('.html-source').textContent;
+  let answer = Promise.reject(new Error('offline')); answer.catch(() => {});
+  showHTML(page, fresh => { reads.push(fresh); return answer; });
+  assert.equal(host.querySelector('.document-preview').textContent, 'Loading preview…'); assert.deepEqual(reads, []);
+  press('view-source'); assert.equal(source(), 'Loading source…');
+  await waitFor(() => source() === 'Source unavailable. Download the original file.', 'the failure shows');
+  answer = Promise.resolve('one'); press('view-preview'); press('view-source'); await waitFor(() => source() === 'one', 'the source shows');
+  press('view-preview'); press('view-source'); assert.deepEqual(reads, [false, false], 'a source that was read stays');
+  answer = Promise.resolve('two'); press('view-preview'); press('html-restart'); press('view-source'); await waitFor(() => source() === 'two', 'the new source shows');
+  assert.deepEqual(reads, [false, false, true]);
 });
 
 /** File views with the Markdown libraries present, outside the app. */

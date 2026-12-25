@@ -41,6 +41,10 @@ test('the address follows a prefix that changes while its Board is open, and typ
   assert(t.d.querySelector('.rm-canvas'));
 });
 
+/** A file of a task, as the server lists it, and what waits until it shows. */
+const plan = { id: 'v1', name: 'plan.txt', size: 1, previewKind: 'text', uploadedAt: 1, state: 'available', contentUrl: '/content/v1' };
+const planShows = t => waitFor(() => t.d.querySelector('.file-overlay:not([data-motion-exiting]) h2')?.textContent === 'plan.txt', 'the file opens');
+
 test('a task opened by its ID gets its key in the address in place, so one Back leaves it', async () => {
   const id = '01a2a3e7-5290-7074-82fd-a9d1084b757c', task = D => D.tasks.find(item => item.id === 'BIR-079');
   // The page holds the task, or it comes with the read that the address starts.
@@ -51,14 +55,55 @@ test('a task opened by its ID gets its key in the address in place, so one Back 
       prepare: D => { loaded = Object.assign(task(D), { internalId: id }); if (!held) D.tasks.splice(D.tasks.indexOf(loaded), 1); },
       reads: { task: async () => { t.D.tasks.push(loaded); return { stale: false, task: loaded }; } },
     });
-    t.w.location.hash = `#/task/${id}`;
+    t.w.location.hash = `#/task/${id}?file=plan.txt`;
     await waitFor(() => t.A.context().taskId, 'the address was read'); await t.bridge.loadCurrentRoute();
-    assert.equal(t.w.location.hash, '#/task/BIR-079'); assert.equal(t.w.history.length, 2);
-    assert(t.d.querySelector('.task-page'));
+    assert.equal(t.w.location.hash, '#/task/BIR-079?file=plan.txt'); assert.equal(t.w.history.length, 2);
+    assert(t.d.querySelector('.task-page')); t.answer('attachments', { items: [plan] }); await planShows(t);
     if (!held) assert.deepEqual(t.reads.calls.filter(([name]) => name === 'counts').map(call => call[1]), ['p1'], 'the sidebar still reads its counts');
     await back(t);
     assert.equal(t.w.location.hash, '#/board/BIR'); assert(t.d.querySelector('.board'));
   }
+});
+
+test('a file\'s address without its task opens the file over the task that the server names, and is not found once the server says so', async () => {
+  for (const found of [true, false]) {
+    const answer = deferred(), t = bootApp({ route: 'file/v1', api: { attachment: () => answer.promise, attachments: async () => ({ items: [plan] }) } });
+    const loaded = t.bridge.loadCurrentRoute().catch(failure => t.w.Recovery.handleRouteError(failure));
+    assert.equal(t.d.querySelector('.topbar h1').textContent, 'Task'); assert.equal(t.d.querySelector('.content [role="status"]').getAttribute('aria-label'), 'Loading task');
+    if (found) answer.resolve({ id: 'v1', taskId: 'bir-079', name: 'plan.txt' }); else answer.reject(new t.w.TestApiError('Not found', { status: 404 }));
+    await loaded;
+    if (found) { await planShows(t); assert(t.d.querySelector('.task-page')); } else assert.equal(t.d.querySelector('.page-error h2').textContent, 'Page not found');
+    assert.equal(t.w.location.hash, found ? '#/task/BIR-079?file=plan.txt' : '#/file/v1'); assert.equal(t.w.history.length, 1);
+  }
+});
+
+test('a file\'s address waits for its task until the server refuses it, so a reload asks again only after another failure', async () => {
+  for (const [status, waits] of [[503, true], [404, false], [403, false]]) {
+    const t = bootApp({ route: 'file/v1', api: { attachment: async () => { throw new t.w.TestApiError('no answer', { status }); } } });
+    assert(t.A.awaitsTask());
+    await t.bridge.loadCurrentRoute().catch(failure => t.w.Recovery.handleRouteError(failure));
+    assert(t.d.querySelector('.page-error')); assert.equal(t.A.awaitsTask(), waits, String(status));
+  }
+});
+
+test('the address of a comment leads to it whatever was open or had the focus', async () => {
+  const comments = [{ id: 'c1', who: 'robin', ts: Date.now(), text: 'Agreed', revision: 1, mentions: [] }], drawer = t => { t.w.innerWidth = 390; t.A.toggleSidebar(true); };
+  for (const [name, route, before] of [
+    ['a control that stays', 'board', t => t.d.querySelector('.nav-item[title="Board"]').focus()], ['the phone sidebar', 'board', drawer],
+    ['a list on the page', 'task/BIR-079', t => t.d.querySelector('.task-page .sel-btn').click()], ['the sidebar over the page', 'task/BIR-079', drawer],
+    ['a form', 'task/BIR-079', t => t.A.openModal('block', 'BIR-079')], ['a question', 'task/BIR-079', t => t.A.confirm({ title: 'Delete BIR-079?', text: '', action: 'Delete', confirm() {} })],
+  ]) {
+    const t = bootApp({ route, actions: true, prepare: D => { D.tasks.find(item => item.id === 'BIR-079').comments = comments; } });
+    before(t); assert(!t.d.activeElement.matches('body,h1'), name);
+    t.w.location.hash = '#/task/BIR-079?comment=c1'; await waitFor(() => t.d.activeElement.dataset.comment === 'c1', `${name}: the address leads to the comment`);
+    assert.equal(t.d.querySelector('.pop,.modal,.confirm-dialog,#app.side-open'), null, name);
+  }
+});
+
+test('the answer about a file\'s task that comes after the person left leaves the page they went to', async () => {
+  const answer = deferred(), t = bootApp({ route: 'file/v1', api: { attachment: () => answer.promise } }), loaded = t.bridge.loadCurrentRoute();
+  t.A.nav('inbox'); answer.resolve({ id: 'v1', taskId: 'bir-079', name: 'plan.txt' });
+  assert.deepEqual(await loaded, { stale: true }); assert.equal(t.w.location.hash, '#/inbox'); assert.equal(t.A.context().view, 'inbox');
 });
 
 test('an older name of the page that shows adds no step to Back', async () => {

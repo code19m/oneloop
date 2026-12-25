@@ -39,7 +39,7 @@ If your scratchpad already has `sight/sight.jsonl`, keep it: correct only the li
 
 - When something on a card changes (its group, stage, state, question or links), edit its line. Add and remove cards the same way. The edit itself is not news; what the user must decide or know still goes in the chat.
 - Nothing changed: write nothing. The page counts the ages itself. Never read the board or ask a mate only for Sight.
-- A replaced file gets a new address: when you see a plan or report attached or replaced, read that task's links again.
+- When you see a plan or report attached, add its link. On an older oneloop (see `links`) a replaced file gets a new address: read that task's links again.
 
 ## In the chat instead
 
@@ -67,5 +67,5 @@ A closed card shows only its row: the title (in Needs you, the question first), 
 - `who` and `state` (Running and Waiting, and a Needs you row that points to a mate): `who` is `Captain`, `Mate`, `Subagent`, `Gate` or `Deploy` (a running gate or deploy, whoever started it), written exactly so, or a person's name, or the key of the task it waits for. `state`: at most 3 words that add to the stage, like "fixing review notes" or "review PR #128".
 - `key` is null for work with no task.
 - `links`: everything the user may want to open for this task, in this order: `Plan`, `Report`, any other file the decision needs, `PR #131`, and `Task` last. Only full `http(s)` addresses. On oneloop they are the `url` that `get_identity` returns, followed by:
-  - an HTML file: its `htmlPreviewUrl`; an image: its `contentUrl`. Other files open from the task;
-  - the task: `/#/task/<task key>`.
+  - the task: `/#/task/<task key>`;
+  - a file on it: the task's, then `?file=<name>`, the name percent-encoded. An older oneloop, whose MCP instructions don't name `?file=`, has the `htmlPreviewUrl` of an HTML file and the `contentUrl` of an image instead; other files open from the task.

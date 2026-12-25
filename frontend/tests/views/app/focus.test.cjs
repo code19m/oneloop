@@ -27,6 +27,12 @@ test('the task dialog labels its fields, traps focus and returns it to its trigg
   assert.equal(t.d.querySelector('.main').inert,false);
 });
 
+test('focus returns to the trigger of a dialog also when what changed under the dialog paints as it closes', () => {
+  const t=boot(),trigger=()=>t.d.querySelector('.topbar button[data-action="openModal"][data-args=\'["task"]\']'),opener=trigger();
+  opener.focus();t.A.openModal('task');t.A.refreshAfterDialog();key(t,'Escape');
+  assert(!opener.isConnected);assert.equal(t.d.activeElement,trigger());
+});
+
 test('a confirmation over a dialog returns focus to the field, and closing without a trigger keeps focus', () => {
   const t=boot();t.A.openModal('task');const title=t.d.querySelector('.modal input[name="title"]');title.focus();
   t.A.confirm({title:'Nested check',text:'Keep editing?',action:'Continue',confirm(){}});

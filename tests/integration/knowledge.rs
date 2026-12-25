@@ -29,6 +29,8 @@ const ORIGIN: &str = "https://tasks.example.test";
 const FIRST: i64 = 1_700_000_000;
 const SECOND: i64 = 1_700_086_400;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+const PAGE: &str = "<!doctype html><base href=\"https://example.com\">\
+                    <iframe src=\"https://example.com\"></iframe><p>Hello</p>";
 
 /// A Git repository on disk, reached through a `file://` URL.
 struct Repository {
@@ -160,10 +162,7 @@ fn handbook() -> Repository {
     );
     repository.write("docs/diagram.png", PNG);
     repository.write("docs/run.sh", b"#!/bin/sh\necho ready\n");
-    repository.write(
-        "docs/page.html",
-        br#"<!doctype html><meta http-equiv="refresh" content="0;url=https://example.com"><base href="https://example.com"><iframe src="https://example.com"></iframe><p>Hello</p>"#,
-    );
+    repository.write("docs/page.html", PAGE.as_bytes());
     repository.write("other/secret.md", b"# Not shared\n");
     #[cfg(unix)]
     {
@@ -590,7 +589,7 @@ async fn files_follow_the_attachment_safety_rules() {
         "/api/projects/p1/knowledge/content?path=README.md",
         "/api/projects/p1/knowledge/content?path=page.html",
         "/api/projects/p1/knowledge/text?path=diagram.png",
-        "/api/projects/p1/knowledge/preview/html?path=README.md",
+        "/api/projects/p1/knowledge/preview/links?path=README.md",
         "/api/projects/p1/knowledge/download?path=../other/secret.md",
         "/api/projects/p1/knowledge/download?path=other/secret.md",
         "/api/projects/p1/knowledge/download?path=link.md",
@@ -638,16 +637,27 @@ async fn files_follow_the_attachment_safety_rules() {
     );
 
     let preview_url = "/api/projects/p1/knowledge/preview/html?path=page.html";
-    let preview = fixture.get(&fixture.member, preview_url).await;
+    let in_frame = ("sec-fetch-dest", "iframe");
+    let preview = fixture
+        .get_with(&fixture.member, preview_url, &[in_frame])
+        .await;
     assert_eq!(preview.status(), StatusCode::OK);
     assert_eq!(
         preview.headers()[header::CACHE_CONTROL],
         "private, no-cache"
     );
     let etag = preview.headers()[header::ETAG].to_str().unwrap().to_owned();
-    assert!(body_bytes(preview).await.starts_with(b"<!doctype html>"));
+    // The page is the stored file with the preview's script in it.
+    let page = String::from_utf8(body_bytes(preview).await.to_vec()).unwrap();
+    let (script, rest) = page.split_once("</script>").unwrap();
+    assert!(script.starts_with("<!doctype html><script>"), "{script}");
+    assert_eq!(format!("<!doctype html>{rest}"), PAGE);
     let current = fixture
-        .get_with(&fixture.member, preview_url, &[("if-none-match", &etag)])
+        .get_with(
+            &fixture.member,
+            preview_url,
+            &[in_frame, ("if-none-match", &etag)],
+        )
         .await;
     assert_eq!(current.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(
@@ -659,7 +669,7 @@ async fn files_follow_the_attachment_safety_rules() {
         .get_with(
             &fixture.member,
             &format!("{preview_url}&reload=1"),
-            &[("if-none-match", &etag)],
+            &[in_frame, ("if-none-match", &etag)],
         )
         .await;
     assert_eq!(preview.status(), StatusCode::OK);
@@ -671,11 +681,22 @@ async fn files_follow_the_attachment_safety_rules() {
         preview.headers()["content-security-policy"],
         crate::files::http::PREVIEW_POLICY
     );
-    // The sanitizer backs up the policy: navigation and frames are gone.
-    let html = String::from_utf8(body_bytes(preview).await.to_vec()).unwrap();
-    assert!(html.contains("<p>Hello</p>"), "{html}");
-    for removed in ["http-equiv", "<base", "<iframe"] {
-        assert!(!html.contains(removed), "{removed} in {html}");
+    assert_eq!(body_bytes(preview).await, page);
+
+    let links_url = "/api/projects/p1/knowledge/preview/links?path=page.html";
+    let links = fixture.get(&fixture.member, links_url).await;
+    let etag = links.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert_eq!(
+        body_json(links).await,
+        json!({ "links": ["https://example.com/"] })
+    );
+    let current = fixture
+        .get_with(&fixture.member, links_url, &[("if-none-match", &etag)])
+        .await;
+    assert_eq!(current.status(), StatusCode::NOT_MODIFIED);
+    for (url, headers) in [(preview_url, &[in_frame][..]), (links_url, &[])] {
+        let outsider = fixture.get_with(&fixture.outsider, url, headers).await;
+        assert_eq!(outsider.status(), StatusCode::NOT_FOUND, "{url}");
     }
 
     let script = fixture

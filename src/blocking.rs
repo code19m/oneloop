@@ -3,7 +3,7 @@
 //! up the memory each job needs.
 
 use std::{
-    collections::HashMap,
+    collections::HashSet,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -79,61 +79,50 @@ impl Turn {
     }
 }
 
-/// A few places per person for work that waits for a lane or holds a
-/// resource, so no one person can take every place in its queue.
+/// One place per person for work that waits for a lane, so no one person can
+/// take every place in its queue.
 #[derive(Clone)]
 pub(crate) struct PerPerson {
-    /// The places each person holds.
-    people: Arc<Mutex<HashMap<String, usize>>>,
+    people: Arc<Mutex<HashSet<String>>>,
     /// Wakes those who wait for a place when one is given back.
     freed: Arc<Notify>,
-    /// The places one person may hold at once.
-    each: usize,
     /// The most people with a place at once.
     max: usize,
 }
 
 /// A person's place, until it is dropped.
 pub(crate) struct Place {
-    people: Arc<Mutex<HashMap<String, usize>>>,
+    people: Arc<Mutex<HashSet<String>>>,
     freed: Arc<Notify>,
     user_id: String,
 }
 
 /// Why a person gets no place.
 pub(crate) enum Taken {
-    /// They hold all of theirs already.
+    /// They have one already.
     Mine,
     /// All places are taken.
     Full,
 }
 
 impl PerPerson {
-    /// One place each, for at most `max` people.
     pub(crate) fn new(max: usize) -> Self {
-        Self::with_places(1, max)
-    }
-
-    /// `each` places each, for at most `max` people.
-    pub(crate) fn with_places(each: usize, max: usize) -> Self {
         Self {
             people: Arc::default(),
             freed: Arc::default(),
-            each,
             max,
         }
     }
 
     pub(crate) fn claim(&self, user_id: &str) -> Result<Place, Taken> {
         let mut people = self.people.lock().expect("per-person lock");
-        let held = people.get(user_id).copied().unwrap_or(0);
-        if held >= self.each {
+        if people.contains(user_id) {
             return Err(Taken::Mine);
         }
-        if held == 0 && people.len() >= self.max {
+        if people.len() >= self.max {
             return Err(Taken::Full);
         }
-        people.insert(user_id.to_owned(), held + 1);
+        people.insert(user_id.to_owned());
         Ok(Place {
             people: self.people.clone(),
             freed: self.freed.clone(),
@@ -141,8 +130,8 @@ impl PerPerson {
         })
     }
 
-    /// A place, once the person gives one of theirs back, until `deadline`.
-    /// When all places are taken, the answer comes at once.
+    /// The place, once the person gives back the one they have, until
+    /// `deadline`. When all places are taken, the answer comes at once.
     pub(crate) async fn claim_by(&self, user_id: &str, deadline: Instant) -> Result<Place, Taken> {
         loop {
             // Listen before looking, so a place given back meanwhile counts.
@@ -162,14 +151,10 @@ impl PerPerson {
 
 impl Drop for Place {
     fn drop(&mut self) {
-        let mut people = self.people.lock().expect("per-person lock");
-        if let Some(held) = people.get_mut(&self.user_id) {
-            *held -= 1;
-            if *held == 0 {
-                people.remove(&self.user_id);
-            }
-        }
-        drop(people);
+        self.people
+            .lock()
+            .expect("per-person lock")
+            .remove(&self.user_id);
         self.freed.notify_waiters();
     }
 }
@@ -177,20 +162,6 @@ impl Drop for Place {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_person_holds_up_to_their_places_and_people_up_to_the_most() {
-        let places = PerPerson::with_places(3, 2);
-        let mine: Vec<Place> = (0..3).map(|_| places.claim("a").ok().unwrap()).collect();
-        assert!(matches!(places.claim("a"), Err(Taken::Mine)));
-        let other = places.claim("b").ok().unwrap();
-        assert!(matches!(places.claim("c"), Err(Taken::Full)));
-        drop(other);
-        drop(places.claim("c").ok().unwrap());
-        let mut mine = mine;
-        mine.pop();
-        assert!(places.claim("a").is_ok());
-    }
 
     #[tokio::test]
     async fn a_turn_lasts_until_its_job_ends_even_when_its_request_does() {

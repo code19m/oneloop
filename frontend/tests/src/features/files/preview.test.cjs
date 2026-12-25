@@ -94,31 +94,50 @@ test('PDF previews redraw only on width changes, zoom and paging, and stop when 
   t.mock.timers.reset();
 });
 
-test('the file dialog shows the details it is given, and closes once its file can\'t be read', () => {
-  const t = bootApp({ route: 'board' }), previews = t.module('src/features/files/preview.js');
-  let readable = true;
+/** Open `file` in the file view, for a page that stays and says no more than `request`. Returns the module of previews. */
+function show(t, file, request = {}) {
+  const previews = t.module('src/features/files/preview.js');
+  previews.previewFile({ file, address: '#/task/BIR-079?file=x', place: 'BIR-079', files: [file], details: '', stays: () => true, session: () => t.D.session, open() {}, closed() {}, notify() {}, ...request });
+  return previews;
+}
+
+test('the file dialog shows the details it is given, and closes once it may not stay', () => {
+  const t = bootApp({ route: 'board' });
+  let stays = true, closed = 0;
   const file = { id: 'synced', name: 'setup.png', size: 12, previewKind: 'image', state: 'available', url: 'blob:synced', contentUrl: 'blob:synced', downloadUrl: '/download/setup.png' };
-  previews.previewFile({ file, files: [file], details: '<dt>Path</dt><dd>docs/setup.png</dd>', canRead: () => readable, session: () => t.D.session, open: () => {} });
+  const previews = show(t, file, { details: '<dt>Path</dt><dd>docs/setup.png</dd>', stays: () => stays, closed: () => closed++ });
   const dialog = t.d.querySelector('.file-dialog');
   assert.equal(dialog.querySelector('.file-info dl').textContent, 'Pathdocs/setup.png');
   assert.equal(dialog.querySelector('[data-file-download]').getAttribute('href'), file.downloadUrl);
   assert(dialog.querySelector('.file-navigation').hidden, 'one file has no Previous and Next');
-  previews.checkPreviewAccess();
+  previews.checkPreview();
   assert(t.d.querySelector('.file-overlay:not([data-motion-exiting]) .file-dialog'), 'a readable file stays');
-  readable = false;
-  previews.checkPreviewAccess();
+  stays = false;
+  previews.checkPreview();
   assert.equal(t.d.querySelector('.file-overlay:not([data-motion-exiting]) .file-dialog'), null, 'losing access closes it');
+  assert.equal(closed, 0, 'only its reader closes a file');
 });
 
 test('the file dialog closes when the session ends, whatever page opened it', () => {
   // As Knowledge's Full view does: no task page, and a file that stays readable while the page shows.
-  const t = bootApp({ route: 'board' }), previews = t.module('src/features/files/preview.js');
+  const t = bootApp({ route: 'board' });
   const file = { id: 'guide', name: 'guide.png', size: 12, previewKind: 'image', state: 'available', url: 'blob:guide', contentUrl: 'blob:guide', downloadUrl: '/download/guide.png' };
-  previews.previewFile({ file, files: [file], details: '', canRead: () => true, session: () => t.D.session, open: () => {} });
+  show(t, file);
   assert.equal(t.d.getElementById('app').inert, true);
   t.D.session = null; t.runtime.publish({ type: 'auth', session: null }); t.A.refresh();
   assert.equal(t.d.querySelector('.file-overlay:not([data-motion-exiting])'), null, 'the previous person\'s file is gone');
   assert.equal(t.d.getElementById('app').inert, false, 'the sign-in screen takes input');
+});
+
+test('a page that is loaded again shows its source as it is now', async () => {
+  // In Knowledge a sync can bring another version of the file while it shows.
+  let version = 1;
+  const t = bootApp({ route: 'board', setup: w => { w.fetch = async () => ({ ok: true, json: async () => ({ links: [] }), arrayBuffer: async () => new TextEncoder().encode(`<h1>${version}</h1>`).buffer }); } }), { d } = t;
+  const file = { id: 'guide', name: 'guide.html', size: 10, previewKind: 'html', url: '/guide', sourceUrl: '/guide', htmlPreviewUrl: '/preview/html', downloadUrl: '/download' };
+  show(t, file);
+  const source = async text => { d.querySelector('[data-view-source]').click(); await waitFor(() => d.querySelector('.html-source').textContent === text, `the source is ${text}`); d.querySelector('[data-view-preview]').click(); };
+  await source('<h1>1</h1>'); version = 2; await source('<h1>1</h1>');
+  d.querySelector('[data-html-restart]').click(); await source('<h1>2</h1>');
 });
 
 test('inline image previews work outside the dialog and stop when disposed', async () => {
