@@ -81,7 +81,7 @@ export function multiHtml(key, def) {
   MULTI[key] = def;
   const label = def.summary();
   return `<div class="sel"${def.width ? ` style="width:${def.width}px"` : ''}>
-    <button type="button" data-filter-key="${esc(key)}" aria-expanded="false" class="ctl sel-btn${def.cls ? ' ' + def.cls : ''}${def.values().length ? '' : ' empty'}" data-tip="${esc(label)}" data-tip-overflow ${def.label ? `aria-label="${esc(def.label)}"` : ''} ${def.disabled ? 'disabled' : UIAction('popMulti', UIAction.event, key)}>${def.icon ? def.icon() : ''}<span class="sel-label">${esc(label)}</span>${def.cls ? '' : I.chev}</button>
+    <button type="button" data-filter-key="${esc(key)}" aria-expanded="false" class="ctl sel-btn${def.cls ? ' ' + def.cls : ''}${def.values().length ? '' : ' empty'}" data-tip="${esc(label)}" data-tip-overflow ${def.label ? `aria-labelledby="multi-${esc(key)}-name multi-${esc(key)}-value"` : ''} ${def.disabled ? 'disabled' : UIAction('popMulti', UIAction.event, key)}>${def.label ? `<span class="sr-only" id="multi-${esc(key)}-name">${esc(def.label)}</span>` : ''}${def.icon ? def.icon() : ''}<span id="multi-${esc(key)}-value" class="sel-label">${esc(label)}</span>${def.cls ? '' : I.chev}</button>
   </div>`;
 }
 
@@ -268,7 +268,7 @@ export function dateHtml(key, def) {
   return `<div class="sel date-field${def.cls ? ' ' + def.cls : ''}" data-date-key="${esc(key)}">
     <input type="hidden" name="${def.name}" value="${esc(def.value || '')}">
     ${def.cls && !def.hideLabel ? `<div class="date-inline-label">${label}${def.clearable ? optionalMark : ''}</div>` : ''}<div class="date-control"><input type="text" class="ctl date-text" id="${esc(key)}-input" ${def.autosave ? 'data-autosave ' : ''}${def.clearable ? 'aria-required="false"' : 'required aria-required="true"'} aria-label="${label}" value="${esc(def.value || '')}" placeholder="${esc(placeholder)}" aria-description="Type a date in YYYY-MM-DD format or use the calendar." maxlength="10" inputmode="numeric" autocomplete="off" spellcheck="false" ${def.disabled ? 'disabled' : `${UIAction.on('input', 'dateTyping', key)} ${UIAction.on('blur', 'dateBlur', UIAction.event, key)} ${UIAction.on('keydown', 'dateKey', UIAction.event, key)}`}>
-    <button type="button" class="date-trigger sel-btn" aria-label="Open ${label.toLowerCase()} calendar" aria-haspopup="dialog" aria-expanded="false" ${def.disabled ? 'disabled' : UIAction('popDate', UIAction.event, key)}>${def.icon || I.cal}${def.shown ? `<span class="date-shown">${def.shown(def.value || '')}</span>` : ''}</button></div>
+    <button type="button" class="date-trigger sel-btn" aria-haspopup="dialog" aria-expanded="false" ${def.disabled ? 'disabled' : UIAction('popDate', UIAction.event, key)}><span class="sr-only">Open ${label.toLowerCase()} calendar</span>${def.icon || I.cal}${def.shown ? `<span class="date-shown">${def.shown(def.value || '')}</span>` : ''}</button></div>
   </div>`;
 }
 

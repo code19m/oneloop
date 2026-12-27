@@ -14,7 +14,9 @@ test('each track\'s lane shows its work, and a teammate\'s changes reach it', { 
   const lane = laneOf(page, track.name);
   await expect(lane.locator('.lane-figure')).toHaveText('1 planned');
   // The seeded epic has only an undated plan: its header alone, after Today.
-  await expect(lane.locator(`.rt-epic-label[data-epic="${epic.id}"]`)).toHaveText(`${epic.title}0/1`);
+  const header = lane.locator(`.rt-epic-label[data-epic="${epic.id}"]`);
+  await expect(header.locator('.rt-epic-count')).toHaveText('0/1');
+  await expect(header).toHaveAccessibleName(`Epic ${epic.title} 0 of 1 tasks done`);
   await expect(page.locator('.rt-stat-late')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   // A teammate starts the task, late: it shows as a bar with the error icon, and the header counts it.

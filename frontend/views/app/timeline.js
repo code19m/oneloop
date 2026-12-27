@@ -550,7 +550,7 @@ function epicHtml(laid) {
   const pct = epic.total ? Math.round((epic.done / epic.total) * 100) : 0;
   const { short, full, dates, progress } = epicHeadWidth(epic), compact = short + 20;
   return `<div class="rt-epic rt-epic-${esc(epic.state)}" data-epic-box="${esc(numbers(left, right, full, compact))}" style="left:${px(left)};top:${px(laid.top)};width:${px(right - left)};height:${px(laid.height)};--head-x:${px(BOX_PAD)}">
-    <button type="button" class="rt-epic-label" data-epic="${esc(epic.id)}" data-nav="${esc(key)}" ${TAB} ${UIAction('openPeek', epic.id)} aria-label="${esc(`Epic ${epic.title}, ${epic.done} of ${epic.total} tasks done${epic.state === 'done' ? ', complete' : dates ? `, ${dates}` : ''}`)}">${epic.state === 'done' ? I.check : ''}<span class="rt-epic-title">${esc(epic.title)}</span>${dates ? `<span class="rt-epic-dates">${esc(dates)}</span>` : ''}<span class="rt-epic-count">${progress}</span>${epic.total ? `<span class="rt-epic-prog" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ''}</button></div>`;
+    <button type="button" class="rt-epic-label" data-epic="${esc(epic.id)}" data-nav="${esc(key)}" ${TAB} ${UIAction('openPeek', epic.id)}><span class="sr-only">Epic</span>${epic.state === 'done' ? I.check : ''}<span class="rt-epic-title">${esc(epic.title)}</span>${dates ? `<span class="rt-epic-dates">${esc(dates)}</span>` : ''}<span class="rt-epic-count" aria-hidden="true">${progress}</span><span class="sr-only">${esc(`${epic.done} of ${epic.total} tasks done${epic.state === 'done' ? ', complete' : ''}`)}</span>${epic.total ? `<span class="rt-epic-prog" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ''}</button></div>`;
 }
 
 /** A section's marks in keyboard order: its line by date, then its work by row. */

@@ -117,9 +117,9 @@ The full EPL-2.0 text is reproduced under License texts below.
 | chevrotain-allstar@0.3.1 | MIT |
 | chevrotain@11.1.2 | Apache-2.0 |
 | cipher@0.4.4 | MIT OR Apache-2.0 |
-| clap@4.6.7 | MIT OR Apache-2.0 |
-| clap_builder@4.6.7 | MIT OR Apache-2.0 |
-| clap_derive@4.6.7 | MIT OR Apache-2.0 |
+| clap@4.6.10 | MIT OR Apache-2.0 |
+| clap_builder@4.6.10 | MIT OR Apache-2.0 |
+| clap_derive@4.6.9 | MIT OR Apache-2.0 |
 | clap_lex@1.1.1 | MIT OR Apache-2.0 |
 | cmov@0.5.4 | Apache-2.0 OR MIT |
 | colorchoice@1.0.5 | MIT OR Apache-2.0 |
@@ -202,10 +202,10 @@ The full EPL-2.0 text is reproduced under License texts below.
 | fallible-streaming-iterator@0.1.9 | MIT/Apache-2.0 |
 | fdeflate@0.3.7 | MIT OR Apache-2.0 |
 | find-msvc-tools@0.1.13 | MIT OR Apache-2.0 |
-| flate2@1.1.10 | MIT OR Apache-2.0 |
+| flate2@1.1.11 | MIT OR Apache-2.0 |
 | foldhash@0.2.0 | Zlib |
 | form_urlencoded@1.2.3 | MIT OR Apache-2.0 |
-| fs4@1.1.0 | MIT OR Apache-2.0 |
+| fs4@1.1.1 | MIT OR Apache-2.0 |
 | futures-channel@0.3.34 | MIT OR Apache-2.0 |
 | futures-core@0.3.34 | MIT OR Apache-2.0 |
 | futures-executor@0.3.34 | MIT OR Apache-2.0 |
@@ -217,7 +217,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 | futures@0.3.34 | MIT OR Apache-2.0 |
 | generic-array@0.14.7 | MIT |
 | getrandom@0.2.17 | MIT OR Apache-2.0 |
-| getrandom@0.4.3 | MIT OR Apache-2.0 |
+| getrandom@0.4.4 | MIT OR Apache-2.0 |
 | github-markdown-css@5.9.0 | MIT |
 | globals@15.15.0 | MIT |
 | globset@0.4.18 | Unlicense OR MIT |
@@ -232,16 +232,16 @@ The full EPL-2.0 text is reproduced under License texts below.
 | httparse@1.10.1 | MIT OR Apache-2.0 |
 | httpdate@1.0.3 | MIT OR Apache-2.0 |
 | hybrid-array@0.4.15 | MIT OR Apache-2.0 |
-| hyper-util@0.1.21 | MIT |
-| hyper@1.11.1 | MIT |
+| hyper-util@0.1.22 | MIT |
+| hyper@1.13.1 | MIT |
 | iconv-lite@0.6.3 | MIT |
-| icu_collections@2.3.0 | Unicode-3.0 |
-| icu_locale_core@2.3.0 | Unicode-3.0 |
-| icu_normalizer@2.3.0 | Unicode-3.0 |
-| icu_normalizer_data@2.3.0 | Unicode-3.0 |
-| icu_properties@2.3.0 | Unicode-3.0 |
-| icu_properties_data@2.3.0 | Unicode-3.0 |
-| icu_provider@2.3.1 | Unicode-3.0 |
+| icu_collections@2.4.0 | Unicode-3.0 |
+| icu_locale_core@2.4.0 | Unicode-3.0 |
+| icu_normalizer@2.4.0 | Unicode-3.0 |
+| icu_normalizer_data@2.4.0 | Unicode-3.0 |
+| icu_properties@2.4.0 | Unicode-3.0 |
+| icu_properties_data@2.4.0 | Unicode-3.0 |
+| icu_provider@2.4.0 | Unicode-3.0 |
 | ident_case@1.0.1 | MIT/Apache-2.0 |
 | idna@1.1.0 | MIT OR Apache-2.0 |
 | idna_adapter@1.2.2 | Apache-2.0 OR MIT |
@@ -251,11 +251,11 @@ The full EPL-2.0 text is reproduced under License texts below.
 | inout@0.1.4 | MIT OR Apache-2.0 |
 | internmap@1.0.1 | ISC |
 | internmap@2.0.3 | ISC |
-| ipnet@2.12.2 | MIT OR Apache-2.0 |
+| ipnet@2.12.3 | MIT OR Apache-2.0 |
 | is_terminal_polyfill@1.70.2 | MIT OR Apache-2.0 |
 | itoa@1.0.18 | MIT OR Apache-2.0 |
 | jiff-core@1.1.1 | Unlicense OR MIT |
-| jiff-tzdb@0.1.9 | Unlicense OR MIT |
+| jiff-tzdb@0.1.10 | Unlicense OR MIT |
 | jiff@1.1.1 | Unlicense OR MIT |
 | katex@0.18.9 | MIT |
 | khroma@2.1.0 | See license text |
@@ -284,7 +284,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 | mime_guess@2.0.5 | MIT |
 | miniz_oxide@0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide@0.9.1 | MIT OR Zlib OR Apache-2.0 |
-| mio@1.2.3 | MIT |
+| mio@1.2.6 | MIT |
 | mlly@1.8.0 | MIT |
 | moxcms@0.8.1 | BSD-3-Clause OR Apache-2.0 |
 | ms@2.1.3 | MIT |
@@ -330,25 +330,25 @@ The full EPL-2.0 text is reproduced under License texts below.
 | rmcp@3.17.0 | Apache-2.0 |
 | robust-predicates@3.0.2 | Unlicense |
 | roughjs@4.6.6 | MIT |
-| rpassword@7.5.4 | Apache-2.0 |
+| rpassword@7.5.5 | Apache-2.0 |
 | rtoolbox@0.0.6 | Apache-2.0 |
 | rusqlite@0.41.1 | MIT |
-| rust-embed-impl@8.12.0 | MIT |
-| rust-embed-utils@8.12.0 | MIT |
-| rust-embed@8.12.0 | MIT |
+| rust-embed-impl@8.14.0 | MIT |
+| rust-embed-utils@8.14.0 | MIT |
+| rust-embed@8.14.0 | MIT |
 | rustc_version@0.4.1 | MIT OR Apache-2.0 |
 | rustix@1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| rustls-native-certs@0.8.4 | Apache-2.0 OR ISC OR MIT |
+| rustls-native-certs@0.8.5 | Apache-2.0 OR ISC OR MIT |
 | rustls-pki-types@1.15.1 | MIT OR Apache-2.0 |
 | rustls-webpki@0.103.16 | ISC |
-| rustls@0.23.46 | Apache-2.0 OR ISC OR MIT |
+| rustls@0.23.49 | Apache-2.0 OR ISC OR MIT |
 | rustversion@1.0.23 | MIT OR Apache-2.0 |
 | rw@1.3.3 | BSD-3-Clause |
 | ryu@1.0.23 | Apache-2.0 OR BSL-1.0 |
 | safer-buffer@2.1.2 | MIT |
 | same-file@1.0.6 | Unlicense/MIT |
-| schemars@1.2.2 | MIT |
-| schemars_derive@1.2.2 | MIT |
+| schemars@1.2.3 | MIT |
+| schemars_derive@1.2.3 | MIT |
 | scopeguard@1.2.0 | MIT OR Apache-2.0 |
 | security-framework-sys@2.17.0 | MIT OR Apache-2.0 |
 | security-framework@3.7.0 | MIT OR Apache-2.0 |
@@ -360,7 +360,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 | serde_json@1.0.157 | MIT OR Apache-2.0 |
 | serde_path_to_error@0.1.20 | MIT OR Apache-2.0 |
 | serde_urlencoded@0.7.1 | MIT/Apache-2.0 |
-| sha2@0.11.0 | MIT OR Apache-2.0 |
+| sha2@0.11.3 | MIT OR Apache-2.0 |
 | sharded-slab@0.1.7 | MIT |
 | shlex@2.0.1 | MIT OR Apache-2.0 |
 | signal-hook-registry@1.4.8 | MIT OR Apache-2.0 |
@@ -377,28 +377,28 @@ The full EPL-2.0 text is reproduced under License texts below.
 | stylis@4.3.6 | MIT |
 | subtle@2.6.1 | BSD-3-Clause |
 | syn@2.0.119 | MIT OR Apache-2.0 |
-| syn@3.0.6 | MIT OR Apache-2.0 |
+| syn@3.0.10 | MIT OR Apache-2.0 |
 | sync_wrapper@1.0.2 | Apache-2.0 |
 | synstructure@0.14.0 | MIT |
 | thiserror-impl@2.0.21 | MIT OR Apache-2.0 |
 | thiserror@2.0.21 | MIT OR Apache-2.0 |
 | thread_local@1.1.10 | MIT OR Apache-2.0 |
 | tinyexec@1.2.4 | MIT |
-| tinystr@0.8.4 | Unicode-3.0 |
+| tinystr@0.8.5 | Unicode-3.0 |
 | tinyvec@1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | tokio-macros@2.7.2 | MIT |
 | tokio-rustls@0.26.6 | MIT OR Apache-2.0 |
 | tokio-stream@0.1.19 | MIT |
-| tokio-util@0.7.19 | MIT |
-| tokio@1.53.3 | MIT |
+| tokio-util@0.7.20 | MIT |
+| tokio@1.55.0 | MIT |
 | tower-layer@0.3.3 | MIT |
 | tower-service@0.3.3 | MIT |
 | tower@0.5.3 | MIT |
-| tracing-attributes@0.1.31 | MIT |
+| tracing-attributes@0.1.32 | MIT |
 | tracing-core@0.1.36 | MIT |
 | tracing-log@0.2.0 | MIT |
-| tracing-subscriber@0.3.23 | MIT |
-| tracing@0.1.44 | MIT |
+| tracing-subscriber@0.3.24 | MIT |
+| tracing@0.1.45 | MIT |
 | try-lock@0.2.5 | MIT |
 | ts-dedent@2.2.0 | MIT |
 | typenum@1.20.1 | MIT OR Apache-2.0 |
@@ -412,7 +412,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 | url@2.5.9 | MIT OR Apache-2.0 |
 | utf8_iter@1.0.4 | Apache-2.0 OR MIT |
 | utf8parse@0.2.2 | Apache-2.0 OR MIT |
-| uuid@1.26.1 | Apache-2.0 OR MIT |
+| uuid@1.29.3 | Apache-2.0 OR MIT |
 | uuid@14.0.0 | MIT |
 | vcpkg@0.2.15 | MIT/Apache-2.0 |
 | version_check@0.9.5 | MIT/Apache-2.0 |
@@ -422,17 +422,17 @@ The full EPL-2.0 text is reproduced under License texts below.
 | vscode-languageserver-types@3.17.5 | MIT |
 | vscode-languageserver@9.0.1 | MIT |
 | vscode-uri@3.1.0 | MIT |
-| walkdir@2.5.0 | Unlicense/MIT |
-| want@0.3.1 | MIT |
+| walkdir@2.5.1 | Unlicense/MIT |
+| want@0.3.2 | MIT |
 | writeable@0.6.4 | Unicode-3.0 |
 | yoke-derive@0.8.4 | Unicode-3.0 |
-| yoke@0.8.3 | Unicode-3.0 |
+| yoke@0.8.4 | Unicode-3.0 |
 | zerofrom-derive@0.1.8 | Unicode-3.0 |
 | zerofrom@0.1.8 | Unicode-3.0 |
-| zeroize@1.9.0 | Apache-2.0 OR MIT |
+| zeroize@1.9.2 | Apache-2.0 OR MIT |
 | zerotrie@0.2.5 | Unicode-3.0 |
-| zerovec-derive@0.11.6 | Unicode-3.0 |
-| zerovec@0.11.8 | Unicode-3.0 |
+| zerovec-derive@0.11.7 | Unicode-3.0 |
+| zerovec@0.11.9 | Unicode-3.0 |
 | zmij@1.0.23 | MIT |
 | zune-core@0.5.3 | MIT OR Apache-2.0 OR Zlib |
 | zune-jpeg@0.5.15 | MIT OR Apache-2.0 OR Zlib |
@@ -469,9 +469,9 @@ The full EPL-2.0 text is reproduced under License texts below.
 - chacha20poly1305@0.10.1
 - chevrotain@11.1.2
 - cipher@0.4.4
-- clap@4.6.7
-- clap_builder@4.6.7
-- clap_derive@4.6.7
+- clap@4.6.10
+- clap_builder@4.6.10
+- clap_derive@4.6.9
 - clap_lex@1.1.1
 - cmov@0.5.4
 - colorchoice@1.0.5
@@ -498,9 +498,9 @@ The full EPL-2.0 text is reproduced under License texts below.
 - fallible-streaming-iterator@0.1.9
 - fdeflate@0.3.7
 - find-msvc-tools@0.1.13
-- flate2@1.1.10
+- flate2@1.1.11
 - form_urlencoded@1.2.3
-- fs4@1.1.0
+- fs4@1.1.1
 - futures-channel@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
 - futures-core@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
 - futures-executor@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
@@ -524,7 +524,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 - image@0.25.10
 - indexmap@2.14.2
 - inout@0.1.4
-- ipnet@2.12.2: Copyright 2017 Juniper Networks, Inc.
+- ipnet@2.12.3: Copyright 2017 Juniper Networks, Inc.
 - is_terminal_polyfill@1.70.2
 - itoa@1.0.18
 - lazy_static@1.5.0
@@ -559,13 +559,13 @@ The full EPL-2.0 text is reproduced under License texts below.
 - ref-cast@1.0.27
 - regex-automata@0.4.18
 - regex-syntax@0.8.11
-- rpassword@7.5.4
+- rpassword@7.5.5
 - rtoolbox@0.0.6
 - rustc_version@0.4.1
 - rustix@1.1.7
-- rustls-native-certs@0.8.4
+- rustls-native-certs@0.8.5
 - rustls-pki-types@1.15.1: Copyright 2023 Dirkjan Ochtman
-- rustls@0.23.46
+- rustls@0.23.49
 - rustversion@1.0.23
 - ryu@1.0.23
 - scopeguard@1.2.0
@@ -579,7 +579,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 - serde_json@1.0.157
 - serde_path_to_error@0.1.20
 - serde_urlencoded@0.7.1
-- sha2@0.11.0
+- sha2@0.11.3
 - signal-hook-registry@1.4.8
 - signature@3.0.0
 - simdutf8@0.1.5
@@ -588,7 +588,7 @@ The full EPL-2.0 text is reproduced under License texts below.
 - sse-stream@0.2.6
 - stable_deref_trait@1.2.1
 - syn@2.0.119
-- syn@3.0.6
+- syn@3.0.10
 - sync_wrapper@1.0.2
 - thiserror-impl@2.0.21
 - thiserror@2.0.21
@@ -604,10 +604,10 @@ The full EPL-2.0 text is reproduced under License texts below.
 - url@2.5.9
 - utf8_iter@1.0.4
 - utf8parse@0.2.2
-- uuid@1.26.1
+- uuid@1.29.3
 - vcpkg@0.2.15
 - version_check@0.9.5
-- zeroize@1.9.0
+- zeroize@1.9.2
 - zune-core@0.5.3
 - zune-jpeg@0.5.15
 
@@ -793,7 +793,7 @@ END OF TERMS AND CONDITIONS
 ### 2. Apache License 2.0
 
 - getrandom@0.2.17
-- getrandom@0.4.3
+- getrandom@0.4.4
 - rand@0.10.3
 
 ```text
@@ -2104,7 +2104,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 8. Apache License 2.0
 
-- rustls-native-certs@0.8.4
+- rustls-native-certs@0.8.5
 
 ```text
 Rustls is distributed under the following three licenses:
@@ -2724,8 +2724,8 @@ THIS SOFTWARE.
 
 ### 19. ISC License
 
-- rustls-native-certs@0.8.4: Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
-- rustls@0.23.46: Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
+- rustls-native-certs@0.8.5: Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
+- rustls@0.23.49: Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
 
 ```text
 ISC License (ISC)
@@ -2903,9 +2903,9 @@ third-party/chromium/LICENSE.
 - chacha20poly1305@0.10.1: Copyright (c) 2019 The RustCrypto Project Developers
 - chevrotain-allstar@0.3.1: Copyright 2022 TypeFox GmbH
 - cipher@0.4.4: Copyright (c) 2016-2020 RustCrypto Developers
-- clap@4.6.7: Copyright (c) Individual contributors
-- clap_builder@4.6.7: Copyright (c) Individual contributors
-- clap_derive@4.6.7: Copyright (c) Individual contributors
+- clap@4.6.10: Copyright (c) Individual contributors
+- clap_builder@4.6.10: Copyright (c) Individual contributors
+- clap_derive@4.6.9: Copyright (c) Individual contributors
 - clap_lex@1.1.1: Copyright (c) Individual contributors
 - cmov@0.5.4: Copyright (c) 2022-2026 The RustCrypto Project Developers
 - colorchoice@1.0.5: Copyright (c) Individual contributors
@@ -2937,9 +2937,9 @@ third-party/chromium/LICENSE.
 - fallible-streaming-iterator@0.1.9: Copyright (c) 2016 The fallible-streaming-iterator Developers
 - fdeflate@0.3.7
 - find-msvc-tools@0.1.13: Copyright (c) 2014 Alex Crichton
-- flate2@1.1.10: Copyright (c) 2014-2026 Alex Crichton
+- flate2@1.1.11: Copyright (c) 2014-2026 Alex Crichton
 - form_urlencoded@1.2.3: Copyright (c) 2013-2016 The rust-url developers
-- fs4@1.1.0: Copyright (c) 2015 The Rust Project Developers
+- fs4@1.1.1: Copyright (c) 2015 The Rust Project Developers
 - futures-channel@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
 - futures-core@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
 - futures-executor@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
@@ -2951,7 +2951,7 @@ third-party/chromium/LICENSE.
 - futures@0.3.34: Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
 - generic-array@0.14.7: Copyright (c) 2015 Bartłomiej Kamiński
 - getrandom@0.2.17: Copyright (c) 2018-2024 The rust-random Project Developers; Copyright (c) 2014 The Rust Project Developers
-- getrandom@0.4.3: Copyright (c) 2018-2026 The rust-random Project Developers; Copyright (c) 2014 The Rust Project Developers
+- getrandom@0.4.4: Copyright (c) 2018-2026 The rust-random Project Developers; Copyright (c) 2014 The Rust Project Developers
 - github-markdown-css@5.9.0: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - globals@15.15.0: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - globset@0.4.18: Copyright (c) 2015 Andrew Gallant
@@ -2965,8 +2965,8 @@ third-party/chromium/LICENSE.
 - httparse@1.10.1: Copyright (c) 2015-2025 Sean McArthur
 - httpdate@1.0.3: Copyright (c) 2016 Pyfisch
 - hybrid-array@0.4.15: Copyright (c) 2022-2026 The RustCrypto Project Developers
-- hyper-util@0.1.21: Copyright (c) 2023-2025 Sean McArthur
-- hyper@1.11.1: Copyright (c) 2014-2026 Sean McArthur
+- hyper-util@0.1.22: Copyright (c) 2023-2025 Sean McArthur
+- hyper@1.13.1: Copyright (c) 2014-2026 Sean McArthur
 - iconv-lite@0.6.3: Copyright (c) 2011 Alexander Shtuchkin
 - ident_case@1.0.1
 - idna@1.1.0: Copyright (c) 2013-2025 The rust-url developers
@@ -2975,11 +2975,11 @@ third-party/chromium/LICENSE.
 - image@0.25.10
 - indexmap@2.14.2: Copyright (c) 2016--2017
 - inout@0.1.4: Copyright (c) 2022 The RustCrypto Project Developers; Copyright (c) 2022 Artyom Pavlov
-- ipnet@2.12.2: Copyright 2017 Juniper Networks, Inc.
+- ipnet@2.12.3: Copyright 2017 Juniper Networks, Inc.
 - is_terminal_polyfill@1.70.2: Copyright (c) Individual contributors
 - itoa@1.0.18
 - jiff-core@1.1.1: Copyright (c) 2015 Andrew Gallant
-- jiff-tzdb@0.1.9: Copyright (c) 2015 Andrew Gallant
+- jiff-tzdb@0.1.10: Copyright (c) 2015 Andrew Gallant
 - jiff@1.1.1: Copyright (c) 2015 Andrew Gallant
 - katex@0.18.9: Copyright (c) 2013-2020 Khan Academy and other contributors
 - khroma@2.1.0: Copyright (c) 2019-present Fabio Spampinato, Andrew Maney
@@ -3004,7 +3004,7 @@ third-party/chromium/LICENSE.
 - mime_guess@2.0.5: Copyright (c) 2015 Austin Bonander
 - miniz_oxide@0.8.9: Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln
 - miniz_oxide@0.9.1: Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln
-- mio@1.2.3: Copyright (c) 2014 Carl Lerche and other MIO contributors
+- mio@1.2.6: Copyright (c) 2014 Carl Lerche and other MIO contributors
 - mlly@1.8.0: Copyright (c) Pooya Parsa <pooya@pi0.io>
 - ms@2.1.3: Copyright (c) 2020 Vercel, Inc.
 - multer@3.1.0: Copyright (c) 2020 Rousan Ali
@@ -3039,19 +3039,19 @@ third-party/chromium/LICENSE.
 - regex-syntax@0.8.11: Copyright (c) 2014 The Rust Project Developers
 - roughjs@4.6.6: Copyright (c) 2019 Preet Shihn
 - rusqlite@0.41.1: Copyright (c) 2014 The rusqlite developers
-- rust-embed-impl@8.12.0: Copyright (c) 2018 pyros2097
-- rust-embed-utils@8.12.0: Copyright (c) 2018 pyros2097
-- rust-embed@8.12.0: Copyright (c) 2018 pyros2097
+- rust-embed-impl@8.14.0: Copyright (c) 2018 pyros2097
+- rust-embed-utils@8.14.0: Copyright (c) 2018 pyros2097
+- rust-embed@8.14.0: Copyright (c) 2018 pyros2097
 - rustc_version@0.4.1: Copyright (c) 2016 The Rust Project Developers
 - rustix@1.1.7
-- rustls-native-certs@0.8.4: Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
+- rustls-native-certs@0.8.5: Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
 - rustls-pki-types@1.15.1: Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
-- rustls@0.23.46: Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
+- rustls@0.23.49: Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
 - rustversion@1.0.23
 - safer-buffer@2.1.2: Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
 - same-file@1.0.6: Copyright (c) 2017 Andrew Gallant
-- schemars@1.2.2: Copyright (c) 2019 Graham Esau
-- schemars_derive@1.2.2: Copyright (c) 2019 Graham Esau
+- schemars@1.2.3: Copyright (c) 2019 Graham Esau
+- schemars_derive@1.2.3: Copyright (c) 2019 Graham Esau
 - scopeguard@1.2.0: Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
 - security-framework-sys@2.17.0: Copyright (c) 2015 Steven Fackler
 - security-framework@3.7.0: Copyright (c) 2015 Steven Fackler
@@ -3063,7 +3063,7 @@ third-party/chromium/LICENSE.
 - serde_json@1.0.157
 - serde_path_to_error@0.1.20
 - serde_urlencoded@0.7.1: Copyright (c) 2016 Anthony Ramine
-- sha2@0.11.0: Copyright (c) 2016-2026 The RustCrypto Project Developers; Copyright (c) 2016 Artyom Pavlov; Copyright (c) 2009-2013 Mozilla Foundation; Copyright (c) 2006-2009 Graydon Hoare
+- sha2@0.11.3: Copyright (c) 2016-2026 The RustCrypto Project Developers; Copyright (c) 2016 Artyom Pavlov; Copyright (c) 2009-2013 Mozilla Foundation; Copyright (c) 2006-2009 Graydon Hoare
 - sharded-slab@0.1.7: Copyright (c) 2019 Eliza Weisman
 - shlex@2.0.1: Copyright (c) 2015 Nicholas Allegra (comex).
 - signal-hook-registry@1.4.8: Copyright (c) 2017 tokio-jsonrpc developers
@@ -3079,7 +3079,7 @@ third-party/chromium/LICENSE.
 - strsim@0.11.1: Copyright (c) 2015 Danny Guo; Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>; Copyright (c) 2018 Akash Kurdekar
 - stylis@4.3.6: Copyright (c) 2016-present Sultan Tarimo
 - syn@2.0.119
-- syn@3.0.6
+- syn@3.0.10
 - synstructure@0.14.0: Copyright 2016 Nika Layzell
 - thiserror-impl@2.0.21
 - thiserror@2.0.21
@@ -3089,16 +3089,16 @@ third-party/chromium/LICENSE.
 - tokio-macros@2.7.2: Copyright (c) 2019 Yoshua Wuyts; Copyright (c) Tokio Contributors
 - tokio-rustls@0.26.6: Copyright (c) 2017 quininer kel
 - tokio-stream@0.1.19: Copyright (c) Tokio Contributors
-- tokio-util@0.7.19: Copyright (c) Tokio Contributors
-- tokio@1.53.3: Copyright (c) Tokio Contributors
+- tokio-util@0.7.20: Copyright (c) Tokio Contributors
+- tokio@1.55.0: Copyright (c) Tokio Contributors
 - tower-layer@0.3.3: Copyright (c) 2019 Tower Contributors
 - tower-service@0.3.3: Copyright (c) 2019 Tower Contributors
 - tower@0.5.3: Copyright (c) 2019 Tower Contributors
-- tracing-attributes@0.1.31: Copyright (c) 2019 Tokio Contributors
+- tracing-attributes@0.1.32: Copyright (c) 2019 Tokio Contributors
 - tracing-core@0.1.36: Copyright (c) 2019 Tokio Contributors
 - tracing-log@0.2.0: Copyright (c) 2019 Tokio Contributors
-- tracing-subscriber@0.3.23: Copyright (c) 2019 Tokio Contributors
-- tracing@0.1.44: Copyright (c) 2019 Tokio Contributors
+- tracing-subscriber@0.3.24: Copyright (c) 2019 Tokio Contributors
+- tracing@0.1.45: Copyright (c) 2019 Tokio Contributors
 - try-lock@0.2.5: Copyright (c) 2018-2023 Sean McArthur; Copyright (c) 2016 Alex Crichton
 - ts-dedent@2.2.0: Copyright (c) 2018 Tamino Martinius
 - typenum@1.20.1: Copyright (c) 2014 Paho Lurie-Gregg
@@ -3109,14 +3109,14 @@ third-party/chromium/LICENSE.
 - universal-hash@0.5.1: Copyright (c) 2019-2020 RustCrypto Developers
 - url@2.5.9: Copyright (c) 2013-2025 The rust-url developers
 - utf8parse@0.2.2: Copyright (c) 2016 Joe Wilm
-- uuid@1.26.1: Copyright (c) 2014 The Rust Project Developers; Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
+- uuid@1.29.3: Copyright (c) 2014 The Rust Project Developers; Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
 - uuid@14.0.0: Copyright (c) 2010-2020 Robert Kieffer and other contributors
 - vcpkg@0.2.15: Copyright (c) 2017 Jim McGrath
 - version_check@0.9.5: Copyright (c) 2017-2018 Sergio Benitez
 - vscode-uri@3.1.0: Copyright (c) Microsoft
-- walkdir@2.5.0: Copyright (c) 2015 Andrew Gallant
-- want@0.3.1: Copyright (c) 2018-2019 Sean McArthur
-- zeroize@1.9.0: Copyright (c) 2018-2026 The RustCrypto Project Developers
+- walkdir@2.5.1: Copyright (c) 2015 Andrew Gallant
+- want@0.3.2: Copyright (c) 2018-2019 Sean McArthur
+- zeroize@1.9.2: Copyright (c) 2018-2026 The RustCrypto Project Developers
 - zmij@1.0.23
 - zune-core@0.5.3: Copyright (c) zune-image developers
 - zune-jpeg@0.5.15: Copyright (c) zune-image developers
@@ -4568,11 +4568,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 - aho-corasick@1.1.5
 - globset@0.4.18
 - jiff-core@1.1.1
-- jiff-tzdb@0.1.9
+- jiff-tzdb@0.1.10
 - jiff@1.1.1
 - memchr@2.8.3
 - same-file@1.0.6
-- walkdir@2.5.0
+- walkdir@2.5.1
 
 ```text
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -5239,11 +5239,11 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 - byteorder-lite@0.1.0
 - globset@0.4.18
 - jiff-core@1.1.1
-- jiff-tzdb@0.1.9
+- jiff-tzdb@0.1.10
 - jiff@1.1.1
 - memchr@2.8.3
 - same-file@1.0.6
-- walkdir@2.5.0
+- walkdir@2.5.1
 
 ```text
 This is free and unencumbered software released into the public domain.
@@ -5305,24 +5305,24 @@ For more information, please refer to <http://unlicense.org>
 
 ### 63. Unicode License v3
 
-- icu_collections@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_locale_core@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_normalizer@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_normalizer_data@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_properties@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_properties_data@2.3.0: Copyright © 2020-2024 Unicode, Inc.
-- icu_provider@2.3.1: Copyright © 2020-2024 Unicode, Inc.
+- icu_collections@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_locale_core@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_normalizer@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_normalizer_data@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_properties@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_properties_data@2.4.0: Copyright © 2020-2024 Unicode, Inc.
+- icu_provider@2.4.0: Copyright © 2020-2024 Unicode, Inc.
 - litemap@0.8.3: Copyright © 2020-2024 Unicode, Inc.
 - potential_utf@0.1.6: Copyright © 2020-2024 Unicode, Inc.
-- tinystr@0.8.4: Copyright © 2020-2024 Unicode, Inc.
+- tinystr@0.8.5: Copyright © 2020-2024 Unicode, Inc.
 - writeable@0.6.4: Copyright © 2020-2024 Unicode, Inc.
 - yoke-derive@0.8.4: Copyright © 2020-2024 Unicode, Inc.
-- yoke@0.8.3: Copyright © 2020-2024 Unicode, Inc.
+- yoke@0.8.4: Copyright © 2020-2024 Unicode, Inc.
 - zerofrom-derive@0.1.8: Copyright © 2020-2024 Unicode, Inc.
 - zerofrom@0.1.8: Copyright © 2020-2024 Unicode, Inc.
 - zerotrie@0.2.5: Copyright © 2020-2024 Unicode, Inc.
-- zerovec-derive@0.11.6: Copyright © 2020-2024 Unicode, Inc.
-- zerovec@0.11.8: Copyright © 2020-2024 Unicode, Inc.
+- zerovec-derive@0.11.7: Copyright © 2020-2024 Unicode, Inc.
+- zerovec@0.11.9: Copyright © 2020-2024 Unicode, Inc.
 
 ```text
 UNICODE LICENSE V3

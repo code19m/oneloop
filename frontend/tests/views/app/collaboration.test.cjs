@@ -191,7 +191,7 @@ test('the comment box is one line with its buttons beside it, and they go under 
 test('canonical task refresh preserves the open property picker', () => {
  let facade;
  const t=boot((_D,w)=>{w.OneloopCollaboration={bind(_app,value){facade=value;return {beforeRender(){},mount(){}};}};});
- const trigger=t.d.querySelector('[aria-label="Assignees"]');t.A.popMulti({currentTarget:trigger,preventDefault(){},stopPropagation(){}},'tpAssign');const option=t.d.querySelector('.pop-opt.multi');option.focus();facade.canonicalTask();assert(t.d.querySelector('.pop'),'canonical refresh keeps the open assignee picker');
+ const trigger=t.d.querySelector('[data-filter-key="tpAssign"]');t.A.popMulti({currentTarget:trigger,preventDefault(){},stopPropagation(){}},'tpAssign');const option=t.d.querySelector('.pop-opt.multi');option.focus();facade.canonicalTask();assert(t.d.querySelector('.pop'),'canonical refresh keeps the open assignee picker');
 });
 
 test('a person who is not a project member cannot comment', () => {
@@ -326,17 +326,16 @@ test('Escape on a reply leaves focus in the emptied box at the foot, and Cancel 
  assert.equal(t.d.activeElement,t.d.querySelector('[data-comment="c1"] .comment-menu-button'));
 });
 
-test('a reply\'s quote is named after the comment it leads to and described by its first line, cut short, and the picture beside a bubble is hidden from screen readers', () => {
+test('a reply\'s quote is named after the comment it leads to and its first line, cut short, and the picture beside a bubble is hidden from screen readers', () => {
  const first='Long opening line '.repeat(20).trim();
  const t=boot(D=>{D.tasks.find(x=>x.id==='BIR-079').comments=[
   {id:'question',who:'robin',ts:1000,text:`${first}\nA second line`,mentions:[]},
   {id:'answer',who:'blairq',ts:2000,text:'The answer',mentions:[],parentId:'question',replyToId:'question'},
  ];});
- const quote=t.d.querySelector('[data-comment="answer"] .reply-reference'),description=t.d.getElementById(quote.getAttribute('aria-describedby'));
- assert.equal(quote.getAttribute('aria-label'),`Go to ${t.D.users.find(u=>u.id==='robin').name}'s comment`);
- assert(quote.contains(description));assert.equal(description.textContent,first.slice(0,120)+'…');
+ const quote=t.d.querySelector('[data-comment="answer"] .reply-reference'),shown=`${t.D.users.find(u=>u.id==='robin').name} ${first.slice(0,120)}…`;
+ assert.equal(quote.textContent,shown);assert.equal(quote.getAttribute('aria-label').replace(': ',' '),`Go to comment by ${shown}`);
  const row=t.d.querySelector('[data-comment="answer"]').closest('.comment-row');
- assert.equal(row.querySelector('.avatar').closest('[aria-hidden="true"]')?.parentElement,row);
+ assert.equal(row.querySelector('.comment-avatar:has(.avatar)').getAttribute('aria-hidden'),'true');
 });
 
 test('comments shown only as context sit above Load older comments, until those between are read', async () => {
@@ -394,7 +393,7 @@ test('a folded text stays at the link that has the focus, also while another win
   D.tasks.find(x=>x.id==='BIR-079').comments=[{id:'c1',who:'taylorwu',ts:Date.now(),text:'BIR-064 and BIR-060'}];
  });
  const text=t.d.querySelector('.comment-body-content'),[first,second]=text.querySelectorAll('a'),reach=link=>{link.focus();text.scrollTop=300;};
- for(const [next,to,scrolled] of [['another link in it',second,300],['the text',text,0],['what follows',t.d.querySelector('.description-toggle'),0]]){reach(first);to.focus();assert.equal(text.scrollTop,scrolled,next);}
+ for(const [next,to,scrolled] of [['another link in it',second,300],['the text',text,0],['what follows',t.d.querySelector('.comment-reading .description-toggle'),0]]){reach(first);to.focus();assert.equal(text.scrollTop,scrolled,next);}
  reach(first);first.dispatchEvent(new t.w.FocusEvent('focusout',{bubbles:true}));assert.equal(text.scrollTop,300,'another window');
  t.A.refreshTaskActivity('BIR-079',{comments:true});t.module('views/app/collaboration.js').sizeCommentBodies();assert.equal(text.scrollTop,300,'its size is measured again');
 });

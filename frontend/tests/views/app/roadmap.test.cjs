@@ -570,8 +570,10 @@ test('focus without a press shows a task\'s card, a press opens the task, and a 
 test('an epic\'s box holds its work; its header names it, gives its dates when it has an end date and its progress, and opens its drawer', () => {
   const { d, A } = boot('roadmap/p1?scale=months', { actions: true });
   const header = id => d.querySelector(`.rt-epic-label[data-epic="${id}"]`);
-  assert.equal(header('e5').textContent, 'Polish reader & librarian apps63/67');
-  assert.equal(header('e6').textContent, 'Reader app buildAug 22 – Sep 3021/34');
+  const texts = (id, spoken) => [...header(id).children].filter(el => spoken ? el.getAttribute('aria-hidden') !== 'true' : !el.matches('.sr-only')).map(el => el.textContent).filter(Boolean);
+  assert.deepEqual(texts('e5'), ['Polish reader & librarian apps', '63/67']);
+  assert.deepEqual(texts('e6'), ['Reader app build', 'Aug 22 – Sep 30', '21/34']);
+  assert.deepEqual(texts('e6', true), ['Epic', 'Reader app build', 'Aug 22 – Sep 30', '21 of 34 tasks done'], 'what a screen reader says');
   assert.equal(header('e6').querySelector('.rt-epic-prog i').style.width, '62%');
   const box = header('e6').closest('.rt-epic'), bar = mark(d, 'BIR-072'), left = parseFloat(box.style.left);
   assert(parseFloat(bar.style.left) > left && parseFloat(bar.style.left) + parseFloat(bar.style.width) < left + parseFloat(box.style.width), 'its tasks lie in its box');
@@ -603,7 +605,7 @@ test('a done epic\'s box has a green edge and its header a check', () => {
   const header = d.querySelector('.rt-epic-label[data-epic="e8"]');
   assert(header.closest('.rt-epic').classList.contains('rt-epic-done'));
   assert(header.querySelector('svg'));
-  assert.match(header.getAttribute('aria-label'), /12 of 12 tasks done, complete$/);
+  assert.match(header.textContent, /12 of 12 tasks done, complete$/);
 });
 
 test('focus on an epic\'s header shows its card', async () => {
