@@ -55,11 +55,12 @@ export const ago = (ts) => {
   return Math.round(m / 1440) + 'd ago';
 };
 
+/** The first letter of a name, in place of a picture. The style sheet draws it, so that it stays out of the text of a button and of its name. */
+export const initialHtml = (name, style = '') => `<span class="avatar" data-initial="${esc(name.trim()[0]?.toUpperCase() || '?')}" aria-hidden="true"${style ? ` style="${style}"` : ''}></span>`;
 export const avatarHtml = (uid, size) => {
   const u = userById(uid), sz = size || 18;
   if (u && u.avatar) return `<img class="avatar" src="${esc(u.avatar)}" style="width:${sz}px;height:${sz}px;object-fit:cover" alt="">`;
-  const initial=(u?.name||u?.username||uid||'?').trim()[0]||'?';
-  return `<span class="avatar" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz * 0.55)}px">${esc(initial.toUpperCase())}</span>`;
+  return initialHtml(u?.name || u?.username || uid || '?', `width:${sz}px;height:${sz}px;font-size:${Math.round(sz * 0.55)}px`);
 };
 export const STATUS = Object.fromEntries(['planning', 'progress', 'review', 'done'].map((status) => [status, statusLabel(status)]));
 export const stIcon = (state) => I['st_' + state] || '';

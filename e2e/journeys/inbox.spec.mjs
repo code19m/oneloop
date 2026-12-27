@@ -18,7 +18,7 @@ test('two signed-in clients receive Inbox creation and read updates over live ev
     await expect(firstRow).toBeVisible();
     await expect(secondRow).toBeVisible();
     await expect(firstRow).toHaveClass(/unread/);
-    await secondRow.getByRole('button', { name: 'Mark notification read', exact: true }).click();
+    await secondRow.getByRole('button', { name: 'Mark read', exact: true }).click();
     await expect(firstRow).toHaveClass(/\bread\b/);
     await expect(secondRow).toHaveClass(/\bread\b/);
   } finally {

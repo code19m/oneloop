@@ -7,11 +7,26 @@ for (const theme of ['light', 'dark']) {
     page.setDefaultTimeout(10_000);
     // The Board and the task page are scanned with a blocked task. Its page also has times in
     // stages, and a chat: someone else's comment and the owner's reply to it.
-    const chatTask = instance.projects[0].task;
+    const { project, track, task: chatTask } = instance.projects[0];
     for (const event of ['Plan started', 'Build started']) await command(instance.api, 'task.event.log', { taskId: chatTask.id, event, note: 'From the brief' });
+    // As if each event had taken a while: a stage shows its time from a minute on.
+    await page.route('**/api/tasks/*/activity', route => fulfillChanged(route, async response => {
+      const { visits } = await response.json();
+      for (const { entries } of visits) for (const entry of entries) if (entry.event) entry.minutes = { work: 90, waiting: 0, noActivity: 0 };
+      return { response, json: { visits } };
+    }));
     await command(instance.api, 'task.block', { taskId: chatTask.id, reason: 'Waiting for the API', mentions: [] }, chatTask.revision);
-    const [question] = (await command(instance.writer, 'discussion.comment.create', { taskId: chatTask.id, content: 'Which API do we call?', mentions: [] })).entities;
+    // The question mentions the owner, whose Inbox lists it.
+    const [question] = (await command(instance.writer, 'discussion.comment.create', { taskId: chatTask.id, content: '@Smoke Owner Which API do we call?', mentions: [{ kind: 'user', userId: instance.identity.user.id, startOffset: 0, endOffset: 12, label: '@Smoke Owner' }] })).entities;
     await command(instance.api, 'discussion.comment.create', { taskId: chatTask.id, content: 'The new one.', replyToId: question.id, mentions: [] });
+    // The Roadmap has more work in progress than it shows as bars, some of it late, and milestones
+    // alone and too close for a card each.
+    const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    for (const [index, offset] of [-2, 5, 9, 13, 17].entries()) {
+      const [made] = (await command(instance.api, 'task.create', { projectId: project.id, trackId: track.id, title: `Roadmap work ${index + 1}`, deadline: day(offset) })).entities;
+      await command(instance.api, 'task.move', { taskId: made.id, status: 'in_progress' }, made.revision);
+    }
+    for (const [title, offset] of [['Beta', 3], ['Launch', 40], ['Launch party', 41]]) await command(instance.api, 'milestone.create', { projectId: project.id, title, milestoneDate: day(offset) });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await useTheme(page, theme);
     await page.goto(instance.url);
@@ -43,7 +58,12 @@ for (const theme of ['light', 'dark']) {
     for (const route of ['roadmap', `task/${chatTask.taskKey}`, 'knowledge', 'inbox', 'settings']) {
       await page.evaluate(value => { location.hash = `#/${value}`; }, route);
       await expect.poll(() => page.evaluate(() => App.context().view)).toBe(route.startsWith('task/') ? 'task' : route);
-      if (route.startsWith('task/')) await expect(page.locator('.task-block')).toBeVisible();
+      if (route.startsWith('task/')) {
+        await expect(page.locator('.task-block')).toBeVisible();
+        await expect(page.locator('.stage-lane')).toHaveText([/Plan\s*1h 30m/, /Build\s*1h 30m/]);
+      }
+      if (route === 'roadmap') for (const mark of ['.rt-stat-late', '.rt-more', '[data-milestone]', '[data-milestones]']) await expect(page.locator(mark)).not.toHaveCount(0);
+      if (route === 'inbox') await expect(page.getByRole('button', { name: 'Mark read', exact: true })).toBeVisible();
       await scan(page, route);
       if (!route.startsWith('task/')) continue;
       await page.getByRole('button', { name: 'Log event' }).click();

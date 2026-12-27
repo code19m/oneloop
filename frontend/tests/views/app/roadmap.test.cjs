@@ -440,7 +440,7 @@ test('"+N in progress" counts the work the Roadmap doesn\'t load too, reads it, 
   } });
   // Web Apps' epic has 9 in progress; two show as bars, beside one in review.
   const more = lane(t.d, 't2').querySelector('.rt-more');
-  assert.deepEqual([more.textContent, more.getAttribute('aria-label')], ['+7 in progress', '7 more in progress']);
+  assert.deepEqual([more.textContent, more.getAttribute('aria-label')], ['+7 in progress', null]);
   more.click();
   const list = t.d.getElementById('roadmap-list');
   assert.equal(list.querySelector('.rt-pop-note').textContent, 'Loading…');
@@ -570,8 +570,10 @@ test('focus without a press shows a task\'s card, a press opens the task, and a 
 test('an epic\'s box holds its work; its header names it, gives its dates when it has an end date and its progress, and opens its drawer', () => {
   const { d, A } = boot('roadmap/p1?scale=months', { actions: true });
   const header = id => d.querySelector(`.rt-epic-label[data-epic="${id}"]`);
-  assert.equal(header('e5').textContent, 'Polish reader & librarian apps63/67');
-  assert.equal(header('e6').textContent, 'Reader app buildAug 22 – Sep 3021/34');
+  const texts = (id, spoken) => [...header(id).children].filter(el => spoken ? el.getAttribute('aria-hidden') !== 'true' : !el.matches('.sr-only')).map(el => el.textContent).filter(Boolean);
+  assert.deepEqual(texts('e5'), ['Polish reader & librarian apps', '63/67']);
+  assert.deepEqual(texts('e6'), ['Reader app build', 'Aug 22 – Sep 30', '21/34']);
+  assert.deepEqual(texts('e6', true), ['Epic', 'Reader app build', 'Aug 22 – Sep 30', '21 of 34 tasks done'], 'what a screen reader says');
   assert.equal(header('e6').querySelector('.rt-epic-prog i').style.width, '62%');
   const box = header('e6').closest('.rt-epic'), bar = mark(d, 'BIR-072'), left = parseFloat(box.style.left);
   assert(parseFloat(bar.style.left) > left && parseFloat(bar.style.left) + parseFloat(bar.style.width) < left + parseFloat(box.style.width), 'its tasks lie in its box');
@@ -603,7 +605,7 @@ test('a done epic\'s box has a green edge and its header a check', () => {
   const header = d.querySelector('.rt-epic-label[data-epic="e8"]');
   assert(header.closest('.rt-epic').classList.contains('rt-epic-done'));
   assert(header.querySelector('svg'));
-  assert.match(header.getAttribute('aria-label'), /12 of 12 tasks done, complete$/);
+  assert.match(header.textContent, /12 of 12 tasks done, complete$/);
 });
 
 test('focus on an epic\'s header shows its card', async () => {
@@ -617,7 +619,7 @@ test('focus on an epic\'s header shows its card', async () => {
 test('Overdue N shows only when tasks are late, and each press focuses the next late task, longest overdue first, with its card', async () => {
   const { w, d, A } = boot();
   const button = d.querySelector('.rt-stat-late');
-  assert.equal(button.textContent, 'Overdue4');
+  assert.equal(button.textContent, 'Overdue 4');
   const shown = [];
   for (let press = 0; press < 5; press++) { A.focusOverdue(); await nextFrame(w); shown.push([d.activeElement.dataset.task, !!d.getElementById('task-tooltip')]); }
   assert.deepEqual(shown, [['BIR-080', true], ['BIR-066', true], ['BIR-064', true], ['BIR-072', true], ['BIR-080', true]]);
@@ -1268,7 +1270,7 @@ test('milestones too close for two cards share one, which lists them on focus, a
   const t = boot('roadmap/p1?scale=months', { prepare: D => { D.milestones.push({ id: 'm3', projectId: 'p1', date: '2026-10-23', name: 'Release', desc: '', revision: 1 }); } });
   const shared = t.d.querySelector('.rt-cards [data-milestones]');
   assert.equal(shared.dataset.milestones, 'm2 m3');
-  assert.equal(shared.getAttribute('aria-label'), '2 milestones: Reading festival, Oct 22 · 24d away; Release, Oct 23 · 25d away');
+  assert.equal(shared.getAttribute('aria-label'), '2 milestones, Oct 22 – Oct 23: Reading festival, Oct 22 · 24d away; Release, Oct 23 · 25d away');
   assert.equal(t.d.querySelectorAll('.goal-connector').length, 3, 'each keeps its line');
   const boxes = [...t.d.querySelectorAll('.rt-cards .ms-label:not(.rt-cut)')].map(card => [parseFloat(card.style.left), parseFloat(card.style.left) + parseFloat(card.style.width)]).sort((a, b) => a[0] - b[0]);
   for (let index = 1; index < boxes.length; index++) assert(boxes[index - 1][1] + 8 <= boxes[index][0], JSON.stringify(boxes));

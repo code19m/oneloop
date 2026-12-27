@@ -168,7 +168,7 @@ function goalCards(goals, ppd) {
     return {
       ids: run.map((goal) => goal.m.id).join(' '), goals: run, past: run.every((goal) => goal.past), name, dateLabel, count,
       width: cardWidth(name, dateLabel), pole: POLE, compact: COMPACT + CARD_GAP + textWidth(count, '600 12px'), at: (first.at + last.at) / 2,
-      label: `${name}: ${run.map((goal) => `${goal.name}, ${goal.dateLabel}`).join('; ')}`,
+      label: `${name}, ${dateLabel}: ${run.map((goal) => `${goal.name}, ${goal.dateLabel}`).join('; ')}`,
     };
   };
   let runs = goals.map((goal) => [goal]), cards = runs.map(card);
@@ -188,7 +188,7 @@ function cardsHtml(cards, ppd) {
   return cards.map((card) => {
     const x = dayX(card.at, ppd), group = card.goals.length > 1;
     return `<button type="button" class="ms-label rt-card${card.past ? ' past' : ''}${group ? ' rt-card-group' : ''}" ${group ? `data-milestones="${esc(card.ids)}"${canRoadmap() ? ' aria-haspopup="menu" aria-expanded="false"' : ''}` : `data-milestone="${esc(card.ids)}"`} data-flag="${esc(numbers(x, card.width, card.pole, card.compact))}" aria-label="${esc(card.label)}" style="left:${cardLeft(card, ppd)}px;top:${CARD_TOP}px;width:${card.width}px" ${UIAction('milestoneClick', UIAction.event, card.ids)} ${UIAction.on('mouseenter', 'milestoneHover', UIAction.event, card.ids)} ${UIAction.on('mouseleave', 'epicLeave')} ${UIAction.on('focus', 'milestoneHover', UIAction.event, card.ids, true)} ${UIAction.on('blur', 'epicLeave')} ${UIAction.on('keydown', 'roadmapTipKey', UIAction.event)}>
-      ${I.diamond}${group ? `<span class="goal-count" aria-hidden="true">${esc(card.count)}</span>` : ''}<span class="txt"><span class="goal-name">${esc(card.name)}</span><span class="goal-date">${esc(card.dateLabel)}</span></span></button>`;
+      ${I.diamond}${group ? `<span class="goal-count" aria-hidden="true">${esc(card.count)}</span>` : ''}<span class="txt"><span class="goal-name">${esc(card.name)}</span> <span class="goal-date">${esc(card.dateLabel)}</span></span></button>`;
   }).join('');
 }
 
@@ -440,7 +440,7 @@ let overdueShown = null, overdueWaiting = null;
 /** The Roadmap's one figure: what is overdue, when anything is. Each track's head says what it has in progress. */
 function roadmapStatsHtml() {
   const late = roadmapLanes()?.overdue ?? 0;
-  return `<span class="roadmap-structure-stats">${late ? `<button type="button" class="roadmap-stat rt-stat-late" aria-label="${esc(`Overdue: ${late} ${late === 1 ? 'task' : 'tasks'}. Show ${late === 1 ? 'it' : 'the next one'}`)}" ${UIAction('focusOverdue')}><span>Overdue</span><strong>${late}</strong></button>` : ''}</span>`;
+  return `<span class="roadmap-structure-stats">${late ? `<button type="button" class="roadmap-stat rt-stat-late" aria-label="${esc(`Overdue: ${late} ${late === 1 ? 'task' : 'tasks'}. Show ${late === 1 ? 'it' : 'the next one'}`)}" ${UIAction('focusOverdue')}><span>Overdue</span> <strong>${late}</strong></button>` : ''}</span>`;
 }
 
 /** The Roadmap's page header: what is overdue, the scale, Today and the add buttons. */

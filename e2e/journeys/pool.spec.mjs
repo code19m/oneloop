@@ -202,7 +202,7 @@ test('Use latest during an Enter promotion refreshes source text and keeps the c
   await title.fill('My draft title');
   await description.fill('My draft description');
   await modal(page).locator('.date-text').fill('2026-12-18');
-  await modal(page).getByRole('button', { name: 'Assignees', exact: true }).click();
+  await modal(page).getByRole('button', { name: 'Assignees Unassigned', exact: true }).click();
   await page.locator('.pop-opt').filter({ hasText: instance.identity.user.displayName }).click();
   await page.keyboard.press('Escape');
   const attempts = writes(page, 'pool.promote');

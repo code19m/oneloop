@@ -188,6 +188,7 @@ a { color: var(--accent); text-decoration: none; }
 .switcher { position: relative; }
 .switcher-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; background: var(--glass-2); border: 1px solid rgb(var(--tone-rgb) / 0.06); border-radius: var(--radius-sm); }
 .avatar { width: 18px; height: 18px; border-radius: 5px; background: var(--glass-3); display: flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600; color: var(--accent); }
+.avatar[data-initial]::before { content: attr(data-initial); }
 
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: var(--radius-sm); color: var(--ink-soft); font-size: var(--text-ui); cursor: pointer; transition: background 0.14s var(--ease-out), color 0.14s var(--ease-out);  min-height: 36px; border: 0; background: transparent; font-family: var(--font-sans); text-align: left; width: 100%;}
@@ -541,10 +542,12 @@ select:focus-visible, input:focus-visible, textarea:focus-visible {
 .rt-epic-label:hover .rt-epic-title, .rt-epic-label:focus-visible .rt-epic-title { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 .rt-epic-label svg { width: 12px; height: 12px; color: var(--ok); }
 /* Where it doesn't fit, the header drops its dates and bar. With the box off screen, a compact header at the edge points to it. */
-.rt-epic-short .rt-epic-dates, .rt-epic-short .rt-epic-prog { display: none; }
+.rt-epic-short .rt-epic-prog { display: none; }
+/* Screen readers still hear the dates. */
+.rt-epic-short .rt-epic-dates { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rt-epic-label[data-side] { padding: 0 6px; box-shadow: inset 0 0 0 1px var(--rt-hairline); }
-.rt-epic-label[data-side="before"]::before { content: '←'; font-size: var(--text-xs); color: var(--ink-faint); }
-.rt-epic-label[data-side="after"]::after { content: '→'; font-size: var(--text-xs); color: var(--ink-faint); }
+.rt-epic-label[data-side="before"]::before { content: '←'; content: '←' / ''; font-size: var(--text-xs); color: var(--ink-faint); }
+.rt-epic-label[data-side="after"]::after { content: '→'; content: '→' / ''; font-size: var(--text-xs); color: var(--ink-faint); }
 
 /* ---------- cards and lists: the same few lines for every task, epic and milestone ---------- */
 .epic-tooltip { position: fixed; z-index: 94; width: 340px; max-width: calc(100vw - 16px); max-height: min(420px, calc(100dvh - 16px)); overflow: auto; padding: 16px; border: 1px solid var(--rt-hairline); border-radius: var(--rt-radius); background: var(--rt-surface); box-shadow: var(--shadow-modal); color: var(--ink); overflow-wrap: anywhere; }

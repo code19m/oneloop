@@ -305,13 +305,16 @@ async fn fetch(url: &Url) -> AppResult<(Vec<u8>, Duration)> {
         }
     }
     let stream = connected.ok_or_else(|| refused("could not be reached"))?;
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|error| AppError::internal(format!("TLS setup failed: {error}")))?
-    .with_root_certificates(trust_roots()?)
-    .with_no_client_auth();
+    #[expect(
+        deprecated,
+        reason = "ring has no post-quantum key exchange, which public documents don't need"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .map_err(|error| AppError::internal(format!("TLS setup failed: {error}")))?
+        .with_root_certificates(trust_roots()?)
+        .with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let name = rustls::pki_types::ServerName::try_from(host.clone())
         .map_err(|_| refused("has an invalid host name"))?;

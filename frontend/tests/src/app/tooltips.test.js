@@ -11,7 +11,7 @@ const page = `<main>
     <div class="epic" id="epic" data-tip="Payment integration" data-tip-overflow>Payment integration</div>
   </div>
   <button type="button" id="due" aria-describedby="card-context" data-tip="Deadline 2026-12-24">Dec 24</button>
-  <button type="button" id="stage" aria-label="Build, current stage, Work 2h" data-tip="Work 2h">Build 2h</button>
+  <button type="button" id="stage" aria-label="Build 2h, current stage, Work 2h" data-tip="Work 2h">Build 2h</button>
   <time id="time" aria-label="2026-10-05 14:03:22" data-tip="2026-10-05 14:03:22">5m ago</time>
   <b id="name" data-tip="Olivia Owner" data-tip-overflow>Olivia Owner</b>
   <button type="button" id="manage" aria-label="Manage Olivia Owner" data-tip="Olivia Owner" data-tip-overflow="name" data-tip-keyboard>⋮</button>
