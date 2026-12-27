@@ -6,13 +6,6 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- Voice control finds the project switcher, the assignees, the deadline, the
-  comment that a reply quotes, the Inbox's project filter and an epic on the
-  Roadmap by the words that show on them. Screen readers now also say who is
-  assigned and what the deadline and the filter are.
-
 ## [0.1.0-rc.11] - 2026-12-27
 
 The eleventh release candidate. A task's page has a new layout, with the task on
@@ -54,6 +47,10 @@ anywhere on the page to attach them.
 
 - A file that you drag over a task's page and out of the window no longer
   leaves the drop mark on the page.
+- Voice control finds the project switcher, the assignees, the deadline, the
+  comment that a reply quotes, the Inbox's project filter and an epic on the
+  Roadmap by the words that show on them. Screen readers now also say who is
+  assigned and what the deadline and the filter are.
 
 ### Distribution
 
