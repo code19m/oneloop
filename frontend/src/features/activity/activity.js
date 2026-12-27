@@ -301,21 +301,25 @@ export function mountActivity(sizeTexts) {
   const place = feedOnPage()?.parentElement, page = place?.closest('.task-page'), doc = page?.querySelector('.task-doc');
   if (!place || !page || !doc) return;
   const isBeside = () => taskScroller(place) === place, showEnd = () => { place.scrollTop = place.scrollHeight; };
-  let beside = isBeside(), { clientHeight } = place, read = 0;
+  let beside = isBeside(), { clientHeight } = place, read = 0, frame = 0;
   if (beside) showEnd();
   if (typeof ResizeObserver === 'undefined') return;
-  watch = new AbortController();
-  page.addEventListener('scroll', ({ target }) => { const scroller = taskScroller(doc); if (scroller && target === scroller) read = scroller.scrollTop; }, { capture: true, passive: true, signal: watch.signal });
-  const sizes = new ResizeObserver(() => {
-    const turned = beside !== isBeside(); beside = isBeside();
-    if (beside && (turned || place.scrollHeight - clientHeight - place.scrollTop < 2)) showEnd();
+  const { signal } = watch = new AbortController();
+  // Safari scrolls the task to its start as the page turns. Until the page has settled, no scroll is the reader's.
+  page.addEventListener('scroll', ({ target }) => { const scroller = taskScroller(doc); if (scroller && target === scroller && beside === isBeside()) read = scroller.scrollTop; }, { capture: true, passive: true, signal });
+  const settle = () => {
+    cancelAnimationFrame(frame); frame = 0;
+    if (beside !== isBeside()) {
+      beside = !beside; sizeTexts(); if (beside) showEnd();
+      const scroller = taskScroller(doc), focused = document.activeElement; if (scroller) scroller.scrollTop = read;
+      if (page.contains(focused)) UIMotion.scrollInTask(focused);
+    } else if (beside && place.scrollHeight - clientHeight - place.scrollTop < 2) showEnd();
     ({ clientHeight } = place);
-    if (!turned) return;
-    sizeTexts();
-    const scroller = taskScroller(doc), focused = document.activeElement; if (scroller) scroller.scrollTop = read;
-    if (page.contains(focused)) UIMotion.scrollInTask(focused);
-  });
-  sizes.observe(place); watch.signal.addEventListener('abort', () => sizes.disconnect());
+  };
+  window.addEventListener('resize', settle, { signal });
+  // A page can turn with no resize, as when the sidebar opens. Texts can't be sized while sizes are observed, so that waits for the next frame.
+  const sizes = new ResizeObserver(() => { if (beside === isBeside()) settle(); else frame ||= requestAnimationFrame(settle); });
+  sizes.observe(place); signal.addEventListener('abort', () => { cancelAnimationFrame(frame); sizes.disconnect(); });
 }
 
 /**

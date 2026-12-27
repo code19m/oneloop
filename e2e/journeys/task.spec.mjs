@@ -464,7 +464,8 @@ test('a page that turns from two columns into one, and back, shows the same part
 
 test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const { project, epic, task } = instance.projects[0], line = 'A line that a narrow window breaks into two or three, moving the link after it\n', text = `${line.repeat(18)}https://example.com/guide\n${line.repeat(4)}`;
+  // Lines of many lengths: in every font some of them break again when the text gets narrower, which moves the link after them.
+  const { project, epic, task } = instance.projects[0], lines = Array.from({ length: 18 }, (_, i) => `${'moving '.repeat(i + 4)}\n`).join(''), text = `${lines}https://example.com/guide\n${'After it\n'.repeat(4)}`;
   await command(instance.api, 'task.update', { taskId: task.id, description: text }, task.revision);
   await command(instance.api, 'epic.update', { epicId: epic.id, description: text }, epic.revision);
   await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: text, mentions: [] });

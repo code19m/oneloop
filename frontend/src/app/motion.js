@@ -142,7 +142,7 @@ function flash(el) {
 export function taskScroller(el) {
   if (el?.closest('.comment-composer-home')) return null;
   const side = el?.closest('.activity-scroll,.task-doc');
-  return side && getComputedStyle(side).overflowY === 'auto' ? side : el?.closest('.task-page') ?? null;
+  return side && getComputedStyle(side).overflowY !== 'visible' ? side : el?.closest('.task-page') ?? null;
 }
 /** Whether `scroller` shows the end of what is in it. @param {Element} scroller */
 export const atEnd = (scroller) => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 2;

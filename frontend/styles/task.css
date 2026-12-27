@@ -3,7 +3,8 @@
 :is(.task-page,.loading-task) { flex:1;min-height:0;overflow-y:auto;container:page/inline-size; }
 .task-panes { --activity-ground:color-mix(in srgb,var(--surface-raised) 30%,var(--surface-canvas));--activity-card:color-mix(in srgb,var(--surface-raised) 85%,var(--surface-canvas));display:grid;grid-template-columns:minmax(0,1fr) clamp(480px,44cqi,640px);height:100%;min-height:0; }
 :root[data-theme="light"] .task-panes { --activity-ground:var(--surface-raised);--activity-card:var(--surface-canvas); }
-.task-doc { min-width:0;min-height:0;overflow-y:auto;padding:16px 40px 56px; }
+/* Each side keeps the room of its scrollbar, so no text moves when it gets long enough to scroll. Safari has no such gutter under a scrollbar of our own. */
+.task-doc { min-width:0;min-height:0;overflow-y:scroll;padding:16px 40px 56px; }
 .task-layout { container:doc/inline-size;display:flex;flex-direction:column;gap:32px;max-width:760px;margin-inline:auto; }
 .task-save-status { color:var(--ink-muted);font-size:var(--text-sm);white-space:nowrap;flex-shrink:0; }
 .task-save-status:empty { display:none; }
