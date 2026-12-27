@@ -6,6 +6,24 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A task's page has a new layout. The task is on the left and its **Activity**
+  on the right, each scrolling by itself, so the comment box is always in view.
+  In a narrow window the activity is under the task, and **Activity ↓** at the
+  top goes there. Status, track, assignees, epic, deadline and the created date
+  stand under the title, and **Block task** is at the top of the page.
+- A chart over the **Activity** shows when each stage worked, waited and had no
+  activity, and what failed, on one clock. It replaces the strip of boxes.
+- The events of a stage are set in under its row and open and close smoothly,
+  **Expand all** opens every row, and a block has a row of its own with its
+  reason.
+- Files drop anywhere on a task's page, instead of on the attachment section
+  only. Each file is one line, and its **⋯** menu downloads it, deletes it and
+  marks it **Temporary**.
+- A task's deadline shows how far away it is, such as **In 3 days**.
+- Removing a checklist item offers **Undo**, which puts it back in its place.
+
 ## [0.1.0-rc.10] - 2026-12-25
 
 The tenth release candidate. **Search** finds tasks and epics of all your

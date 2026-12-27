@@ -1,45 +1,75 @@
 /* A task's comments read as one chat, in the order they were written, with one active editor. */
-.comment-row { display:flex;align-items:flex-end;gap:8px;min-width:0; }
-.comment-row.is-own { justify-content:flex-end; }
-.comment-avatar { display:flex;flex-shrink:0;margin-bottom:2px; }.comment-avatar>.avatar { border-radius:6px; }
-/* Everyone else's bubble is the comment surface and the person's own is tinted; the corner nearest each side is squared off. */
-.comment-row>.tl-cmt { --comment-surface:color-mix(in srgb,var(--surface-raised) 65%,var(--surface-canvas));--description-blur-surface:var(--comment-surface);min-width:0;max-width:min(85%,720px);margin:0;padding:8px 12px 4px;border-color:color-mix(in srgb,var(--line) 65%,transparent);border-radius:var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);background:var(--comment-surface); }
-.comment-row.is-own>.tl-cmt { --comment-surface:color-mix(in srgb,var(--run) 12%,var(--surface-raised));border-radius:var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg); }
-.comment-row.is-editing>.tl-cmt { flex:1;max-width:none;padding:12px; }
+.activity-feed .comment-row { --node:20px;grid-template-columns:var(--clock) var(--rail) minmax(0,1fr);padding-block:6px; }
+.comment-row>* { position:relative;grid-row:1; }
+.comment-row>.feed-time { padding-top:9px; }
+.comment-avatar { grid-column:2;margin:6px 0 0 -4px;width:24px;height:24px;border-radius:7px;background:var(--activity-ground);box-shadow:0 0 0 3px var(--activity-ground); } .comment-avatar>.avatar { border-radius:7px; }
+/* Everyone else's card starts beside the line, and the person's own is tinted, at the right. */
+.comment-row>.tl-cmt { --comment-surface:var(--activity-card);--description-blur-surface:var(--comment-surface);grid-column:3;justify-self:start;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:0 8px;min-width:min(240px,100%);max-width:calc(100% - 32px);margin:0 0 0 4px;padding:8px 12px 9px;border-color:var(--line-strong);background:var(--comment-surface); }
+.comment-row.is-own>.tl-cmt { --comment-surface:color-mix(in srgb,var(--run) 13%,var(--activity-card));justify-self:end;min-width:0;border-color:transparent; }
+.comment-row.is-editing>.tl-cmt { justify-self:stretch;max-width:none;padding:12px; }
 .comment-row>.tl-cmt.is-reply-target { border-color:color-mix(in srgb,var(--run) 55%,transparent); }
-.cmt-author { display:block;overflow-wrap:anywhere;font-size:var(--text-sm);line-height:1.4;font-weight:500;color:var(--ink-soft); }
+.tl-cmt>:not(.cmt-author,.comment-edited,.comment-actions) { grid-column:1/-1; }
+.cmt-author { grid-area:1/1;overflow-wrap:anywhere;font-size:var(--text-sm);line-height:22px;font-weight:500;color:var(--ink); }
+.comment-edited { grid-area:1/2;font-size:var(--text-xs);color:var(--ink-faint); }
+.is-own .comment-edited { grid-area:auto;justify-self:end;line-height:16px; }
 .comment-reading { display:flex;min-width:0;flex-direction:column;align-items:stretch; }
 .comment-reading .description-preview { min-width:0; }
 .comment-reading.is-collapsed .description-preview::after { content:"";position:absolute;inset:auto 0 0;height:112px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);background:color-mix(in srgb,var(--description-blur-surface,var(--surface-canvas)) 15%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 85%);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 85%);pointer-events:none; }
 /* A long text cuts what passes its box, so a link's focus ring gets room at each side. */
-.comment-reading .comment-body-content { box-sizing:border-box;margin:2px -2px 0;padding-inline:2px;overflow-wrap:anywhere; }
+.comment-reading .comment-body-content { margin:0 -2px;padding-inline:2px;font-size:var(--text-label);line-height:21px; }
 /* A comment has no frame around it, so the cut-off text fades into the card instead of ending at an edge. */
 .comment-reading.is-collapsed:not(:has(a:focus-visible)) .comment-body-content { mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent); }
 .comment-reading .description-toggle { margin-top:6px; }
 /* The comment a reply answers: its author and first line, one press away. */
-.reply-reference { display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;min-width:0;margin:4px 0;padding:4px 8px;border:0;border-left:2px solid var(--run);border-radius:var(--radius-xs);background:var(--fill-hover);color:var(--ink-muted);font:inherit;font-size:var(--text-sm);line-height:1.4;text-align:left;cursor:pointer; }
-.reply-reference>strong { font-weight:500;color:var(--ink-soft); }
+.reply-reference { display:flex;gap:6px;width:100%;min-width:0;margin:2px 0 6px;padding:4px 10px;border:0;border-radius:var(--radius-xs);background:var(--fill-hover);font:inherit;font-size:var(--text-sm);line-height:20px;text-align:left;color:var(--ink-muted);cursor:pointer; }
+.reply-reference>strong { flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--ink-soft); }
 /* The quoted line reads from its own side, as comments do, and is cut at its end; its dir="auto" puts WebKit's ellipsis there too. */
 .reply-reference>span { overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:start; }
 .reply-reference:hover { background:var(--fill-selected); }
-.comment-actions { display:flex;align-items:center;gap:4px;margin-top:2px; }
-.comment-actions .reply-action { min-height:30px;padding:4px 7px;margin-left:-7px;font-size:var(--text-sm);gap:6px;color:var(--ink-muted); }
-.comment-actions .reply-action:hover,.comment-actions .reply-action[aria-pressed=true] { color:var(--ink);background:var(--fill-hover); }
-.comment-actions .act-time { margin-left:auto;padding-left:12px;font-size:var(--text-xs);white-space:nowrap; }
-.comment-actions .comment-menu-button { width:28px;height:28px;min-width:28px;min-height:28px;padding:6px;margin-right:-6px;color:var(--ink-muted);opacity:.7; }
-.tl-cmt:hover .comment-menu-button,.comment-menu-button:focus-visible { opacity:1; }
+/* Its buttons show over its corner, under the pointer or with the focus. */
+.comment-actions { position:absolute;right:6px;top:6px;display:flex;gap:2px;border-radius:var(--radius-xs);background:var(--comment-surface);opacity:0;transition:opacity var(--motion-fast) var(--ease-out); }
+.is-own .comment-actions { top:-14px;right:10px;border:1px solid var(--line-strong);background:var(--activity-card); }
+.tl-cmt:hover>.comment-actions,.comment-actions:is(:focus-within,:has([aria-expanded=true],[aria-pressed=true])) { opacity:1; }
+.comment-actions>.btn.icon { width:26px;height:24px;min-width:0;min-height:0;padding:0;border:0;border-radius:var(--radius-xs);background:none;color:var(--ink-muted); }
+.comment-actions>.btn.icon:is(:hover,[aria-expanded=true],[aria-pressed=true]) { background:var(--fill-hover);color:var(--ink); }
+.comment-actions svg { width:15px;height:15px; }
 .comment-removed { color:var(--ink-muted);font-size:var(--text-label); }
-.task-layout .inline-composer { margin-top:10px; }
-.inline-composer { padding:14px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--surface-canvas); }
-.reply-context { display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;font-size:var(--text-sm);color:var(--ink-muted); }
-.reply-context-main { min-width:0;flex:1;overflow-wrap:anywhere; }.reply-context-main>strong { display:flex;align-items:center;gap:6px;color:var(--ink);font-size:var(--text-label);font-weight:500; }
-.reply-context-quote { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px;color:var(--ink-muted);font-size:var(--text-sm);line-height:1.5;white-space:pre-line; }
-.reply-context>.btn { flex-shrink:0;font-size:var(--text-sm);min-height:28px;padding:3px 7px; }
-/* Above the box at the foot, what a reply answers is marked as it is inside a bubble. */
-.comment-composer-home .reply-context { margin-bottom:8px;padding:6px 6px 6px 10px;border-left:2px solid var(--run);border-radius:var(--radius-xs);background:var(--fill-hover); }
-.inline-composer textarea { min-height:88px; }
-@media(max-width:520px) { .comment-row>.tl-cmt { max-width:92%; }.inline-composer { padding:12px; } }
-@media(pointer:coarse) { .comment-actions .comment-menu-button { width:36px;min-width:36px;min-height:44px;opacity:1; }.comment-actions .reply-action,.reply-reference,.reply-context>.btn { min-height:44px; } }
+
+/* The field is always in view: at the foot of the activity, or of the screen where the activity stands under the task. */
+.comment-composer-home { position:relative;z-index:3;padding:8px var(--pad) 16px; }
+.cmt-new { margin:0; }
+.collaboration-composer textarea { display:block;width:100%;min-height:32px;max-height:160px;padding:6px 8px;resize:none;field-sizing:content;font-size:var(--text-label);line-height:20px; }
+.comment-composer-actions { display:flex;align-items:center;justify-content:flex-end;gap:4px; }
+.comment-box>.cmt-new { display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px;padding:5px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--activity-card); }
+.comment-box>.cmt-new:has(textarea:focus) { outline:2px solid var(--focus-ring);outline-offset:-1px; }
+.comment-box textarea,.comment-box textarea:focus-visible { flex:1;width:auto;min-width:0;border:0;outline:0;background:none; }
+.comment-box .is-tall>:is(textarea,.comment-composer-actions) { flex:1 0 100%; }
+@supports not (field-sizing:content) { .collaboration-composer.is-tall textarea { min-height:92px; } }
+.cmt-new>:is(.comment-feedback,.comment-notify-hint) { margin:0; } .cmt-new>:is(.comment-feedback,.comment-notify-hint):empty { display:none; }
+.comment-box>.cmt-new>:is(.comment-feedback,.comment-notify-hint) { order:1;flex:1 0 100%;padding:0 8px 2px; }
+.comment-composer-home .btn { --button-height:32px;padding-inline:12px; } .comment-composer-home .btn.quiet { padding-inline:10px;color:var(--ink-muted); }
+.event-form>.comment-composer-actions { margin-top:8px; }
+/* What it answers, on one line. */
+.reply-context { display:flex;align-items:center;gap:12px;font-size:var(--text-sm);line-height:24px;color:var(--ink-muted); }
+.comment-box .reply-context { flex:1 0 100%;min-width:0;padding:2px 2px 2px 10px;border-radius:var(--radius-xs);background:var(--fill-hover); }
+.reply-context-main { flex:1;display:flex;gap:8px;min-width:0; } .reply-context-main>strong { flex:none;display:flex;align-items:center;gap:6px;font-weight:500;color:var(--ink-soft); }
+.reply-context-quote { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.reply-context>.btn.quiet { --button-height:26px;min-height:26px;padding:0 8px;font-size:var(--text-sm); }
+.inline-composer { display:grid;gap:10px; } .inline-composer textarea { min-height:72px;max-height:340px;font-size:var(--text-label); }
+
+/* With no pointer that hovers, a comment always shows its menu, which has Reply first. */
+@media(hover:none) {
+  .comment-actions { top:0;right:0;opacity:1; } .comment-actions>.btn.icon { width:36px;height:36px; } .comment-actions:has(.comment-menu-button)>.reply-action { display:none; }
+  .comment-row:not(.is-own)>.tl-cmt { grid-template-columns:auto minmax(28px,1fr); }
+  .is-own .comment-actions { top:2px;right:100%;border:0;background:none; } .is-own>.tl-cmt { max-width:calc(100% - 40px); }
+  .reply-reference { padding-block:8px; }
+}
+@media(pointer:coarse) { .collaboration-composer textarea { min-height:44px;padding-block:12px;font-size:var(--text-body); } }
+@container page (max-width:959px) { .comment-composer-home { position:sticky;bottom:0;margin-top:auto;padding-block:10px;border-top:1px solid var(--line-strong);background:var(--activity-ground); } }
+@container activity (max-width:440px) {
+  .comment-row>.tl-cmt { max-width:calc(100% - 4px); } .is-own>.tl-cmt { max-width:calc(100% - 40px); }
+  .comment-box>.cmt-new:not(.is-tall) .event-switch>span { position:absolute;clip-path:inset(50%); }
+}
 
 /* Saving places the reading cursor here; it is not a selected message. */
 .tl-cmt.comment-save-focus:focus-visible { outline:none; }

@@ -57,13 +57,13 @@ for(const kind of ['track','epic','milestone','unblock','task','project','user']
  }
 });
 
-for(const [action,mode,opener] of [['Block task','block','.block-task-action'],['Unblock task','unblock','.unblock-action'],['Edit block reason','block','.block-edit-action']])for(const replacement of [false,true])test(`${action} repaints the task page${replacement?' once a dialog opened during the save closes':''}`,async()=>{
+for(const [action,mode,opener] of [['Block task','block','.topbar .block-task-action'],['Unblock task','unblock','.task-page .unblock-action'],['Edit block reason','block','.task-page .block-edit-action']])for(const replacement of [false,true])test(`${action} repaints the task page${replacement?' once a dialog opened during the save closes':''}`,async()=>{
  const t=bootApp({route:'task/BIR-079',prepare(D){
  const task=D.tasks.find(item=>item.id==='BIR-079');task.internalId='task-1';
  task.block=action==='Block task'?null:{id:'block-1',reason:'Waiting on vendor',revision:1,by:D.session.userId,at:1700000000000,mentions:[]};
  }});
  const accepted=command=>mode==='unblock'?{entityType:'taskBlock',id:'block-1',taskId:'task-1',resolved:true}:{entityType:'taskBlock',id:action==='Block task'?'block-2':'block-1',taskId:'task-1',reason:command.payload.reason,createdBy:t.D.session.userId,createdAt:1700000100,revision:2,mentions:[]};
- t.d.querySelector(`.task-page ${opener}`).focus();t.A.openModal(mode,'BIR-079');
+ t.d.querySelector(opener).focus();t.A.openModal(mode,'BIR-079');
  const form=t.d.querySelector('.modal form');form.querySelector('[name="reason"]').value=mode==='block'?'Waiting on legal':'';
  t.A.saveBlock({target:form,preventDefault(){}},'BIR-079',mode);assert.equal(t.commands.length,1,'the save started');
  let draft;
@@ -201,20 +201,20 @@ test('a reply being written stays in its box while new comments arrive in the ch
   assert.equal(t.d.getElementById('cmtIn'),input);assert.equal(input.value,'Half a reply');assert(t.d.querySelector('.reply-context-quote').textContent.includes('First note'));
 });
 
-test('the comment box being written in keeps its place on screen while new comments arrive above it', () => {
-  const t=boot('task/BIR-079',w=>{w.OneloopCollaboration={bind(_app,facade){w.testFacade=facade;return {beforeRender(){},mount(){}};}};}),task=t.D.tasks.find(item=>item.id==='BIR-079');
-  task.comments=[{id:'root',who:'robin',ts:1000,text:'First note',mentions:[],parentId:null}];task.activity=[];
-  const arrive=()=>{task.comments=[...task.comments,{id:`late-${task.comments.length}`,who:'blairq',ts:2000+task.comments.length,text:'Arrived',mentions:[],parentId:null}];t.w.testFacade.taskPage(task.id,{loaded:true,loading:false,error:false,background:true});};
-  arrive();
-  // jsdom lays nothing out: here the box sits under the chat's rows, 50 px each, and the page shows 0 to 500 px.
-  const panel=t.d.querySelector('.task-page'),home=t.d.querySelector('.comment-composer-home');let offset=200;
-  const top=()=>offset+50*t.d.querySelectorAll('.activity-feed [data-comment]').length-panel.scrollTop;
-  home.getBoundingClientRect=()=>({top:top(),bottom:top()+120});
-  t.d.getElementById('cmtIn').focus();arrive();
-  assert.equal(panel.scrollTop,50);assert.equal(top(),300,'the rows above move up and the box stays where it was');
-  // A box that doesn't show, or doesn't have focus, leaves the page where it is.
-  offset=600;arrive();assert.equal(panel.scrollTop,50);
-  offset=200;t.d.getElementById('cmtIn').blur();arrive();assert.equal(panel.scrollTop,50);
+test('beside the task a new comment comes into view for a person at the end of the chat, and moves nothing for one reading further up', () => {
+  const t=boot('task/BIR-079',w=>{
+    w.OneloopCollaboration={bind(_app,facade){w.testFacade=facade;return {beforeRender(){},mount(){}};}};
+    const style=w.document.createElement('style');style.textContent='.activity-scroll { overflow-y:auto; }';w.document.head.append(style);
+  }),task=t.D.tasks.find(item=>item.id==='BIR-079');
+  const arrive=()=>{task.comments=[...task.comments??[],{id:`late-${task.comments?.length??0}`,who:'blairq',ts:2000+(task.comments?.length??0),text:'Arrived',mentions:[],parentId:null}];t.w.testFacade.taskPage(task.id,{loaded:true,loading:false,error:false,background:true});};
+  task.comments=[];task.activity=[];for(let index=0;index<8;index++)arrive();
+  // jsdom lays nothing out: here each comment is 50 px high, and the list shows 200 px.
+  const list=t.d.querySelector('.activity-scroll'),end=()=>50*t.d.querySelectorAll('.activity-feed [data-comment]').length-200;
+  Object.defineProperties(list,{clientHeight:{get:()=>200},scrollHeight:{get:()=>end()+200}});
+  const box=t.d.getElementById('cmtIn');box.focus();box.value='Half a comment';
+  list.scrollTop=end();arrive();assert.equal(list.scrollTop,end());
+  list.scrollTop=100;arrive();assert.equal(list.scrollTop,100);
+  assert.equal(t.d.activeElement,box);assert.equal(box.value,'Half a comment');
 });
 
 test('count refreshes keep the focused task description', () => {

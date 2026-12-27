@@ -231,7 +231,7 @@ function commitDate(key, raw, focusError = false) {
     if (sending && typeof result?.then === 'function') { def.pending = value; result.then((saved) => { if (def.pending === value) def.pending = null; settled(saved); }); }
     else if (def.pending !== value) settled(result);
   }
-  dateFieldError(wrap, '');
+  dateFieldError(wrap, ''); paintDate(key);
   // A corrected range can resolve the other field's error as well.
   const scope = wrap.closest('form') || wrap.parentElement;
   scope.querySelectorAll('.date-field').forEach((other) => {
@@ -252,6 +252,15 @@ function validateFormDates(form) {
   return !firstInvalid;
 }
 
+/** Show how the date of field `key` reads, over the field while no one types in it. */
+export function paintDate(key) {
+  const def = DPS[key], wrap = document.querySelector(`[data-date-key="${esc(key)}"]`), shown = wrap?.querySelector('.date-shown');
+  if (!def?.shown || !shown) return;
+  const template = document.createElement('template'); setHTML(template, def.shown(parseDateInput(wrap.querySelector('.date-text').value) ?? def.value ?? ''));
+  if (shown.innerHTML !== template.innerHTML) shown.replaceChildren(template.content);
+}
+
+/** The field of a date. With `def.shown`, the date reads as its markup says until someone types in the field, and all of it opens the calendar. */
 export function dateHtml(key, def) {
   DPS[key] = def;
   const label = def.label || ({ start: 'Start date', end: 'End date', date: 'Date', _start: 'Start date', _dl: 'Deadline' }[def.name]) || 'Date';
@@ -259,7 +268,7 @@ export function dateHtml(key, def) {
   return `<div class="sel date-field${def.cls ? ' ' + def.cls : ''}" data-date-key="${esc(key)}">
     <input type="hidden" name="${def.name}" value="${esc(def.value || '')}">
     ${def.cls && !def.hideLabel ? `<div class="date-inline-label">${label}${def.clearable ? optionalMark : ''}</div>` : ''}<div class="date-control"><input type="text" class="ctl date-text" id="${esc(key)}-input" ${def.autosave ? 'data-autosave ' : ''}${def.clearable ? 'aria-required="false"' : 'required aria-required="true"'} aria-label="${label}" value="${esc(def.value || '')}" placeholder="${esc(placeholder)}" aria-description="Type a date in YYYY-MM-DD format or use the calendar." maxlength="10" inputmode="numeric" autocomplete="off" spellcheck="false" ${def.disabled ? 'disabled' : `${UIAction.on('input', 'dateTyping', key)} ${UIAction.on('blur', 'dateBlur', UIAction.event, key)} ${UIAction.on('keydown', 'dateKey', UIAction.event, key)}`}>
-    <button type="button" class="date-trigger sel-btn" aria-label="Open ${label.toLowerCase()} calendar" aria-haspopup="dialog" aria-expanded="false" ${def.disabled ? 'disabled' : UIAction('popDate', UIAction.event, key)}>${def.icon || I.cal}</button></div>
+    <button type="button" class="date-trigger sel-btn" aria-label="Open ${label.toLowerCase()} calendar" aria-haspopup="dialog" aria-expanded="false" ${def.disabled ? 'disabled' : UIAction('popDate', UIAction.event, key)}>${def.icon || I.cal}${def.shown ? `<span class="date-shown">${def.shown(def.value || '')}</span>` : ''}</button></div>
   </div>`;
 }
 

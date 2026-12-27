@@ -6,7 +6,8 @@ import { UIMotion } from '../../src/app/motion.js';
 import { patchInPlace } from '../../src/app/rows.js';
 import { elementFrom } from '../../src/app/trusted-types.js';
 import { oneLine } from '../../src/data/wire.js';
-import { STAGES, activityIcon, openEntry } from '../../src/features/activity/activity.js';
+import { activityIcon, openEntry } from '../../src/features/activity/activity.js';
+import { STAGES } from '../../src/features/activity/chart.js';
 import { minuteOf } from '../../src/features/activity/clock.js';
 import { dateHtml, dateValue, selectHtml, setFieldError } from './controls.js';
 import { I, UIAction, clockTime, d, esc, humanShort, instanceDateKey, instantAt, setHTML } from './format.js';
@@ -177,7 +178,6 @@ function open(task, typed) {
     userId: me()?.id, taskId: task.internalId, interactionId: ++interactions, name: '', note: '', starts: '', day: null, time: null, query: '', active: 0, ...typed, sending: false,
   };
   Object.assign(draft, { open: true, panel: null }); place(); readNames(); write();
-  UIMotion.scrollInTask(formOnPage());
 }
 
 /** Give the comment box its place back, as for a reply. The form keeps its text. */
@@ -224,7 +224,7 @@ Object.assign(App, {
     if (!App.validateFormDates(ev.currentTarget) || event.time !== null && !App.checkEventTime()) {
       event.panel = 'when'; redraw(); focus('.event-when [aria-invalid]'); return;
     }
-    // Safari leaves the focus to the page when a button is pressed. With focus in it, the form keeps its place on screen as the activity above it changes.
+    // Safari leaves the focus to the page when a button is pressed. With focus in the form, Log event gets it once the form goes.
     if (document.activeElement === document.body) focus('.event-form [type=submit]');
     Object.assign(event, { sending: true, panel: null }); redraw();
     const saved = await collaborationController.logEvent({

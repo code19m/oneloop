@@ -8,7 +8,7 @@
 
 /** @param {import('../view-bridge.js').BridgeContext} ctx */
 export function installChecklist(ctx) {
-  const { app, reads, task, execute, skipped, sessionScope, drafts, draftKey, pruneDrafts, unsavedDraft } = ctx;
+  const { app, reads, task, execute, offerUndo, skipped, sessionScope, drafts, draftKey, pruneDrafts, unsavedDraft } = ctx;
 
   /** The item `itemId` of task `taskId`'s checklist. @param {string} taskId @param {string} itemId */
   const itemOf = (taskId, itemId) => task(taskId)?.checklist?.find((/** @type {{id:string}} */ item) => item.id === itemId);
@@ -92,6 +92,37 @@ export function installChecklist(ctx) {
     });
   }
 
+  /** Tick item `itemId` or clear its tick, which shows at once. @param {string} taskId @param {any} item @param {boolean} done @param {Record<string,unknown>} [options] */
+  function saveDone(taskId, item, done, options) {
+    const next = task(taskId).checklist.map((/** @type {any} */ entry) => entry === item ? { ...entry, done } : entry);
+    return showing(taskId, next, () => change(taskId, 'task.checklist.update', { itemId: item.id, done }, item, options));
+  }
+  /**
+   * Move item `itemId` just before or after another item of the checklist.
+   * @param {string} taskId @param {string} itemId @param {{beforeItemId:string}|{afterItemId:string}} placement
+   */
+  function move(taskId, itemId, placement) {
+    const item = itemOf(taskId, itemId), list = task(taskId)?.checklist;
+    if (!item) return Promise.resolve(skipped());
+    const rest = list.filter((/** @type {any} */ entry) => entry !== item), after = 'afterItemId' in placement;
+    const anchor = after ? placement.afterItemId : placement.beforeItemId;
+    const next = [...rest]; next.splice(rest.findIndex((/** @type {any} */ entry) => entry.id === anchor) + Number(after), 0, item);
+    if (next.every((entry, index) => entry === list[index])) return Promise.resolve(skipped());
+    return showing(taskId, next, () => inOrder(taskId, () => change(taskId, 'task.checklist.move', { itemId, ...placement }, item)));
+  }
+
+  /**
+   * Put a removed item back as it was, as a new item: at the end, then ticked
+   * and moved to the nearest of its old neighbours that the list still has.
+   * @param {string} taskId @param {any} item @param {string[]} before the items over it, the nearest first @param {string[]} after those under it @param {Record<string,unknown>} options
+   */
+  async function restore(taskId, item, before, after, options) {
+    const result = await change(taskId, 'task.checklist.add', { taskId: item.taskId, title: item.title }, null, options), id = result?.entities?.find((/** @type {any} */ entity) => entity.entityType === 'checklistItem')?.id;
+    if (item.done && itemOf(taskId, id)) await saveDone(taskId, itemOf(taskId, id), true);
+    const over = before.find((other) => itemOf(taskId, other)), under = after.find((other) => itemOf(taskId, other));
+    if (over) await move(taskId, id, { afterItemId: over }); else if (under) await move(taskId, id, { beforeItemId: under });
+  }
+
   return {
     /** The title typed into item `itemId` of task `taskId` that is not saved yet. @param {string} taskId @param {string} itemId */
     checklistDraft(taskId, itemId) {
@@ -115,28 +146,17 @@ export function installChecklist(ctx) {
     updateChecklistItem(taskId, itemId, fields, options = {}) {
       const item = itemOf(taskId, itemId);
       if (!item) return Promise.resolve(skipped());
-      if ('title' in fields) return saveTitle(taskId, item, fields.title, options);
-      const next = task(taskId).checklist.map((/** @type {any} */ entry) => entry === item ? { ...entry, done: fields.done } : entry);
-      return showing(taskId, next, () => change(taskId, 'task.checklist.update', { itemId, done: fields.done }, item, options));
+      return 'title' in fields ? saveTitle(taskId, item, fields.title, options) : saveDone(taskId, item, fields.done, options);
     },
-    /**
-     * Move an item just before or after another item of the checklist.
-     * @param {string} taskId @param {string} itemId @param {{beforeItemId:string}|{afterItemId:string}} placement
-     */
-    moveChecklistItem(taskId, itemId, placement) {
+    moveChecklistItem: move,
+    /** Remove an item, at once, and offer Undo once it is gone. @param {string} taskId @param {string} itemId */
+    async deleteChecklistItem(taskId, itemId) {
       const item = itemOf(taskId, itemId), list = task(taskId)?.checklist;
-      if (!item) return Promise.resolve(skipped());
-      const rest = list.filter((/** @type {any} */ entry) => entry !== item), after = 'afterItemId' in placement;
-      const anchor = after ? placement.afterItemId : placement.beforeItemId;
-      const next = [...rest]; next.splice(rest.findIndex((/** @type {any} */ entry) => entry.id === anchor) + Number(after), 0, item);
-      if (next.every((entry, index) => entry === list[index])) return Promise.resolve(skipped());
-      return showing(taskId, next, () => inOrder(taskId, () => change(taskId, 'task.checklist.move', { itemId, ...placement }, item)));
-    },
-    /** Remove an item, at once and without Undo. @param {string} taskId @param {string} itemId */
-    deleteChecklistItem(taskId, itemId) {
-      const item = itemOf(taskId, itemId), list = task(taskId)?.checklist;
-      if (!item) return Promise.resolve(skipped());
-      return showing(taskId, list.filter((/** @type {any} */ entry) => entry !== item), () => inOrder(taskId, () => change(taskId, 'task.checklist.delete', { id: itemId }, item)));
+      if (!item) return skipped();
+      const ids = list.map((/** @type {any} */ entry) => entry.id), index = ids.indexOf(itemId);
+      const result = await showing(taskId, list.filter((/** @type {any} */ entry) => entry !== item), () => inOrder(taskId, () => change(taskId, 'task.checklist.delete', { id: itemId }, item)));
+      if (!result?.stale && !result?.skipped) offerUndo('Item removed', (options) => restore(taskId, item, ids.slice(0, index).reverse(), ids.slice(index + 1), options));
+      return result;
     },
   };
 }

@@ -22,15 +22,22 @@ const reviewed = () => [
   { place: 'review', entries: [event('result', '2026-12-23 16:40', 'Result ready', {}, { ...AGENT, running: 'waiting' })] },
 ];
 
-/** Each row of the list is 40 pixels tall. The list starts 100 pixels down the page, whose view is 200 tall. */
-const ROW = 40, layout = w => {
+/**
+ * Each row of the list is 40 pixels tall. The list starts 100 pixels down the
+ * page, whose view is 200 tall. `beside` the task it has such a view of its own.
+ */
+const ROW = 40, layout = beside => w => {
+  const view = beside ? '.activity-scroll' : '.task-page', rowsIn = feed => [...feed?.children ?? []].filter(row => row.dataset.feedKey);
+  if (beside) w.document.head.append(Object.assign(w.document.createElement('style'), { textContent: `${view} { overflow-y: auto }` }));
   w.Element.prototype.getBoundingClientRect = function () {
-    const feed = w.document.querySelector('.activity-feed'), start = 100 - (feed?.closest('.task-page').scrollTop ?? 0), end = start + (feed?.children.length ?? 0) * ROW;
-    const [top, bottom] = this.matches('.task-page') ? [0, 200] : this === feed ? [start, end] : this.matches('.comment-composer-home') ? [end, end + 100]
-      : this.parentElement === feed ? [0, 1].map(edge => start + ([...feed.children].indexOf(this) + edge) * ROW) : [0, 0];
+    const feed = w.document.querySelector('.activity-feed'), start = (beside ? 0 : 100) - (feed?.closest(view).scrollTop ?? 0), rows = rowsIn(feed), end = start + rows.length * ROW;
+    const [top, bottom] = this.matches(view) ? [0, 200] : this === feed ? [start, end] : rows.includes(this) ? [0, 1].map(edge => start + (rows.indexOf(this) + edge) * ROW) : [0, 0];
     return { top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top };
   };
-  Object.defineProperties(w.Element.prototype, { clientHeight: { get: () => 200 }, scrollHeight: { get: () => 2000 }, scrollTo: { value({ top }) { this.scrollTop = top; } } });
+  Object.defineProperties(w.Element.prototype, {
+    clientHeight: { configurable: true, get: () => 200 }, scrollTo: { value({ top }) { this.scrollTop = top; } },
+    scrollHeight: { get() { const feed = this.querySelector('.activity-feed'); return feed ? (beside ? 0 : 100) + rowsIn(feed).length * ROW : 200; } },
+  });
 };
 
 /** The page of a task with `activity`, on 23 December 2026 at 16:47:30, in UTC. */
@@ -43,14 +50,14 @@ function activityPage(activity, { comments = [], prepare, ...options } = {}) {
   } });
   const task = t.D.tasks.find(item => item.id === 'BIR-079'), rows = () => [...t.d.querySelectorAll('.activity-feed > *')];
   const row = key => rows().find(element => element.dataset.feedKey === key);
-  const parts = ['.feed-stage', '.feed-time', '.feed-main', '.feed-work,.feed-queue', '.waiting-time'];
+  const parts = ['.feed-time', '.feed-stage', '.feed-main', '.feed-waiting,.feed-queue', '.feed-work'];
   return {
     ...t, clock, task, row,
     keys: () => rows().map(element => element.dataset.feedKey),
-    /** Each row as it reads, also to a screen reader: a stage, a time, what happened, and how long it took. */
+    /** Each row as it reads, also to a screen reader: a time, a stage, what happened, and how long it took. */
     lines: () => rows().map(element => element.querySelector('h3,.comment-body-content')?.textContent ?? parts.map(part => element.querySelector(part)?.textContent.trim()).filter(Boolean).join(' | ')),
     toggle: id => row(`visit-${id}`).querySelector('.feed-toggle'),
-    stage: name => [...t.d.querySelectorAll('.stage-cell')].find(cell => cell.querySelector('.stage-label > span').textContent === name),
+    stage: name => [...t.d.querySelectorAll('.stage-lane')].find(lane => lane.firstElementChild.textContent === name),
     foldAll: () => t.d.querySelector('.feed-fold-all'),
     /** The server's answer changed the activity. */
     change(next) { task.activity = next; t.A.refreshTaskActivity(task.id); },
@@ -61,11 +68,11 @@ test('the list has a row for each time in a stage, oldest first, and the latest 
   const t = activityPage(reviewed());
   assert.deepEqual(t.lines(), [
     'Yesterday',
-    'Created | 09:00 | Taylor Wu | In queue 30m',
-    'Plan | 09:30 | Plan ready | Work 40m | Waiting 50m',
-    'Build | 11:00 | Tests passed 214 tests No activity 1h | Work 2h 15m',
+    '09:00 | Created | Taylor Wu | 30m in queue',
+    '09:30 | Plan | Plan ready | 50m waiting | Work 40m',
+    '11:00 | Build | Tests passed 214 tests | Work 2h 15m',
     'Today',
-    'Review | Robin Vale via Claude Code | Waiting 7m',
+    '16:40 | Review | Robin Vale via Claude Code | 7m waiting',
     '16:40 | Result ready',
   ]);
   assert.equal(t.toggle('progress').getAttribute('aria-label'), 'Build, 11:00');
@@ -76,25 +83,23 @@ test('a press on a row shows what happened in it, with the time of each event, w
   const t = activityPage(reviewed());
   t.toggle('created').click(); t.toggle('progress').click();
   assert.deepEqual(t.lines().slice(1, 9), [
-    'Created | 09:00 | Taylor Wu | In queue 30m',
+    '09:00 | Created | Taylor Wu | 30m in queue',
     '09:10 | Assigned Robin Vale',
-    'Plan | 09:30 | Plan ready | Work 40m | Waiting 50m',
-    // Its first event says when it began, and each event only who isn't the one that its row names.
-    'Build | Taylor Wu No activity 1h | Work 2h 15m',
+    '09:30 | Plan | Plan ready | 50m waiting | Work 40m',
+    '11:00 | Build | Taylor Wu | Work 2h 15m',
     '11:00 | Moved to In Progress | Work 5m',
     '11:05 | Implementation started Robin Vale via Claude Code | Work 2h',
     '13:05 | No activity | 1h',
-    '14:05 | Tests passed 214 tests Robin Vale via Claude Code | Work 10m',
+    // Each event names only who isn't the one named last.
+    '14:05 | Tests passed 214 tests | Work 10m',
   ]);
+  assert.equal(t.row('visit-progress').querySelector('.feed-work').dataset.tip, 'Work 2h 15m · No activity 1h', 'the time without activity is in the tip of the time that counts');
   t.toggle('progress').click();
   assert.equal(t.toggle('progress').getAttribute('aria-expanded'), 'false'); assert.equal(t.row('event-coding'), undefined);
-  assert.equal(t.d.querySelector('.activity-feed').classList.contains('has-waiting'), true, 'waiting times have their column');
   // An open row names nobody that the open row above it names, and a time that only repeats its row's stays out.
   const alone = activityPage([{ place: 'plan', entries: [event('planning', '2026-12-23 09:00', 'Planning started', { work: 5 })] }, { place: 'build', entries: [event('coding', '2026-12-23 09:05', 'Implementation started', { work: 3 })] }]);
   alone.toggle('planning').click();
-  assert.deepEqual(alone.lines(), ['Today', 'Plan | Taylor Wu | Work 5m', '09:00 | Planning started', 'Build | Work 3m', '09:05 | Implementation started']);
-  assert.equal(alone.d.querySelector('.activity-feed').classList.contains('has-waiting'), false);
-  alone.change(reviewed()); assert.equal(alone.d.querySelector('.activity-feed').classList.contains('has-waiting'), true, 'also once the first one comes');
+  assert.deepEqual(alone.lines(), ['Today', '09:00 | Plan | Taylor Wu | Work 5m', '09:00 | Planning started', '09:05 | Build | Work 3m', '09:05 | Implementation started']);
 });
 
 test('Expand all opens every row, and Collapse all closes them', () => {
@@ -127,7 +132,7 @@ test('a row with more than 12 events shows the last 10 until the person asks for
   const events = count => [{ place: 'build', entries: Array.from({ length: count }, (_, index) => event(`e${index}`, `2026-12-23 10:${10 + index}`, `Step ${index}`, { work: 1 })) }];
   const t = activityPage(events(17)), earlier = () => t.row('earlier-e0')?.textContent;
   assert.deepEqual(t.keys().slice(0, 4), ['day-2026-12-23', 'visit-e0', 'earlier-e0', 'event-e7']);
-  assert.equal(earlier(), 'Show 7 earlier events'); assert.match(t.lines()[1], /^Build \| 10:10/, 'the row says when it began while its first event is hidden');
+  assert.equal(earlier(), 'Show 7 earlier events'); assert.match(t.lines()[1], /^10:10 \| Build/);
   t.change(events(18)); assert.equal(earlier(), 'Show 7 earlier events', 'an event that arrives pushes none away');
   t.row('earlier-e0').querySelector('button').click();
   assert.equal(earlier(), undefined); assert.equal(t.keys().filter(key => key.startsWith('event-')).length, 18);
@@ -170,11 +175,12 @@ test('a note shows in full where it opens, with its links: also the one that a t
   const note = 'Keys came, see BIR-064 and https://example.com/keys', ended = card('ended', '2026-12-23 12:00', 'Unblocked and completed', {}, { note });
   const t = activityPage([{ place: 'build', entries: [event('coding', '2026-12-23 09:00', 'Implementation started', { work: 180 })] }, { place: 'done', entries: [ended] }]);
   const row = t.row('event-ended'), links = element => [...element.querySelectorAll('a')].map(link => [link.textContent, link.getAttribute('href')]);
-  assert.deepEqual(t.lines().slice(-2), ['Done | Taylor Wu', `12:00 | Unblocked and completed ${note}`]);
+  // The row over it has its name already.
+  assert.deepEqual(t.lines().slice(-2), ['12:00 | Done | Taylor Wu', `12:00 | ${note}`]);
   assert.deepEqual(links(row), [['BIR-064', t.module('views/app/model.js').taskLink('BIR-064')], ['https://example.com/keys', 'https://example.com/keys']]);
   // A closed row is one line, which only opens.
   t.toggle('ended').click();
-  assert.equal(t.lines().at(-1), `Done | 12:00 | Taylor Wu ${note}`); assert.deepEqual(links(t.row('visit-ended')), []);
+  assert.equal(t.lines().at(-1), `12:00 | Done | Taylor Wu ${note}`); assert.deepEqual(links(t.row('visit-ended')), []);
 });
 
 test('days say Today and Yesterday, then their date, with the year once it is another one', () => {
@@ -191,26 +197,30 @@ test('a time tells its date, and when it was logged once that was later', () => 
   assert.deepEqual(['then', 'later', 'yesterday'].map(id => t.row(`event-${id}`).querySelector('time').dataset.tip), ['2026-12-23 10:00:00', '2026-12-23 10:30:00 · logged 15:42', '2026-12-22 23:50:00 · logged 2026-12-23 08:10:00']);
 });
 
-test('the strip compares the stages on one scale, and the legend adds up all of them', () => {
+test('the chart has a lane for each stage on one clock, and the legend adds up all of them', () => {
   const [queue, plan, build] = reviewed();
   const t = activityPage([queue, plan, build,
     { place: 'plan', entries: [event('again', '2026-12-23 09:00', 'Plan changes requested', { work: 20 })] },
     { place: 'review', entries: [event('result', '2026-12-23 09:20', 'Result ready', {}, { ...AGENT, running: 'waiting' })] },
   ]);
   assert.equal(t.d.querySelector('.activity-legend').textContent, 'Work 3h 15m Waiting 8h 17m No activity 1h');
-  const cell = name => t.stage(name), text = name => cell(name).textContent.replace(/\s+/g, ' ').trim(), bar = name => [...cell(name).querySelectorAll('.stage-bar i')].map(part => [part.className, parseFloat(part.style.flexBasis)]);
-  assert.equal(text('Plan'), 'Plan 2× 1h Waiting 50m'); assert.equal(cell('Plan').dataset.tip, 'Work 1h · Waiting 50m · 2 times');
+  const lanes = [...t.d.querySelectorAll('.stage-lane')], text = lane => lane.textContent.replace(/\s+/g, ' ').trim();
+  // A stage's time is its work, or its waiting where that is all it had. Those ahead have no lane.
+  assert.deepEqual(lanes.map(text), ['Plan1h', 'Build2h 15m', 'Review7h 27m']); assert.equal(t.d.querySelector('.chart-axis > span').textContent, 'Ship');
+  assert.equal(lanes[0].dataset.tip, 'Work 1h · Waiting 50m · 2 times');
   // A screen reader hears all of a stage at once, also what only its color or its tip says.
-  assert.deepEqual(['Plan', 'Build', 'Review'].map(name => cell(name).getAttribute('aria-label')), ['Plan, Work 1h · Waiting 50m · 2 times', 'Build, Work 2h 15m · No activity 1h', 'Review, current stage, Waiting 7h 27m']);
-  // Review is the longest, with 447 minutes.
-  assert.deepEqual(bar('Review'), [['is-waiting', 100]]); assert.deepEqual(bar('Build'), [['is-work', 30.2], ['is-silent', 13.42]]);
-  assert.deepEqual(['Test', 'Ship'].map(name => [cell(name).tagName, text(name)]), [['DIV', 'Test'], ['DIV', 'Ship']], 'a stage that the task was never in opens nothing');
-  assert.equal(activityPage(reviewed().slice(0, 1)).d.querySelector('.activity-stages'), null, 'a task that only waited in the queue has no strip');
+  assert.deepEqual(lanes.map(lane => lane.getAttribute('aria-label')), ['Plan, Work 1h · Waiting 50m · 2 times', 'Build, Work 2h 15m · No activity 1h', 'Review, current stage, Waiting 7h 27m']);
+  // From 09:30 to 16:47 a day later are 1877 minutes.
+  const pieces = index => [...lanes[index].querySelectorAll('.stage-track i')].map(piece => [piece.className, piece.style.left, piece.style.width]);
+  assert.deepEqual(pieces(1), [['is-work', '4.79%', 'max(3px, 6.66% - 1px)'], ['is-silent', '11.45%', 'max(3px, 3.2% - 1px)'], ['is-work', '14.65%', 'max(3px, 0.53% - 1px)']]);
+  assert.deepEqual(pieces(2), [['is-waiting is-running', '76.19%', 'max(3px, 23.81% - 1px)']]);
+  assert.deepEqual([...t.d.querySelectorAll('.chart-axis > div > span')].map(label => label.textContent), ['12:00', 'Dec 23', '12:00', 'Now']);
+  assert.equal(activityPage(reviewed().slice(0, 1)).d.querySelector('.activity-chart'), null, 'a task that only waited in the queue has no chart');
 });
 
 test('a press on a stage opens every time in it, marks them and goes to the first, with its events', () => {
   const [queue, plan, build, review] = reviewed();
-  const t = activityPage([queue, plan, build, { place: 'plan', entries: [event('again', '2026-12-23 09:00', 'Plan changes requested', { work: 20 })] }, review], { setup: layout });
+  const t = activityPage([queue, plan, build, { place: 'plan', entries: [event('again', '2026-12-23 09:00', 'Plan changes requested', { work: 20 })] }, review], { setup: layout() });
   t.stage('Plan').click();
   // Its row is the third of the list, and its two events after it end 300 pixels down the page.
   assert.equal(t.d.querySelector('.task-page').scrollTop, 100);
@@ -226,9 +236,9 @@ test('while the page is open, the time of what runs goes on each minute, until i
   /** The next minute begins. */
   const minute = () => { t.clock.now += 60_000; for (const [run, delay] of timers.splice(0).filter(Boolean)) if (delay === 30_000) run(); };
   const row = t.row('visit-coding'), state = () => [t.lines()[1], t.d.querySelector('.activity-legend').textContent, [...row.classList].find(name => /^is-(work|silent)$/.test(name))];
-  assert.deepEqual(state(), ['Build | Taylor Wu | Work 1h 59m', 'Work 1h 59m', 'is-work']);
-  minute(); assert.deepEqual(state(), ['Build | Taylor Wu | Work 2h', 'Work 2h', 'is-work']);
-  minute(); assert.deepEqual(state(), ['Build | Taylor Wu No activity 1m | Work 2h', 'Work 2h No activity 1m', 'is-silent']);
+  assert.deepEqual(state(), ['14:48 | Build | Taylor Wu | Work 1h 59m', 'Work 1h 59m', 'is-work']);
+  minute(); assert.deepEqual(state(), ['14:48 | Build | Taylor Wu | Work 2h', 'Work 2h', 'is-work']);
+  minute(); assert.deepEqual(state(), ['14:48 | Build | Taylor Wu | Work 2h', 'Work 2h No activity 1m', 'is-silent']);
   assert.equal(t.lines().at(-1), '16:48 | No activity | 1m'); assert.equal(t.row('visit-coding'), row, 'its row stays');
   t.change([{ place: 'done', entries: [card('done', '2026-12-23 16:49', 'Moved to Done')] }]);
   assert.equal(timers.filter(([, delay]) => delay === 30_000).length, 0, 'once nothing runs, nothing counts on');
@@ -264,19 +274,68 @@ test('focus stays on what the person uses while the list changes, and goes to th
 
 test('what the person looks at stays where it is on screen as the list above it changes', () => {
   const [queue, plan, build, review] = reviewed(), early = event('early', '2026-12-22 09:35', 'Spike started', { work: 5 });
-  for (const [label, scrollTop, writes, change, moved] of [
-    ['reading further down, with an event more above', 300, false, () => [queue, { ...plan, entries: [plan.entries[0], early, plan.entries[1]] }, build, review], ROW],
-    ['reading further down, with an event more below', 180, false, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], 0],
-    ['reading further down, where the first event in view goes', 300, false, () => [queue, { ...plan, entries: [plan.entries[0]] }, build, review], -ROW],
-    ['at the start of the list, with a day more above', 60, false, () => [{ place: 'queue', entries: [card('created', '2026-12-21 09:00', 'Created')] }, plan, build, review], 0],
-    ['writing in the comment box', 500, true, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], ROW],
-    ['writing in a comment box that is out of view', 60, true, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], 0],
+  for (const [label, scrollTop, change, moved] of [
+    ['reading further down, with an event more above', 300, () => [queue, { ...plan, entries: [plan.entries[0], early, plan.entries[1]] }, build, review], ROW],
+    ['reading further down, with an event more below', 180, () => [queue, plan, build, { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] }], 0],
+    ['reading further down, where the first event in view goes', 300, () => [queue, { ...plan, entries: [plan.entries[0]] }, build, review], -ROW],
+    ['at the start of the list, with a day more above', 60, () => [{ place: 'queue', entries: [card('created', '2026-12-21 09:00', 'Created')] }, plan, build, review], 0],
   ]) {
-    const t = activityPage(reviewed(), { setup: layout }), page = t.d.querySelector('.task-page'); t.foldAll().click();
-    if (writes) t.d.getElementById('cmtIn').focus();
+    const t = activityPage(reviewed(), { setup: layout() }), page = t.d.querySelector('.task-page'); t.foldAll().click();
     page.scrollTop = scrollTop; t.change(change());
     assert.equal(page.scrollTop - scrollTop, moved, label);
   }
+});
+
+test('beside the task the list opens at its end and stays there, until the person reads further up or opens a row', () => {
+  const [queue, plan, build, review] = reviewed(), more = { ...review, entries: [...review.entries, event('merged', '2026-12-23 16:45', 'Merged')] };
+  let resized; const setup = w => { layout(true)(w); w.ResizeObserver = class { constructor(run) { this.run = run; } observe(element) { if (element.matches('.activity-scroll')) resized = this.run; } disconnect() {} }; };
+  const t = activityPage(reviewed(), { setup }), list = t.d.querySelector('.activity-scroll'), end = () => t.keys().length * ROW - 200;
+  // An element in jsdom keeps any scroll position, so the end is where a browser would stop.
+  assert.equal(Math.min(list.scrollTop, end()), end());
+  list.scrollTop = end(); t.change([queue, plan, build, more]); assert.equal(list.scrollTop, end(), 'what comes is in view');
+  // The box under it grows with a longer comment.
+  Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 160 }); resized(); assert.equal(Math.min(list.scrollTop, end() + ROW), end() + ROW);
+  list.scrollTop = 40; resized(); assert.equal(list.scrollTop, 40); t.change(reviewed()); assert.equal(list.scrollTop, 40);
+  t.toggle('created').click(); assert.equal(list.scrollTop, 40, 'a row that opens stays, and the rows under it make room');
+  // Under the task the page opens at its start.
+  assert.equal(activityPage(reviewed(), { setup: layout() }).d.querySelector('.task-page').scrollTop, 0);
+});
+
+test('a row opens under itself and closes up again, while the rows below make room and follow', async () => {
+  const moves = [], motion = beside => w => { layout(beside)(w); w.Element.prototype.animate = function (frames, { duration }) { moves.push({ of: this.dataset.feedKey ?? `copy of ${this.className}`, frames, duration }); let end; const finished = new Promise(done => { end = done; }); return { finished, cancel() {}, end }; }; };
+  const t = activityPage(reviewed(), { setup: motion(true), media: () => false }), scroller = t.d.querySelector('.activity-scroll'); scroller.scrollTop = 0; moves.length = 0;
+  const move = of => moves.find(item => item.of === of);
+  t.toggle('planning').click();
+  assert.deepEqual(moves.map(({ of }) => of).filter(of => of?.startsWith('event-')), ['event-planning', 'event-ready']);
+  // Its events come out from under it: they start as far up as the room for them is still closed, and none shows past the next row.
+  assert.equal(move('event-ready').frames[0].opacity, 0); assert.match(move('event-ready').frames[1].clipPath, /^inset\(0 -24px 40\.0px\)$/); assert.equal(move('event-ready').frames.at(-1).transform, 'none');
+  assert.equal(move('visit-progress').frames[0].transform, 'translateY(-80px)'); assert.equal(move('visit-planning'), undefined);
+  assert.equal(t.d.querySelector('.feed-leaving'), null);
+  moves.length = 0; t.toggle('planning').click();
+  // They are gone at once. Copies of them, which nobody can reach, close up in their place.
+  const layer = t.d.querySelector('.feed-leaving'); assert.equal(t.row('event-ready'), undefined);
+  assert.deepEqual([layer.children.length, layer.inert, layer.getAttribute('aria-hidden'), layer.querySelectorAll('[data-feed-key],[id]').length], [2, true, 'true', 0]);
+  assert.equal(move('visit-progress').frames[0].transform, 'translateY(80px)');
+  // With reduced motion nothing moves.
+  moves.length = 0; const still = activityPage(reviewed(), { setup: motion(true) }); still.toggle('planning').click();
+  assert.deepEqual(moves.filter(({ of }) => of?.startsWith('event-')), []); assert.equal(still.d.querySelector('.feed-leaving'), null);
+});
+
+test('a block parts the stage that it happened in, and its row has the reason', () => {
+  const blocked = [
+    event('coding', '2026-12-23 09:00', 'Build started', { work: 60 }),
+    card('stop', '2026-12-23 10:00', 'Blocked', { waiting: 120 }, { blockId: 'b1', block: 'start', note: 'Waiting for keys' }),
+    card('assigned', '2026-12-23 11:00', 'Assigned Robin Vale', {}, { kind: 'change' }),
+    card('go', '2026-12-23 12:00', 'Unblocked', { work: 30 }, { blockId: 'b1', block: 'end' }), event('pushed', '2026-12-23 12:30', 'Commit pushed', { work: 15 }),
+  ];
+  const t = activityPage([{ place: 'build', entries: blocked }]);
+  assert.deepEqual(t.lines().slice(1, 4), ['09:00 | Build | Build started | Work 1h', '10:00 | Blocked | Taylor Wu Waiting for keys | 2h waiting', '12:00 | Build | Work 45m']);
+  assert(t.row('visit-stop').classList.contains('is-blocked')); assert.equal(t.row('visit-stop').querySelector('.feed-node svg') !== null, true);
+  t.toggle('stop').click(); assert.deepEqual(t.lines().slice(2, 5), ['10:00 | Blocked | Taylor Wu | 2h waiting', '10:00 | Waiting for keys', '11:00 | Assigned Robin Vale']);
+  // The stage leads to the times in it, not to the block.
+  t.toggle('stop').click(); t.stage('Build').click();
+  assert.deepEqual(['coding', 'stop', 'go'].map(id => t.toggle(id).getAttribute('aria-expanded')), ['true', 'false', 'true']);
+  assert.equal(t.stage('Build').dataset.tip, 'Work 1h 45m · Waiting 2h', 'which still counts all of it');
 });
 
 test('while a comment is edited, the list changes around it, and its caret stays', () => {

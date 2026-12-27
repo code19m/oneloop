@@ -22,8 +22,8 @@ async function withServerFiles(files, contents = {}, options = {}) {
 }
 
 /** A task page with an HTML receipt and a text file. */
-async function withFiles() {
-  const t = await withServerFiles([serverFile('receipt', 'receipt-preview.html', 'html'), serverFile('notes', 'notes.txt', 'text')], { '/source/receipt': receipt, '/source/notes': 'notes' });
+async function withFiles(options = {}) {
+  const t = await withServerFiles([serverFile('receipt', 'receipt-preview.html', 'html'), serverFile('notes', 'notes.txt', 'text')], { '/source/receipt': receipt, '/source/notes': 'notes' }, options);
   return { ...t, file: t.task.attachments[0], other: t.task.attachments[1] };
 }
 
@@ -33,6 +33,13 @@ function withImage(t) {
   t.task.attachments.push(image); t.A.refresh();
   return image;
 }
+/** The rows of the menu of the file `id`, which this opens. */
+function fileMenu(t, id) {
+  t.d.querySelector(`[data-attachment-id="${id}"] .attachment-menu-button`).click();
+  return [...t.d.querySelectorAll('#overlay-root > .menu button')];
+}
+const pressIn = (rows, label) => rows.find(row => row.textContent.trim() === label).click();
+
 /** Settle the last waiting call of the API's `method` with `value`. */
 const answerLast = (t, method, value) => { t.calls.filter(call => call.method === method && !call.settled).at(-1).resolve(value); return settle(); };
 
@@ -45,8 +52,7 @@ test('HTML attachments keep their file name and preview in a frame of their own 
   const { d, A, task, file } = await withFiles();
   assert.equal(file.name, 'receipt-preview.html');
   assert(task.attachments.every(f => f.ephemeral === false)); assert(!d.querySelector('[name=uploadEphemeral]'));
-  assert(d.querySelector('.attachment-title').textContent === 'receipt-preview.html'); assert(d.querySelector('.attachment-thumbnail').getAttribute('aria-label').includes('Preview'));
-  assert(!d.querySelector('.file-preview-action')); assert(d.querySelector('.file-download').textContent.includes('Download'));
+  assert(d.querySelector('.attachment-title').textContent === 'receipt-preview.html'); assert.equal(d.querySelector('.attachment-title').getAttribute('aria-label'), 'receipt-preview.html');
   file.htmlPreviewUrl = '/api/attachments/receipt/preview/html';
   A.previewAttachment(task.id, file.id);
   await waitFor(() => d.querySelector('.html-preview'), 'the preview loads');
@@ -63,7 +69,7 @@ test('HTML attachments keep their file name and preview in a frame of their own 
   assert(!d.querySelector('#attachment-display-name')); assert.equal(d.querySelector('[data-file-download]').download, 'receipt-preview.html'); assert.equal(d.querySelector('#file-preview-title').textContent, 'receipt-preview.html');
 });
 
-test('retention switches change one file and keep focus and an open reply', async () => {
+test('the retention of one file changes in the file view and its row, and keeps an open reply', async () => {
   const t = await withFiles();
   const { d, A, task, file, other } = t;
   const retentionSaves = () => JSON.parse(JSON.stringify(t.calls.filter(call => call.method === 'updateAttachment').map(call => call.args)));
@@ -73,11 +79,11 @@ test('retention switches change one file and keep focus and an open reply', asyn
   await answerLast(t, 'updateAttachment', serverFile('receipt', 'receipt-preview.html', 'html', { isEphemeral: true, revision: 2 }));
   d.querySelector('[data-file-close]').click();
   const image = withImage(t);
-  const retention = d.querySelector(`[data-attachment-id="${image.id}"] .retention-switch`); retention.focus();
+  const temporary = () => !d.querySelector(`[data-attachment-id="${image.id}"] .attachment-temporary`).hidden, title = d.querySelector(`[data-attachment-id="${image.id}"] .attachment-title`); title.focus();
   A.setAttachmentTemporary(task.id, image.id, true);
-  assert.strictEqual(d.querySelector(`[data-attachment-id="${image.id}"] .retention-switch`), retention); assert.equal(d.activeElement, retention); assert.equal(retention.getAttribute('aria-checked'), 'true');
+  assert(temporary()); assert.equal(d.activeElement, title);
   await answerLast(t, 'updateAttachment', serverFile('image', 'image.png', 'image', { isEphemeral: true, revision: 2 }));
-  A.setAttachmentTemporary(task.id, image.id, false); assert.equal(d.querySelector(`[data-attachment-id="${image.id}"] .retention-switch`).getAttribute('aria-checked'), 'false');
+  A.setAttachmentTemporary(task.id, image.id, false); assert(!temporary());
   await answerLast(t, 'updateAttachment', serverFile('image', 'image.png', 'image', { revision: 3 }));
   (task.comments ||= []).push({ id: 'retention-reply-root', who: 'taylorwu', ts: Date.now(), text: 'Keep this conversation', mentions: [], parentId: null }); A.refresh();
   A.replyComment(task.id, 'retention-reply-root');
@@ -86,14 +92,18 @@ test('retention switches change one file and keep focus and an open reply', asyn
   assert.strictEqual(d.getElementById('cmtIn'), replyInput); assert.equal(replyInput.value, 'Unsent reply stays here'); assert.equal(d.activeElement, replyInput);
 });
 
-test('each click on an attachment row\'s Temporary switch changes it once', async () => {
+test('the menu of a file downloads it, changes its retention and deletes it', async () => {
   const t = await withServerFiles([serverFile('notes', 'notes.txt', 'text')], {}, { actions: true });
-  const retention = () => t.d.querySelector('[data-attachment-id="notes"] .retention-switch'), saves = () => t.calls.filter(call => call.method === 'updateAttachment');
+  const saves = () => t.calls.filter(call => call.method === 'updateAttachment'), labels = () => { const rows = fileMenu(t, 'notes').map(row => row.textContent.trim()); t.A.closeOverlays(); return rows; };
+  let saved; t.w.addEventListener('click', event => { const link = event.target.closest('a[download]'); if (link) { saved = [link.getAttribute('href'), link.download]; event.preventDefault(); } });
+  pressIn(fileMenu(t, 'notes'), 'Download'); assert.deepEqual(saved, ['/download/notes', 'notes.txt']);
   for (const [index, expected] of [true, false, true].entries()) {
-    retention().click();
-    assert.equal(saves().length, index + 1); assert.equal(saves().at(-1).args[1].isEphemeral, expected); assert.equal(retention().getAttribute('aria-checked'), String(expected));
+    assert.deepEqual(labels(), ['Download', expected ? 'Make temporary' : 'Make permanent', 'Delete']);
+    pressIn(fileMenu(t, 'notes'), expected ? 'Make temporary' : 'Make permanent');
+    assert.equal(saves().length, index + 1); assert.equal(saves().at(-1).args[1].isEphemeral, expected); assert.equal(t.d.querySelector('.attachment-temporary').hidden, !expected);
     await answerLast(t, 'updateAttachment', serverFile('notes', 'notes.txt', 'text', { isEphemeral: expected, revision: index + 2 }));
   }
+  pressIn(fileMenu(t, 'notes'), 'Delete'); assert.match(t.d.querySelector('.confirmation-layer').textContent, /Delete attachment\?/);
 });
 
 test('Office and binary files only download, and images show a thumbnail', async () => {
@@ -165,14 +175,15 @@ test('retention changes require board access while previews stay readable', asyn
   assert(!d.querySelector('.attachment-count')); assert(!d.querySelector('.file-history'));
 });
 
-test('a file cleaned up for space keeps its place as a disabled tombstone', async () => {
-  const { d, A, task, other } = await withFiles();
+test('a file cleaned up for space keeps its place without its link', async () => {
+  const t = await withFiles({ actions: true }), { d, A, task, other } = t;
   const order = task.attachments.map(f => f.id).join(',');
   // As the server lists a temporary file that storage cleanup removed.
   other.state = 'cleaned'; A.refresh();
   assert.equal(task.attachments.map(f => f.id).join(','), order);
   const cleaned = d.querySelector(`[data-attachment-id="${other.id}"]`);
-  assert(cleaned.textContent.includes('Cleaned up')); assert(!cleaned.querySelector('a')); assert(cleaned.querySelector('.file-download').disabled); assert(!cleaned.querySelector('[role=switch]'));
+  assert(cleaned.textContent.includes('Cleaned up')); assert(!cleaned.querySelector('a')); assert(cleaned.querySelector('.attachment-temporary') === null);
+  assert.deepEqual(fileMenu(t, other.id).map(row => row.textContent.trim()), ['Delete'], 'which is all that is left to do'); A.closeOverlays();
   A.previewAttachment(task.id, other.id); assert(!d.querySelector('.file-dialog'));
 });
 
@@ -188,6 +199,8 @@ test('legacy bidirectional file names are isolated in rows', () => {
 
 test('files with duplicate names stay separate attachments with download links', async () => {
   const t = await withServerFiles([serverFile('first', 'example.csv', 'text'), serverFile('second', 'example.csv', 'text')]);
+  // Whoever can't change files has no menu, only the link in its place.
+  withoutBoardAccess(t); t.A.refresh();
   assert.deepEqual([...t.d.querySelectorAll('a.file-download[download="example.csv"]')].map(link => link.getAttribute('href')), ['/download/first', '/download/second']);
 });
 
@@ -219,20 +232,23 @@ test('file drops, drag targets, folders, access, limits and overlays share one u
   const uploads = () => t.calls.filter(call => call.method === 'uploadAttachment');
   /** The server stores every upload still on its way. */
   const store = async () => { for (const call of uploads().filter(item => !item.settled)) { const name = call.args[1].file.name; call.resolve(serverFile(`${name}-${uploads().indexOf(call)}`, name, 'text')); } await settle(); };
-  const zone = () => d.querySelector('.task-attachments');
-  assert.equal(zone().dataset.uploadTask, task.id); assert(zone().querySelector(':scope > button.attachment-dropzone')); assert.equal(zone().querySelectorAll('button.attachment-dropzone').length, 1);
-  assert(!zone().querySelector('h2 button')); assert(!zone().querySelector('.attachment-empty')); assert(!zone().querySelector('.attachment-dropzone.is-compact'));
-  const uploaderMarkup = zone().querySelector('.attachment-dropzone').innerHTML;
-  const over = drag(w, 'dragover', zone().querySelector('h2'));
-  assert(over.event.defaultPrevented); assert.equal(over.transfer.dropEffect, 'copy'); assert(zone().classList.contains('is-file-dragover')); assert(zone().querySelector('.attachment-drop-title').textContent.includes('Release'));
+  const zone = () => d.querySelector('.task-attachments'), page = () => d.querySelector('.task-page'), uploadButtons = () => [...zone().querySelectorAll('.attachment-upload')].map(button => [button.textContent, button.closest('.section-heading') !== null]);
+  // Upload stands where the first file will, then beside the heading.
+  assert.equal(zone().dataset.uploadTask, task.id); assert.deepEqual(uploadButtons(), [['Upload a file', false]]); assert(!zone().querySelector('.attachment-empty'));
+  const over = drag(w, 'dragover', d.querySelector('.tp-title'));
+  assert(over.event.defaultPrevented); assert.equal(over.transfer.dropEffect, 'copy'); assert(page().classList.contains('is-file-dragover'));
   const a = new w.File(['hello'], 'hello.txt'), b = new w.File(['world'], 'world.md');
-  const drop = drag(w, 'drop', zone().querySelector('h2'), [a, b]);
-  assert(drop.event.defaultPrevented); assert(!zone().classList.contains('is-file-dragover'));
+  // The whole page takes them, also the activity beside the task.
+  const drop = drag(w, 'drop', d.querySelector('.activity-feed'), [a, b]);
+  assert(drop.event.defaultPrevented); assert(!page().classList.contains('is-file-dragover'));
   assert.deepEqual(uploads().map(call => [call.args[1].file.name, call.args[1].ephemeral]), [['hello.txt', false], ['world.md', false]]);
   await store(); assert.equal(task.attachments.length, 2);
-  assert(zone().querySelector('.attachment-dropzone.is-compact')); assert.equal(zone().querySelector('.attachment-dropzone').innerHTML, uploaderMarkup);
-  drag(w, 'dragover', zone()); assert(zone().classList.contains('is-file-dragover')); drag(w, 'dragover', d.querySelector('.tp-title')); assert(!zone().classList.contains('is-file-dragover'));
-  const count = task.attachments.length; drag(w, 'drop', d.querySelector('.tp-title'), [a]); assert.equal(uploads().length, 2); assert(notices.at(-1).text.includes('attachment section'));
+  assert.deepEqual(uploadButtons(), [['Upload', true]]); assert.equal(zone().querySelector('.section-count').textContent, '2');
+  drag(w, 'dragover', zone()); assert(page().classList.contains('is-file-dragover')); assert.equal(drag(w, 'dragover', d.querySelector('.sidebar')).transfer.dropEffect, 'none'); assert(!page().classList.contains('is-file-dragover'));
+  // The page says so while the drag is over it, whatever it passes, and no longer once it leaves the window from there.
+  const leaves = (from, to) => { const event = new w.MouseEvent('dragleave', { bubbles: true, relatedTarget: to }); Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'] } }); from.dispatchEvent(event); return !page().classList.contains('is-file-dragover'); };
+  drag(w, 'dragover', zone()); assert.deepEqual([leaves(zone(), d.querySelector('.tp-title')), leaves(d.querySelector('.tp-title'), null)], [false, true]);
+  const count = task.attachments.length; drag(w, 'drop', d.querySelector('.sidebar'), [a]); assert.equal(uploads().length, 2); assert.equal(notices.at(-1).text, 'Drop files on the task');
   assert(!drag(w, 'dragover', zone(), [], [], ['text/plain']).event.defaultPrevented); assert(!drag(w, 'drop', zone(), [], [], ['text/plain']).event.defaultPrevented);
   const folder = { kind: 'file', webkitGetAsEntry: () => ({ isDirectory: true }), getAsFile: () => new w.File([], 'folder') }, file = { kind: 'file', webkitGetAsEntry: () => ({ isDirectory: false }), getAsFile: () => a };
   drag(w, 'drop', zone(), [a], [folder, file]);
@@ -242,7 +258,7 @@ test('file drops, drag targets, folders, access, limits and overlays share one u
   await waitFor(() => d.querySelector('.upload-state')?.textContent.includes('exceeds 25 MB'), 'the size limit is reported');
   assert.equal(uploads().length, 3);
   drag(w, 'dragover', zone()); D.users.find(u => u.id === 'taylorwu').admin = false; D.projects[0].members.find(m => m.userId === 'taylorwu').permissions = [];
-  drag(w, 'drop', zone(), [a]); assert(!zone().classList.contains('is-file-dragover')); assert.equal(uploads().length, 3); assert(notices.at(-1).text.includes('permission'));
+  drag(w, 'drop', zone(), [a]); assert(!page().classList.contains('is-file-dragover')); assert.equal(uploads().length, 3); assert(notices.at(-1).text.includes('permission'));
   assert.equal(drag(w, 'dragover', zone()).transfer.dropEffect, 'none');
   const protectedOrder = task.attachments.map(f => f.id);
   assert.equal(A.reorderAttachment(task.id, protectedOrder[0], protectedOrder[1], true), false); assert.deepEqual(task.attachments.map(f => f.id), protectedOrder);
@@ -251,7 +267,6 @@ test('file drops, drag targets, folders, access, limits and overlays share one u
   drag(w, 'drop', zone(), [a, b]);
   await waitFor(() => uploads().length === 4, 'the drop fills the last slot');
   assert([...d.querySelectorAll('.upload-state')].some(el => el.textContent.includes('25 available')));
-  task.attachments = []; A.refresh(); assert(!zone().querySelector('.attachment-dropzone.is-compact'));
   A.nav('board'); assert(drag(w, 'drop', d.body, [a]).event.defaultPrevented); assert(notices.at(-1).text.includes('Open a task'));
 });
 
@@ -849,12 +864,12 @@ test('closing a preview gives focus back to its file name after a live update dr
   assert.equal(t.d.activeElement, t.d.querySelector('.attachment-title'));
 });
 
-test('each control of a file, and the drop area, keeps focus when a change from elsewhere draws the files again', async context => {
+test('each control of a file, and Upload, keeps focus when a change from elsewhere draws the files again', async context => {
   const files = [serverFile('hello', 'hello.txt', 'text'), serverFile('world', 'world.md', 'markdown')];
   // A live read waits for the page's comments and reads the activity too, so both land before the next change reads again.
   const t = await withServerFiles(files, {}, { api: { attachments: async () => ({ items: files }), comments: async () => ({ items: [], nextCursor: null }), taskActivity: async () => ({ visits: [] }) } });
   context.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const control of ['[data-attachment-id="world"] .attachment-grip', '[data-attachment-id="world"] .attachment-thumbnail', '[data-attachment-id="world"] .attachment-title', '[data-attachment-id="world"] .retention-switch', '[data-attachment-id="world"] .file-download', '[data-attachment-id="world"] .file-remove', '.attachment-dropzone']) {
+  for (const control of ['[data-attachment-id="world"] .attachment-grip', '[data-attachment-id="world"] .attachment-title', '[data-attachment-id="world"] .attachment-menu-button', '.attachment-upload']) {
     const old = t.d.querySelector(control); old.focus();
     filesChanged(t);
     // The live read waits a moment, so that changes made together read once.
@@ -875,11 +890,11 @@ test('focus stays on a file\'s control when the server answers a move, and goes 
   await answerLast(t, 'reorderAttachment', { items: [listed[1], listed[0]] });
   assert.equal(t.d.activeElement, t.d.querySelector('[data-attachment-id="hello"] .attachment-title'));
   // World is first now.
-  t.d.querySelector('[data-attachment-id="world"] .file-remove').focus();
+  t.d.querySelector('[data-attachment-id="world"] .attachment-menu-button').focus();
   t.A.delAttachment('BIR-079', t.task.attachments.findIndex(file => file.id === 'world'));
   t.d.querySelector('[data-confirm-accept]').click();
   await waitFor(() => !t.d.querySelector('[data-attachment-id="world"]'), 'the file is deleted');
-  assert.equal(t.d.activeElement, t.d.querySelector('[data-attachment-id="hello"] .file-remove'));
+  assert.equal(t.d.activeElement, t.d.querySelector('[data-attachment-id="hello"] .attachment-menu-button'));
 });
 
 test('a control that an upload\'s new state hides gives its focus to the row\'s next one: Cancel to Retry, and Retry to Cancel', async () => {
@@ -896,7 +911,7 @@ test('a control that an upload\'s new state hides gives its focus to the row\'s 
   assert.equal(t.d.activeElement, control('cancel'), 'Retry of an upload that starts again');
 });
 
-test('when an upload ends or is dismissed, focus on its controls goes to the drop area', async () => {
+test('when an upload ends or is dismissed, focus on its controls goes to Upload', async () => {
   const t = bootApp({ route: 'task/BIR-079', api: { attachments: async () => ({ items: [] }) } });
   const send = async () => {
     t.A.attachFiles('BIR-079', { files: [new t.w.File(['notes'], 'notes.txt', { type: 'text/plain' })], value: '' });
@@ -906,11 +921,11 @@ test('when an upload ends or is dismissed, focus on its controls goes to the dro
   t.d.querySelector('[data-upload-action="cancel"]').focus();
   t.answer('uploadAttachment', serverFile('f1', 'notes.txt', 'text'));
   await waitFor(() => !t.d.querySelector('.upload-row'), 'the upload ends');
-  assert.equal(t.d.activeElement, t.d.querySelector('.attachment-dropzone'), 'Cancel of an upload that ended');
+  assert.equal(t.d.activeElement, t.d.querySelector('.attachment-upload'), 'Cancel of an upload that ended');
   await send();
   t.calls.filter(call => call.method === 'uploadAttachment').at(-1).reject(new ApiError('The server is busy', { status: 503, code: 'unavailable' }));
   await waitFor(() => !t.d.querySelector('[data-upload-action="remove"]').hidden, 'the failed upload offers Dismiss');
   t.d.querySelector('[data-upload-action="remove"]').focus(); t.d.querySelector('[data-upload-action="remove"]').click();
   assert.equal(t.d.querySelector('.upload-row'), null);
-  assert.equal(t.d.activeElement, t.d.querySelector('.attachment-dropzone'), 'Dismiss');
+  assert.equal(t.d.activeElement, t.d.querySelector('.attachment-upload'), 'Dismiss');
 });

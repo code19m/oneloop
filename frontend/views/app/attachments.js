@@ -5,15 +5,15 @@
 import { errorMessage, retryableFailure } from '../../src/app/action-feedback.js';
 import { taskAddress } from '../../src/app/address.js';
 import { displayText } from '../../src/app/markup.js';
-import { UIMotion } from '../../src/app/motion.js';
+import { UIMotion, taskScroller } from '../../src/app/motion.js';
 import { sortable } from '../../src/app/sortable.js';
 import {
   byteSize as size, canPreview, closePreview, fileExtension as extension, fileIcons as icons, followFiles,
   forgetPreview, offerNewVersion, previewFile, shownPreview,
 } from '../../src/features/files/preview.js';
-import { UIAction, esc, formatInstant, setHTML } from './format.js';
-import { App, D, canReadTask, hasPermission, pageRefused, recovery, runtime, state, taskById, taskTrack } from './model.js';
-import { askConfirmation, focusRests, pendingConfirmation, restFocus } from './overlays.js';
+import { I, UIAction, avatarHtml, clockTime, d, esc, formatInstant, humanShort, instanceDateKey, setHTML } from './format.js';
+import { App, D, canReadTask, hasPermission, pageRefused, recovery, runtime, state, taskById, taskTrack, userById } from './model.js';
+import { askConfirmation, focusRests, openMenu, pendingConfirmation, restFocus } from './overlays.js';
 
 const maxFile=()=>D.limits.maxAttachmentBytes,maxFiles=()=>D.limits.maxAttachmentsPerTask;
 const jobs=[],loading=new Map(),refreshPending=new Map(),retentionPending=new Set(),reorderPending=new Set();
@@ -154,8 +154,8 @@ export function mountAttachments(id,opened=false){
   const host=document.querySelector('.upload-list');if(!host)return;
   const zone=host.closest('.task-attachments');if(zone)zone.dataset.uploadTask=id;
   const current=jobs.filter(job=>job.taskId===id);
-  // An upload that goes, such as by Dismiss, gives its focus to the drop area, as a file does.
-  host.querySelectorAll('[data-upload-id]').forEach(el=>{if(current.some(j=>j.id===el.dataset.uploadId))return;const focused=el.contains(document.activeElement);el.remove();if(focused)zone?.querySelector('.attachment-dropzone')?.focus({preventScroll:true});});
+  // An upload that goes, such as by Dismiss, gives its focus to Upload, as a file does.
+  host.querySelectorAll('[data-upload-id]').forEach(el=>{if(current.some(j=>j.id===el.dataset.uploadId))return;const focused=el.contains(document.activeElement);el.remove();if(focused)zone?.querySelector('.attachment-upload')?.focus({preventScroll:true});});
   for(const job of current){let row=host.querySelector(`[data-upload-id="${esc(job.id)}"]`);if(!row){row=document.createElement('div');row.className='upload-row';row.dataset.uploadId=job.id;setHTML(row,'<div class="upload-copy"><span class="upload-name"></span><span class="upload-state"></span><progress max="100"></progress></div><button type="button" class="btn quiet" data-upload-action="cancel">Cancel</button><button type="button" class="btn quiet" data-upload-action="retry">Retry</button><button type="button" class="btn quiet" data-upload-action="remove">Dismiss</button>');host.append(row);UIMotion.enter(row);}
     row.querySelector('.upload-name').textContent=displayText(job.file.name);const status=row.querySelector('.upload-state');status.textContent=job.error||(job.state==='uploading'?`Uploading ${job.progress}%`:job.state==='cancelled'?'Upload cancelled':'Uploaded');status.setAttribute('role',job.state==='error'?'alert':'status');
     const progress=row.querySelector('progress');progress.value=job.progress;progress.hidden=job.state!=='uploading';progress.setAttribute('aria-label',displayText(job.file.name)+' upload');
@@ -163,7 +163,7 @@ export function mountAttachments(id,opened=false){
     row.querySelector('[data-upload-action="cancel"]').hidden=job.state!=='uploading';row.querySelector('[data-upload-action="retry"]').hidden=!['error','cancelled'].includes(job.state)||job.validation;row.querySelector('[data-upload-action="remove"]').hidden=job.state==='uploading';
     // A control that the upload's new state hides gives its focus to the
     // row's next one, as Cancel does to Retry when the upload fails.
-    if(focused?.hidden){const controls=[...row.querySelectorAll('button')],shown=controls.filter(button=>!button.hidden);(shown.find(button=>controls.indexOf(button)>controls.indexOf(focused))??shown[0]??zone?.querySelector('.attachment-dropzone'))?.focus({preventScroll:true});}
+    if(focused?.hidden){const controls=[...row.querySelectorAll('button')],shown=controls.filter(button=>!button.hidden);(shown.find(button=>controls.indexOf(button)>controls.indexOf(focused))??shown[0]??zone?.querySelector('.attachment-upload'))?.focus({preventScroll:true});}
   }
   host.onclick=event=>{const button=event.target.closest('[data-upload-action]');if(!button)return;const job=jobs.find(j=>j.id===button.closest('[data-upload-id]').dataset.uploadId);if(!job)return;const action=button.dataset.uploadAction;if(action==='cancel'){job.cancelled=true;job.state='cancelled';job.reader?.abort();mountAttachments(id);}else if(action==='retry')start(job);else{jobs.splice(jobs.indexOf(job),1);loadAttachments(id,true);mountAttachments(id);}};
 }
@@ -199,46 +199,44 @@ function setTemporary(taskId,fileId,value){
   retentionPending.add(fileId);transport().updateAttachment(fileId,{isEphemeral:!!value,expectedRevision:file.revision}).then(saved=>{const current=sameTask(taskId,task)?.attachments?.find(item=>item.id===fileId);if(!current)return;Object.assign(current,serverFile(saved));syncRetention(taskId,current);App.toast(current.ephemeral?'Attachment marked temporary':'Attachment marked permanent');}).catch(error=>{const current=sameTask(taskId,task)?.attachments?.find(item=>item.id===fileId);if(current){current.ephemeral=before;syncRetention(taskId,current);}if(error?.status===409||error?.uncertain)settleAndRead(taskId,settled);App.toast(errorMessage(error,'Retention could not be changed.'),'error');}).finally(()=>{retentionPending.delete(fileId);settled();});
   return true;
 }
-// A row's switch acts through its data-action arguments. Actions never run in
-// the untrusted preview body, so the preview's switch gets its handler here.
+// Actions never run in the untrusted preview body, so the preview's switch gets its handler here.
 function syncRetention(taskId,file){
-  document.querySelectorAll('[data-attachment-id]').forEach(row=>{if(row.dataset.attachmentId!==file.id)return;const toggle=row.querySelector('.retention-switch');if(toggle){toggle.setAttribute('aria-checked',String(file.ephemeral));toggle.dataset.args=JSON.stringify([taskId,file.id,!file.ephemeral]);}});
+  document.querySelectorAll('[data-attachment-id]').forEach(row=>{if(row.dataset.attachmentId===file.id)row.querySelector('.attachment-temporary')?.toggleAttribute('hidden',!file.ephemeral);});
   if(shownPreview()?.file.id===file.id){const toggle=document.querySelector('[data-file-ephemeral]');if(toggle){toggle.setAttribute('aria-checked',String(file.ephemeral));toggle.onclick=()=>setTemporary(taskId,file.id,!file.ephemeral);}const value=document.querySelector('[data-file-retention]');if(value)value.textContent=file.ephemeral?'Temporary':'Permanent';}
 }
-function retentionSwitch(taskId,file,previewControl=false){
-  return `<button type="button" class="retention-switch" role="switch" aria-checked="${!!file.ephemeral}" aria-label="Temporary: ${escape(file.name)}" title="Allow this file to be removed when storage is low" ${previewControl?'data-file-ephemeral':UIAction('setAttachmentTemporary',taskId,file.id,!file.ephemeral)}>${icons.clock}<span>Temporary</span><span class="retention-track" aria-hidden="true"></span></button>`;
-}
+const retentionSwitch=file=>`<button type="button" class="retention-switch" role="switch" aria-checked="${!!file.ephemeral}" aria-label="Temporary: ${escape(file.name)}" title="Allow this file to be removed when storage is low" data-file-ephemeral>${icons.clock}<span>Temporary</span><span class="retention-track" aria-hidden="true"></span></button>`;
 function openAttachment(event,taskId,fileId){
   const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);
   if(file&&canPreview(file)){event.preventDefault();previewAttachment(taskId,fileId);return false;}
   return download(event,taskId,fileId);
 }
-function attachmentHeader(task,editable){
-  const hasAttachments=(task.attachments||[]).some(file=>file.state!=='removed');
-  const dropArea=editable?`<button type="button" class="attachment-dropzone${hasAttachments?' is-compact':''}" ${UIAction('chooseAttachments')} aria-label="Drag &amp; drop or browse files"><span class="attachment-drop-icon" aria-hidden="true">${icons.plus}</span><span class="attachment-drop-copy"><span><span class="attachment-drop-title">Drag &amp; drop</span><span class="attachment-browse"> or <span class="attachment-choose">browse files</span></span></span><small class="attachment-drop-limit">${icons.info}<span>Max file size: ${maxFile()/1024/1024} MB</span></small></span></button>`:'';
-  return `<div class="attachment-heading"><div class="attachment-heading-copy"><h2>Attachments</h2></div></div>${dropArea}`;
+const listed=task=>(task.attachments||[]).filter(file=>file.state!=='removed');
+/** The button that chooses files: beside the heading or, while there are none, in the place of the first. */
+function uploadButton(label,look='btn quiet'){
+  const limit=`Up to ${maxFile()/1024/1024} MB, or drop files on the page`;
+  return `<button type="button" class="${look} attachment-upload" data-tip="${esc(limit)}" ${UIAction('chooseAttachments')}>${icons.upload}${label}</button>`;
 }
 function attachmentName(name){
   const dot=name.lastIndexOf('.'),hasExtension=dot>0&&name.length-dot<=13;
   return `<bdi class="attachment-name-base">${escape(hasExtension?name.slice(0,dot):name)}</bdi>${hasExtension?`<bdi class="attachment-name-extension">${escape(name.slice(dot))}</bdi>`:''}`;
 }
-function renderAttachments(task,editable){
-  const rows=(task.attachments||[]).filter(f=>f.state!=='removed').map(f=>{
-    const cleaned=f.state==='cleaned',previewable=!cleaned&&canPreview(f),ext=extension(f),action=previewable?'Preview':'Download',link=`href="${escape(previewable?(f.contentUrl||f.url):(f.downloadUrl||f.url||'#'))}" download="${escape(f.name)}" ${UIAction('openAttachment',UIAction.event,task.id,f.id)}`;
-    const image=previewable&&(f.previewKind==='image'||!Object.hasOwn(f,'previewKind')&&['png','jpg','jpeg','webp','gif','avif'].includes(ext))&&f.url;
-    const thumb=`${image?`<img src="${escape(f.thumbnailUrl||f.url)}" alt="" loading="lazy">`:`${icons.document}<span>${escape(ext.slice(0,5).toUpperCase())}</span>`}${cleaned?'':`<span class="thumbnail-action" aria-hidden="true">${previewable?icons.preview:icons.download}</span>`}`;
-    const thumbnail=cleaned?`<span class="attachment-thumbnail" aria-hidden="true">${thumb}</span>`:`<a class="attachment-thumbnail${image?' has-image':''}" ${link} aria-label="${action} ${escape(f.name)}" title="${action}">${thumb}</a>`;
-    const title=cleaned?`<span class="attachment-title" data-tip="${escape(f.name)}" data-tip-overflow>${attachmentName(f.name)}</span>`:`<a class="attachment-title" data-tip="${escape(f.name)}" data-tip-overflow aria-label="${escape(f.name)}" ${link}>${attachmentName(f.name)}</a>`;
-    const downloadAction=cleaned?`<button type="button" class="btn file-download" disabled aria-label="Download ${escape(f.name)} unavailable" title="Temporary file cleaned up">${icons.download}<span class="attachment-action-label">Download</span></button>`:`<a class="btn file-download" href="${escape(f.downloadUrl||f.url||'#')}" download="${escape(f.name)}" aria-label="Download ${escape(f.name)}" ${UIAction('downloadAttachment',UIAction.event,task.id,f.id)}>${icons.download}<span class="attachment-action-label">Download</span></a>`;
-    return `<article class="attachment-card${cleaned?' is-cleaned':''}" data-attachment-id="${escape(f.id)}"><div class="attachment-summary">${editable?`<button type="button" class="attachment-grip" data-reorder-task="${esc(task.id)}" data-reorder-file="${escape(f.id)}" aria-label="Reorder ${escape(f.name)}" title="Drag to reorder · Arrow keys to move">${icons.grip}</button>`:''}${thumbnail}<div class="attachment-identity">${title}<div class="attachment-meta">${cleaned?`<span class="attachment-cleaned-status" title="Temporary file removed during storage cleanup">${icons.clock}Cleaned up</span>`:`<span>${size(f.size)}</span>${!previewable?'<span>Download only</span>':''}`}</div></div></div><div class="attachment-actions">${!cleaned?(editable?retentionSwitch(task.id,f):`<span class="attachment-retention-label">${f.ephemeral?'Temporary':'Permanent'}</span>`):''}${downloadAction}${editable?`<button type="button" class="btn icon file-remove" aria-label="Delete ${escape(f.name)} attachment" title="Delete attachment" ${UIAction('delAttachment',task.id,task.attachments.indexOf(f))}>${icons.remove}</button>`:''}</div></article>`;
-  }).join('');
-  return rows||(!editable?'<div class="attachment-empty">No attachments yet</div>':'');
+function attachmentRow(task,file,editable){
+  const cleaned=file.state==='cleaned',previewable=!cleaned&&canPreview(file),name=escape(file.name),uploader=userById(file.uploadedBy);
+  const image=previewable&&(file.previewKind==='image'||!Object.hasOwn(file,'previewKind')&&['png','jpg','jpeg','webp','gif','avif'].includes(extension(file)))&&file.url;
+  // The name is the link, and all of the row that is no control of its own opens with it.
+  const title=cleaned?`<span class="attachment-title" data-tip="${escape(file.name)}" data-tip-overflow>${attachmentName(file.name)}</span>`:`<a class="attachment-title" data-tip="${escape(file.name)}" data-tip-overflow aria-label="${name}" href="${escape(previewable?file.contentUrl||file.url:file.downloadUrl||file.url||'#')}" download="${name}" ${UIAction('openAttachment',UIAction.event,task.id,file.id)}>${attachmentName(file.name)}</a>`;
+  const state=cleaned?`<span class="attachment-cleaned-status" data-tip="Temporary file removed during storage cleanup">${icons.clock}Cleaned up</span>`:`<span class="attachment-temporary" data-tip="Can be removed when storage is low"${file.ephemeral?'':' hidden'}>${icons.clock}Temporary</span>`;
+  const action=editable?`<button type="button" class="row-act attachment-menu-button" aria-label="Actions for ${name}" aria-expanded="false" aria-controls="action-menu" title="File actions" ${UIAction('attachmentMenu',UIAction.event,task.id,file.id)}>${I.more}</button>`
+    :cleaned?'':`<a class="row-act file-download" href="${escape(file.downloadUrl||file.url||'#')}" download="${name}" aria-label="Download ${name}" title="Download" ${UIAction('downloadAttachment',UIAction.event,task.id,file.id)}>${icons.download}</a>`;
+  return `<article class="doc-row attachment-card${cleaned?' is-cleaned':''}" data-attachment-id="${escape(file.id)}">${editable?`<button type="button" class="row-grip attachment-grip" data-reorder-task="${esc(task.id)}" data-reorder-file="${escape(file.id)}" aria-label="Reorder ${name}" title="Drag to reorder · Arrow keys to move">${icons.grip}</button>`:''}<span class="attachment-thumbnail" aria-hidden="true">${image?`<img src="${escape(file.thumbnailUrl||file.url)}" alt="" loading="lazy">`:icons.document}</span><span class="attachment-identity">${title}${state}</span>${uploader?`<span class="attachment-uploader" data-tip="${esc(uploader.name)}">${avatarHtml(uploader.id,20)}</span>`:'<span class="attachment-uploader"></span>'}<span class="attachment-meta"><span>${size(file.size)}</span>${file.uploadedAt?`<time datetime="${new Date(file.uploadedAt).toISOString()}" data-tip="${esc(formatInstant(file.uploadedAt))}">${shortTime(file.uploadedAt)}</time>`:''}</span>${action}</article>`;
 }
+/** When a file came: the time of day today, else the date. */
+const shortTime=at=>{const day=instanceDateKey(at);return day===instanceDateKey()?clockTime(at):humanShort(d(day));};
 function previewAttachment(taskId,fileId){
   if(!D.session||!canReadTask(taskById(taskId))){App.toast('This file is unavailable','error');return;}const task=taskById(taskId),file=task?.attachments?.find(f=>f.id===fileId);
   if(!file||!isAvailable(file)){reportUnavailable(file);return;}
   const editable=canEdit(taskId),name=addressName(task,file);
-  const details=`<dt>File name</dt><dd>${escape(file.name)}</dd><dt>Type</dt><dd>${escape(file.name.split('.').pop().toUpperCase())}</dd><dt>Size</dt><dd>${size(file.size)}</dd><dt>Uploaded by</dt><dd>${escape(D.users.find(u=>u.id===file.uploadedBy)?.name||'Unavailable')}</dd><dt>Uploaded</dt><dd>${file.uploadedAt?formatInstant(file.uploadedAt):'Unavailable'}</dd><dt>Retention</dt><dd class="file-retention-control"><span data-file-retention>${file.ephemeral?'Temporary':'Permanent'}</span>${editable?`${retentionSwitch(taskId,file,true)}<span class="retention-help"><button type="button" class="btn icon" aria-label="About temporary files" aria-expanded="false" aria-describedby="retention-help-text">${icons.info}</button><span id="retention-help-text" role="tooltip">Allow this file to be removed when storage is low.</span></span>`:''}</dd>`;
+  const details=`<dt>File name</dt><dd>${escape(file.name)}</dd><dt>Type</dt><dd>${escape(file.name.split('.').pop().toUpperCase())}</dd><dt>Size</dt><dd>${size(file.size)}</dd><dt>Uploaded by</dt><dd>${escape(D.users.find(u=>u.id===file.uploadedBy)?.name||'Unavailable')}</dd><dt>Uploaded</dt><dd>${file.uploadedAt?formatInstant(file.uploadedAt):'Unavailable'}</dd><dt>Retention</dt><dd class="file-retention-control"><span data-file-retention>${file.ephemeral?'Temporary':'Permanent'}</span>${editable?`${retentionSwitch(file)}<span class="retention-help"><button type="button" class="btn icon" aria-label="About temporary files" aria-expanded="false" aria-describedby="retention-help-text">${icons.info}</button><span id="retention-help-text" role="tooltip">Allow this file to be removed when storage is low.</span></span>`:''}</dd>`;
   if(!shownPreview())App.makeWay();
   previewFile({
     file,address:taskAddress(taskId,{file:name}),place:taskId,files:available(task),details,key:taskId,session:()=>D.session,
@@ -249,6 +247,11 @@ function previewAttachment(taskId,fileId){
   if(editable)syncRetention(taskId,file);
 }
 function download(event,taskId,fileId){const file=taskById(taskId)?.attachments?.find(f=>f.id===fileId);if(!D.session||!canReadTask(taskById(taskId))||!(file?.downloadUrl||file?.url)||file.state&&file.state!=='available'){event.preventDefault();App.toast('File unavailable','error');return false;}return true;}
+/** Download a file as a press on a link to it does. */
+function saveFile(taskId,file){
+  const link=document.createElement('a');link.href=file.downloadUrl||file.url||'#';link.download=file.name;
+  link.addEventListener('click',event=>download(event,taskId,file.id));document.body.append(link);link.click();link.remove();
+}
 // Undo of a deletion, at the revision the deletion left. Every try has the
 // same key, so a retry after an unknown result applies once, and a failure
 // worth trying again goes to `again`, which offers Undo again.
@@ -267,36 +270,36 @@ function reorderAttachment(taskId,fileId,targetId,after=false){
 }
 // A file moves by its grip, with the pointer or the arrow keys.
 sortable({
-  grip:'#app .task-attachments [data-reorder-file]',row:'[data-attachment-id]',list:'.task-attachments',scroll:'.task-page',
+  grip:'#app .task-attachments [data-reorder-file]',row:'[data-attachment-id]',list:'.task-attachments',scroller:taskScroller,
   label:row=>row.querySelector('.attachment-title').textContent,
   ready:handle=>canEdit(handle.dataset.reorderTask),
   move:(handle,target,after)=>reorderAttachment(handle.dataset.reorderTask,handle.dataset.reorderFile,target.dataset.attachmentId,after),
 });
 const fileDrag=event=>Array.from(event.dataTransfer?.types||[]).includes('Files')||!!event.dataTransfer?.files?.length;
-function setDropHighlight(activeZone){
-  document.querySelectorAll('.task-attachments.is-file-dragover').forEach(zone=>{
-    if(zone===activeZone)return;zone.classList.remove('is-file-dragover');const title=zone.querySelector('.attachment-drop-title');if(title)title.textContent='Drag & drop';
-  });
-  if(activeZone&&!activeZone.classList.contains('is-file-dragover')){activeZone.classList.add('is-file-dragover');const title=activeZone.querySelector('.attachment-drop-title');if(title)title.textContent='Release to upload';}
+/** Files land anywhere on the page of a task. @returns {HTMLElement|null} */
+function dropPage(event){
+  const page=event.target.closest?.('.task-page');
+  return page?.querySelector('[data-upload-task]')&&!document.getElementById('app')?.inert&&!document.querySelector('.modal,.file-overlay,.confirmation-layer,.peek,.menu')?page:null;
 }
-function clearDropHighlight(){setDropHighlight(null);}
-function dropZone(event){
-  const zone=document.querySelector('.task-attachments[data-upload-task]');
-  return zone&&zone.contains(event.target)&&!document.getElementById('app')?.inert&&!document.querySelector('.modal,.file-overlay,.confirmation-layer,.peek,.menu')?zone:null;
+const uploadTaskOf=page=>page.querySelector('[data-upload-task]').dataset.uploadTask;
+function setDropHighlight(page){
+  document.querySelectorAll('.task-page.is-file-dragover').forEach(shown=>{if(shown!==page)shown.classList.remove('is-file-dragover');});
+  page?.classList.add('is-file-dragover');
 }
+const clearDropHighlight=()=>setDropHighlight(null);
 document.addEventListener('dragover',event=>{
   if(!fileDrag(event))return;event.preventDefault();event.stopPropagation();
-  const zone=dropZone(event),allowed=zone&&canEdit(zone.dataset.uploadTask);setDropHighlight(allowed?zone:null);
+  const page=dropPage(event),allowed=page&&canEdit(uploadTaskOf(page));setDropHighlight(allowed?page:null);
   event.dataTransfer.dropEffect=allowed?'copy':'none';
 },true);
+// A drag that leaves the window goes to no element. In a browser that never says where it went, the dragover that follows shows the page again.
 document.addEventListener('dragleave',event=>{
-  if(!fileDrag(event))return;
-  if(event.relatedTarget&&!document.querySelector('.task-attachments')?.contains(event.relatedTarget)||!event.relatedTarget&&[document.body,document.documentElement].includes(event.target))clearDropHighlight();
+  if(fileDrag(event)&&!document.querySelector('.task-page')?.contains(event.relatedTarget))clearDropHighlight();
 },true);
 document.addEventListener('drop',event=>{
-  if(!fileDrag(event))return;event.preventDefault();event.stopPropagation();const zone=dropZone(event);clearDropHighlight();
-  if(!zone){App.toast(document.querySelector('.task-page')?'Drop files in the attachment section':'Open a task to attach files','info');return;}
-  const taskId=zone.dataset.uploadTask;
+  if(!fileDrag(event))return;event.preventDefault();event.stopPropagation();const page=dropPage(event);clearDropHighlight();
+  if(!page){App.toast(document.querySelector('.task-page')?'Drop files on the task':'Open a task to attach files','info');return;}
+  const taskId=uploadTaskOf(page);
   if(!taskById(taskId)){App.toast('This task is no longer available','error');return;}
   if(!canEdit(taskId)){App.toast('You no longer have permission to upload attachments','error');return;}
   const items=Array.from(event.dataTransfer.items||[]),directories=items.filter(item=>item.kind==='file'&&item.webkitGetAsEntry?.()?.isDirectory);
@@ -309,13 +312,14 @@ document.addEventListener('dragend',clearDropHighlight);window.addEventListener(
 
 /** The attachments section of `task`'s page. */
 export function attachmentsHtml(task,editable){
-  return `<div class="tp-sec task-attachments">${attachmentHeader(task,editable)}
+  const files=listed(task);
+  return `<div class="tp-sec task-attachments"><div class="section-heading attachment-heading"><h2>Attachments</h2>${files.length?`<span class="section-count">${files.length}</span>`:''}${editable&&files.length?uploadButton('Upload'):''}</div>
         ${editable ? `<input type="file" id="attIn" multiple hidden ${UIAction.on('change', 'attachFiles', task.id, UIAction.element)}>` : ''}
-        ${renderAttachments(task,editable)}<div class="upload-list"></div></div>`;
+        ${files.length?`<div class="attachment-list">${files.map(file=>attachmentRow(task,file,editable)).join('')}</div>`:editable?uploadButton('Upload a file','doc-row'):'<div class="attachment-empty">No attachments yet</div>'}<div class="upload-list"></div></div>`;
 }
 // The kinds of control in the attachments section, by which focus finds its
 // control again after the section is drawn again.
-const SECTION_CONTROLS=['.attachment-grip','.attachment-thumbnail','.attachment-title','.retention-switch','.file-download','.file-remove','.attachment-dropzone','[data-upload-action="cancel"]','[data-upload-action="retry"]','[data-upload-action="remove"]'];
+const SECTION_CONTROLS=['.attachment-grip','.attachment-title','.file-download','.attachment-menu-button','.attachment-upload','[data-upload-action="cancel"]','[data-upload-action="retry"]','[data-upload-action="remove"]'];
 const fileRows=section=>[...section.querySelectorAll('[data-attachment-id]')];
 /** The control that has focus in `section`: its kind, and its file's or upload's row. */
 function focusedControl(section){
@@ -327,13 +331,13 @@ function focusedControl(section){
 /**
  * Give focus back to the same kind of control in the same row of `section`.
  * When its file is gone, the file in its place, else the one before, takes
- * it; when that leaves no row, as when an upload ends, the drop area.
+ * it; when that leaves no row, as when an upload ends, Upload.
  */
 function refocusControl(section,focused){
   if(!focused)return;
   const rows=fileRows(section),uploads=[...section.querySelectorAll('[data-upload-id]')];
   const row=focused.fileId?rows.find(item=>item.dataset.attachmentId===focused.fileId)??rows[focused.index]??rows.at(-1):focused.uploadId?uploads.find(item=>item.dataset.uploadId===focused.uploadId):section;
-  (row?.querySelector(focused.control)??section.querySelector('.attachment-dropzone'))?.focus({preventScroll:true});
+  (row?.querySelector(focused.control)??section.querySelector('.attachment-upload'))?.focus({preventScroll:true});
 }
 /**
  * Draw the attachments section of the open task again, and its activity, which
@@ -370,6 +374,11 @@ function clearAccount(){jobs.splice(0).forEach(job=>{job.cancelled=true;job.read
 
 Object.assign(App, {
   reorderAttachment,openAttachment,previewAttachment,downloadAttachment:download,setAttachmentTemporary:setTemporary,
+  attachmentMenu(event,taskId,fileId){
+    const task=taskById(taskId),file=task?.attachments?.find(item=>item.id===fileId);if(!file||!canEdit(taskId))return;
+    const at=event.currentTarget.getBoundingClientRect(),kept=isAvailable(file)?[{label:'Download',icon:icons.download,fn:()=>saveFile(taskId,file)},{label:file.ephemeral?'Make permanent':'Make temporary',icon:icons.clock,fn:()=>setTemporary(taskId,fileId,!file.ephemeral)}]:[];
+    openMenu([...kept,{label:'Delete',icon:icons.remove,danger:true,fn:()=>App.delAttachment(taskId,task.attachments.indexOf(file))}],at.right,at.bottom+4,{trigger:event.currentTarget});
+  },
   delAttachment(id,index){const task=taskById(id),file=task?.attachments?.[index];if(!editableAttachment(id,file?.id,true))return;askConfirmation({title:'Delete attachment?',text:`${displayText(file.name)} will be deleted. You can undo this right after.`,action:'Delete attachment',confirm:()=>{if(!editableAttachment(id,file.id,true))return;if(!sameTask(id,task)){App.toast('This task is no longer available.','error');return;}transport().deleteAttachment(file.id,{expectedRevision:file.revision,idempotencyKey:file.deleteKey ||= crypto.randomUUID()}).then(()=>{const current=sameTask(id,task);if(current){editedHere(id);setFiles(current,current.attachments.filter(item=>item.id!==file.id));}forgetPreview(file.id);if(shownPreview()?.file.id===file.id){closePreview();App.nameFile(null);}refreshAttachments(id);App.offerUndo('Attachment deleted',again=>restoreAttachment(id,task,file,again));}).catch(error=>{if(error?.status===404||error?.status===409||error?.uncertain)loadAttachments(id,true);App.toast(errorMessage(error,'Attachment could not be deleted.'),'error');});}});},
   chooseAttachments(){document.getElementById('attIn')?.click();},
   attachFiles(id,input){if(!canEdit(id)){App.toast('You no longer have permission to upload attachments','error');return;}for(const file of [...input.files]){const job={id:'upload-'+(++next),taskId:id,file,owner:D.session?.userId,ephemeral:false,state:'queued',progress:0};jobs.push(job);start(job);}input.value='';},

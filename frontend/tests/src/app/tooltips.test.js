@@ -152,7 +152,7 @@ test('times, Blocked badges and cut-off names carry their details as tips, witho
   const epic = board.d.querySelector('[data-task="BIR-079"] .epic');
   assert(epic.hasAttribute('data-tip-overflow')); assert.equal(epic.hasAttribute('title'), false);
   const task = bootApp({ route: 'task/BIR-079', prepare: D => { D.tasks.find(item => item.id === 'BIR-079').comments = [{ id: 'c1', who: 'robin', ts: Date.now() - 60_000, text: 'Hello', mentions: [], parentId: null }]; } });
-  const time = task.d.querySelector('[data-comment="c1"] time');
+  const time = task.d.querySelector('[data-feed-key="comment-c1"] .feed-time');
   assert.equal(time.tabIndex, -1, 'a comment time is no Tab stop');
   assert(task.d.querySelector('[data-comment="c1"] [role="group"]').getAttribute('aria-labelledby').split(' ').includes(time.id), 'the comment is named by its author and time');
   assert.match(time.dataset.tip, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/); assert.equal(time.textContent, time.dataset.tip.slice(11, 16)); assert.equal(time.hasAttribute('title'), false);

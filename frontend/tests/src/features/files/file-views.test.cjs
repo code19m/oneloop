@@ -28,8 +28,15 @@ async function taskWithFiles(extra = []) {
 }
 
 test('files the server cannot preview are download only', async () => {
-  const { d, file } = await taskWithFiles();
-  for (const name of ['release.zip', 'broken.png', 'binary.txt']) { assert(d.querySelector(`[data-attachment-id="${file(name).id}"] .attachment-meta`).textContent.includes('Download only')); }
+  const { d, w, file } = await taskWithFiles(), downloads = [];
+  // Nothing stopped the link, so the browser downloads it; jsdom would try to go there.
+  w.addEventListener('click', event => { if (!event.defaultPrevented) downloads.push(event.target.closest('a').getAttribute('href')); event.preventDefault(); });
+  for (const name of ['release.zip', 'broken.png', 'binary.txt']) {
+    const title = d.querySelector(`[data-attachment-id="${file(name).id}"] .attachment-title`);
+    title.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert.equal(d.querySelector('.file-overlay'), null, name);
+  }
+  assert.deepEqual(downloads, ['/download/4', '/download/5', '/download/6']);
 });
 
 test('the preview sequence spans every previewable format and keeps its shell', async () => {

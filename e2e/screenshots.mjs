@@ -447,13 +447,12 @@ async function capture(browser, url, { password, taskKey, reportKey }) {
     roadmap: { route: 'roadmap', ready: '.rt-body .rt-bar' },
     task: {
       route: `task/${taskKey}`, ready: '.tl-cmt',
-      // The activity sits below the fold: scroll until the upload area has
-      // just left the view, so the attachment leads into it.
-      arrange: () => page.evaluate(() => {
-        const scroller = document.querySelector('.task-page');
-        const upload = document.querySelector('.attachment-dropzone');
-        scroller.scrollTop += upload.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 1;
-      }),
+      // The stage before the last shows its events too.
+      arrange: async () => {
+        await page.locator('.feed-toggle[aria-expanded=false]').last().click();
+        await page.mouse.move(0, 0);
+        await page.locator('.activity-scroll').evaluate(list => { list.scrollTop = list.scrollHeight; });
+      },
     },
     file: {
       route: `task/${reportKey}?file=${report.name}`, ready: 'iframe.html-preview', size: { width: 1200, height: 580 },

@@ -65,8 +65,8 @@ test('the configured UTC zone controls every displayed instant, whatever the hos
    D.browserSessions.find(item=>item.id==='web-phone').lastActiveAt=instant;
    Object.assign(D.appGrants[0],{authorizedAt:instant,lastUsedAt:instant,expiresAt:Date.parse('2099-01-03T23:04:05Z')});
  }});
- assert.equal(t.d.querySelector('.task-created-at').textContent,expected);
- assert.equal(t.d.querySelector('.tl-cmt .act-time').dataset.tip,expected);
+ for(const time of ['.task-created-at','.comment-row .feed-time','.attachment-meta time'])assert.equal(t.d.querySelector(time).dataset.tip,expected,time);
+ for(const time of ['.task-created-at','.attachment-meta time'])assert.equal(t.d.querySelector(time).textContent,'Jan 2, 2099',time);
  const event=t.d.querySelector('.feed-event .feed-time');assert.equal(event.dataset.tip,expected);assert.equal(event.textContent,'23:04');
  t.A.previewAttachment('BIR-079','utc-file');assert(t.d.querySelector('.file-info').textContent.includes(expected));
  t.A.nav('storage');await settle();assert.equal(t.d.querySelector('.storage-history time').textContent,expected);

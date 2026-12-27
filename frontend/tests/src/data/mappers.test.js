@@ -53,8 +53,8 @@ test('an entry keeps who did it and through which app, when, how long it took an
     {event:{id:'e1',name:'Tests failed',failed:true,note:'3 of 214',at:200,loggedAt:260,authorId:'u2',authorName:'Bob',revision:2},minutes:{work:120,waiting:0,noActivity:5},silentAt:7400,running:'work'},
   ]}];
   assert.deepEqual(mapTaskActivity(visits), [{place:'build',entries:[
-    {id:'c1',kind:'card',text:'Blocked',note:'',failed:false,at:5000,loggedAt:null,who:'u1',name:'Ann',app:'Planning Assistant',revision:null,blockId:'b1',minutes:{work:0,waiting:3,noActivity:0,queued:0},silentAt:null,running:null},
-    {id:'e1',kind:'event',text:'Tests failed',note:'3 of 214',failed:true,at:200_000,loggedAt:260_000,who:'u2',name:'Bob',app:null,revision:2,blockId:null,minutes:{work:120,waiting:0,noActivity:5,queued:0},silentAt:7_400_000,running:'work'},
+    {id:'c1',kind:'card',text:'Blocked',note:'',failed:false,at:5000,loggedAt:null,who:'u1',name:'Ann',app:'Planning Assistant',revision:null,blockId:'b1',minutes:{work:0,waiting:3,noActivity:0,queued:0},silentAt:null,running:null,block:'start'},
+    {id:'e1',kind:'event',text:'Tests failed',note:'3 of 214',failed:true,at:200_000,loggedAt:260_000,who:'u2',name:'Bob',app:null,revision:2,blockId:null,minutes:{work:120,waiting:0,noActivity:5,queued:0},silentAt:7_400_000,running:'work',block:null},
   ]}]);
 });
 
