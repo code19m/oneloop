@@ -6,6 +6,25 @@ All notable changes to oneloop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-rc.11] - 2026-12-27
+
+The eleventh release candidate. A task's page has a new layout, with the task on
+the left and its **Activity** on the right. A chart shows when each stage
+worked and waited, the events of a stage are set in under it, and files drop
+anywhere on the page to attach them.
+
+### Upgrade notes
+
+- The database doesn't change. Stop oneloop, install the new version and start
+  it. To go back to 0.1.0-rc.10, install it again.
+- Browser tabs that are open during the upgrade reload themselves at a safe
+  moment, as before: when nothing typed would be lost and the tab is hidden or
+  unused for five minutes. Until then they keep working.
+- Assistants stay connected and need nothing. In the Claude Code plugin only
+  the version changes.
+- From 0.1.0-rc.9 or older, read the upgrade notes of each release after yours
+  too, because the database changes.
+
 ### Changed
 
 - A task's page has a new layout. The task is on the left and its **Activity**
@@ -23,6 +42,18 @@ All notable changes to oneloop are recorded here. The format follows
   marks it **Temporary**.
 - A task's deadline shows how far away it is, such as **In 3 days**.
 - Removing a checklist item offers **Undo**, which puts it back in its place.
+
+### Fixed
+
+- A file that you drag over a task's page and out of the window no longer
+  leaves the drop mark on the page.
+
+### Distribution
+
+- Docker: `ghcr.io/code19m/oneloop:0.1.0-rc.11`, for linux/amd64 and
+  linux/arm64
+- From source:
+  `cargo install --git https://github.com/code19m/oneloop --tag v0.1.0-rc.11 --locked`
 
 ## [0.1.0-rc.10] - 2026-12-25
 
@@ -1422,7 +1453,8 @@ report what you find.
 - Browser testing covers current Chromium, Firefox and WebKit. Phones and
   tablets have had less testing than desktop browsers.
 
-[Unreleased]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.10...HEAD
+[Unreleased]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.11...HEAD
+[0.1.0-rc.11]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.10...v0.1.0-rc.11
 [0.1.0-rc.10]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.9...v0.1.0-rc.10
 [0.1.0-rc.9]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.8...v0.1.0-rc.9
 [0.1.0-rc.8]: https://github.com/code19m/oneloop/compare/v0.1.0-rc.7...v0.1.0-rc.8
