@@ -206,10 +206,11 @@ test('the chart has a lane for each stage on one clock, and the legend adds up a
   assert.equal(t.d.querySelector('.activity-legend').textContent, 'Work 3h 15m Waiting 8h 17m No activity 1h');
   const lanes = [...t.d.querySelectorAll('.stage-lane')], text = lane => lane.textContent.replace(/\s+/g, ' ').trim();
   // A stage's time is its work, or its waiting where that is all it had. Those ahead have no lane.
-  assert.deepEqual(lanes.map(text), ['Plan1h', 'Build2h 15m', 'Review7h 27m']); assert.equal(t.d.querySelector('.chart-axis > span').textContent, 'Ship');
+  assert.deepEqual(lanes.map(text), ['Plan 1h', 'Build 2h 15m', 'Review 7h 27m']); assert.equal(t.d.querySelector('.chart-axis > span').textContent, 'Ship');
   assert.equal(lanes[0].dataset.tip, 'Work 1h · Waiting 50m · 2 times');
-  // A screen reader hears all of a stage at once, also what only its color or its tip says.
-  assert.deepEqual(lanes.map(lane => lane.getAttribute('aria-label')), ['Plan, Work 1h · Waiting 50m · 2 times', 'Build, Work 2h 15m · No activity 1h', 'Review, current stage, Waiting 7h 27m']);
+  // A screen reader hears all of a stage at once, also what only its color or its tip says, and voice
+  // control finds the stage by the words that show, which come first.
+  assert.deepEqual(lanes.map(lane => lane.getAttribute('aria-label')), ['Plan 1h, Work 1h · Waiting 50m · 2 times', 'Build 2h 15m, Work 2h 15m · No activity 1h', 'Review 7h 27m, current stage, Waiting 7h 27m']);
   // From 09:30 to 16:47 a day later are 1877 minutes.
   const pieces = index => [...lanes[index].querySelectorAll('.stage-track i')].map(piece => [piece.className, piece.style.left, piece.style.width]);
   assert.deepEqual(pieces(1), [['is-work', '4.79%', 'max(3px, 6.66% - 1px)'], ['is-silent', '11.45%', 'max(3px, 3.2% - 1px)'], ['is-work', '14.65%', 'max(3px, 0.53% - 1px)']]);

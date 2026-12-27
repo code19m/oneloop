@@ -90,9 +90,11 @@ export function chartHtml(view) {
     const pieces = piecesOf(entries, now).map(({ kind, start, end, runs }) =>
       `<i class="${KINDS[kind][1]}${runs ? ' is-running' : ''}" style="left:${at(start)}%;width:max(3px,calc(${((end - start) * 100 / (until - from)).toFixed(2)}% - 1px))"></i>`);
     const fails = entries.filter(({ failed }) => failed).map((entry) => `<i class="is-fail" style="left:${at(minuteOf(entry.at))}%"></i>`);
-    const name = [STAGES[stage], pace && 'current stage', tip].filter(Boolean).join(', ');
+    // The name starts with the words that show, as voice control needs.
+    const shown = duration(time.work || time.waiting || time.noActivity);
+    const name = [[STAGES[stage], shown].filter(Boolean).join(' '), pace && 'current stage', tip].filter(Boolean).join(', ');
     return `<button type="button" class="stage-lane${pace ? ' is-current' : ''}" data-stage="${esc(stage)}" aria-label="${esc(name)}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${STAGES[stage]}${
-      pace ? `<span class="stage-now is-${pace}"></span>` : ''}</span><b${time.work || !time.waiting ? '' : ' class="is-waited"'}>${duration(time.work || time.waiting || time.noActivity) || '–'}</b><span class="stage-track">${pieces.join('')}${fails.join('')}</span></button>`;
+      pace ? `<span class="stage-now is-${pace}"></span>` : ''}</span> <b${time.work || !time.waiting ? '' : ' class="is-waited"'}>${shown || '–'}</b><span class="stage-track">${pieces.join('')}${fails.join('')}</span></button>`;
   });
   const reached = Math.max(...stageNames.map((stage, index) => visits.some(({ place }) => place === stage) ? index : -1));
   const ahead = ended ? [] : stageNames.slice(reached + 1).map((stage) => STAGES[stage]), ticks = ticksOf(view, from, until);

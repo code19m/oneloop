@@ -528,7 +528,7 @@ function markHtml(laid, mark, unloaded) {
     // The rest of the work in progress, past the bars: listed from the lanes when they hold it all, else read.
     const ids = mark.items.map((item) => item.task.id), shown = mark.shown.map((item) => item.task.id), key = mark.key;
     const held = ids.length >= mark.count ? ` data-cluster="${esc(ids.join(' '))}"` : ` data-shown="${esc(shown.join(' '))}"`;
-    return `<button type="button" class="rt-more${boxed}" data-more${held} data-section="${esc(laid.section.key)}" data-count="${esc(String(mark.count))}" data-span="${esc(mark.label)}" data-left="${esc(numbers(mark.left))}" data-nav="${esc(key)}" ${TAB} aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(`${mark.count} more in progress`)}" style="left:${px(mark.left)};top:${px(y - 10)}">${esc(mark.label)}</button>`;
+    return `<button type="button" class="rt-more${boxed}" data-more${held} data-section="${esc(laid.section.key)}" data-count="${esc(String(mark.count))}" data-span="${esc(mark.label)}" data-left="${esc(numbers(mark.left))}" data-nav="${esc(key)}" ${TAB} aria-haspopup="dialog" aria-expanded="false" style="left:${px(mark.left)};top:${px(y - 10)}">${esc(mark.label)}</button>`;
   }
   // A bar: its icon and title lead a thin line; a firm end at its deadline (red past it when late), or a fade at now without one.
   const { item, left, width, solid, slip, fade, lead } = mark, task = item.task;
