@@ -305,7 +305,7 @@ export function mountActivity(sizeTexts) {
   if (beside) showEnd();
   if (typeof ResizeObserver === 'undefined') return;
   watch = new AbortController();
-  page.addEventListener('scroll', ({ target }) => { const scroller = taskScroller(doc); if (scroller && target === scroller) read = scroller.scrollTop; }, { capture: true, passive: true, signal: watch.signal });
+  page.addEventListener('scroll', ({ target }) => { const scroller = taskScroller(doc); if (scroller && target === scroller && beside === isBeside()) read = scroller.scrollTop; }, { capture: true, passive: true, signal: watch.signal });
   const sizes = new ResizeObserver(() => {
     const turned = beside !== isBeside(); beside = isBeside();
     if (beside && (turned || place.scrollHeight - clientHeight - place.scrollTop < 2)) showEnd();

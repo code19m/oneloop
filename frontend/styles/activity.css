@@ -33,7 +33,7 @@
 .chart-axis>div>span { position:absolute;transform:translateX(-50%); } .chart-axis .is-end { right:0;transform:none; } .chart-axis .is-now { font-weight:500;color:var(--ink); }
 
 /* One column for the time of everything, comments too, and one line that joins it all, row by row. */
-.activity-scroll { flex:1;min-height:0;overflow-y:auto;padding-inline:var(--pad);scroll-padding-top:40px; }
+.activity-scroll { flex:1;min-height:0;overflow-y:scroll;padding-inline:var(--pad);scroll-padding-top:40px; }
 .activity-feed { position:relative;display:flex;flex-direction:column;padding-bottom:12px; }
 .feed-row,.activity-feed .comment-row { --node:18px;position:relative;display:grid;align-items:start;margin-inline:-8px;padding:8px;font-size:var(--text-sm);line-height:20px;color:var(--ink-soft); }
 .feed-row { grid-template-columns:var(--clock) var(--rail) var(--stage) var(--mark) minmax(0,1fr) auto 64px; }

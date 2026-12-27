@@ -301,6 +301,20 @@ test('beside the task the list opens at its end and stays there, until the perso
   assert.equal(activityPage(reviewed(), { setup: layout() }).d.querySelector('.task-page').scrollTop, 0);
 });
 
+test('a page that turns from two columns into one, and back, shows the same part of the task', () => {
+  let resized, columns; const setup = w => {
+    layout()(w); columns = w.document.head.appendChild(w.document.createElement('style'));
+    w.ResizeObserver = class { constructor(run) { this.run = run; } observe(element) { if (element.matches('.activity-scroll')) resized = this.run; } disconnect() {} };
+    turn(2);
+  };
+  const turn = count => { columns.textContent = count === 2 ? '.task-doc,.activity-scroll { overflow-y:scroll }' : ''; };
+  const t = activityPage(reviewed(), { setup }), [page, doc] = ['.task-page', '.task-doc'].map(selector => t.d.querySelector(selector));
+  const scroll = (side, top) => { side.scrollTop = top; side.dispatchEvent(new t.w.Event('scroll')); };
+  scroll(doc, 520); turn(1); resized(); assert.equal(page.scrollTop, 520);
+  // Safari scrolls the task to its start as it turns, and says so before the page has its new size.
+  scroll(page, 480); turn(2); scroll(doc, 0); scroll(page, 0); resized(); assert.equal(doc.scrollTop, 480);
+});
+
 test('a row opens under itself and closes up again, while the rows below make room and follow', async () => {
   const moves = [], motion = beside => w => { layout(beside)(w); w.Element.prototype.animate = function (frames, { duration }) { moves.push({ of: this.dataset.feedKey ?? `copy of ${this.className}`, frames, duration }); let end; const finished = new Promise(done => { end = done; }); return { finished, cancel() {}, end }; }; };
   const t = activityPage(reviewed(), { setup: motion(true), media: () => false }), scroller = t.d.querySelector('.activity-scroll'); scroller.scrollTop = 0; moves.length = 0;

@@ -338,10 +338,13 @@ test('files are dropped anywhere on the task, and move by mouse, touch and keybo
   await activity.dispatchEvent('drop', { dataTransfer: files });
   await expect(page.locator('.task-page')).not.toHaveClass(/is-file-dragover/);
   await expect.poll(saved).toEqual(['first.txt', 'second.txt']);
+  // The upload's row turns into the file's.
+  await expect(page.locator('.attachment-card')).toHaveCount(2);
+  await expect(page.locator('.upload-row')).toHaveCount(0);
   const grip = name => page.getByRole('button', { name: `Reorder ${name}`, exact: true });
   /** From the middle of the first file's grip to just over the end of the second file. */
   const path = async name => {
-    await page.locator('.attachment-card').last().scrollIntoViewIfNeeded();
+    await page.locator('.attachment-card').last().hover();
     await page.locator('.attachment-card').first().hover();
     const from = await grip(name).boundingBox(), to = await page.locator('.attachment-card').last().boundingBox();
     return [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }, { x: from.x + 40, y: to.y + to.height - 4 }];
