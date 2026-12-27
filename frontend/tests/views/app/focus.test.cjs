@@ -153,7 +153,8 @@ test('permission checkboxes and task controls have descriptive labels', () => {
     assert.equal(input.getAttribute('aria-label'),`${name}: manage ${input.closest('label').textContent.trim()}`);
   }
   t.A.openTask('BIR-079');assert.equal(t.d.querySelector('[title="Back to Board"]').getAttribute('aria-label'),'Back to Board');
-  assert.equal(t.d.querySelector('.attachment-dropzone').getAttribute('aria-label'),'Drag & drop or browse files');
+  assert.equal(t.d.querySelector('.attachment-upload').textContent,'Upload a file');
+  assert.equal(t.d.querySelector('.task-properties').previousElementSibling.textContent,'Properties');
 });
 
 test('a full render keeps focus on the epic drawer close button, not its scrim', () => {

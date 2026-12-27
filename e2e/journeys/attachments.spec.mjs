@@ -75,7 +75,7 @@ test('every page, theme, icon and preview type loads from the embedded assets', 
   await page.evaluate(key => { location.hash = `#/task/${key}`; }, instance.projects[0].task.taskKey);
   await expect(page.locator('#attIn')).toBeAttached();
   // The server's file limits reach the client under the names it reads.
-  await expect(page.locator('.attachment-drop-limit')).toHaveText('Max file size: 25 MB');
+  await expect(page.locator('.attachment-upload')).toHaveAttribute('data-tip', /^Up to 25 MB/);
   expect(await page.evaluate(() => [DATA.limits.maxAvatarBytes, DATA.limits.maxAttachmentsPerTask])).toEqual([5 * 1024 * 1024, 25]);
   const files = [
     ['reader.md', 'text/markdown', Buffer.from('# Reader\n\n$x^2$\n\n```mermaid\nflowchart LR\n A-->B\n```'), '.markdown-body .katex'],
@@ -322,6 +322,53 @@ test('a file list read before an upload finished neither hides the new file nor 
   }
   await expect(dialog.locator('pre')).toHaveText('Second file');
   expect(await page.evaluate(() => window.__fewestFiles)).toBe(2);
+});
+
+test('files are dropped anywhere on the task, and move by mouse, touch and keyboard', async ({ page, instance, browserName }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { task } = instance.projects[0];
+  await attachFile(instance.api, task.id, { name: 'first.txt', mimeType: 'text/plain', content: 'First' });
+  await openApp(page, instance);
+  const saved = async () => (await (await instance.api.get(`/api/tasks/${task.id}/attachments`)).json()).items.map(file => file.name);
+  const files = await page.evaluateHandle(() => { const data = new DataTransfer(); data.items.add(new File(['Second'], 'second.txt', { type: 'text/plain' })); return data; });
+  const activity = page.locator('.activity-feed');
+  await activity.dispatchEvent('dragenter', { dataTransfer: files });
+  await activity.dispatchEvent('dragover', { dataTransfer: files });
+  await expect(page.locator('.task-page')).toHaveClass(/is-file-dragover/);
+  await activity.dispatchEvent('drop', { dataTransfer: files });
+  await expect(page.locator('.task-page')).not.toHaveClass(/is-file-dragover/);
+  await expect.poll(saved).toEqual(['first.txt', 'second.txt']);
+  const grip = name => page.getByRole('button', { name: `Reorder ${name}`, exact: true });
+  /** From the middle of the first file's grip to just over the end of the second file. */
+  const path = async name => {
+    await page.locator('.attachment-card').last().scrollIntoViewIfNeeded();
+    await page.locator('.attachment-card').first().hover();
+    const from = await grip(name).boundingBox(), to = await page.locator('.attachment-card').last().boundingBox();
+    return [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }, { x: from.x + 40, y: to.y + to.height - 4 }];
+  };
+  const [from, to] = await path('first.txt');
+  await page.mouse.move(from.x, from.y); await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(page.locator('.sort-label')).toHaveText('first.txt');
+  await page.mouse.up();
+  await expect.poll(saved).toEqual(['second.txt', 'first.txt']);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await grip('first.txt').press('ArrowUp');
+  await expect(grip('first.txt')).toBeFocused();
+  await expect.poll(saved).toEqual(['first.txt', 'second.txt']);
+  if (browserName !== 'chromium') return;
+  // CDP supplies native touch input. Where nothing hovers, the grip stands in the row, over the link that is the whole row.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await expect(grip('first.txt')).toHaveCSS('opacity', '1');
+  const [start, end] = await path('first.txt');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x + (end.x - start.x) * i / 8, y: start.y + (end.y - start.y) * i / 8 }] });
+  await expect(page.locator('.sort-label')).toHaveText('first.txt');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(saved).toEqual(['second.txt', 'first.txt']);
 });
 
 test('an attachment response survives task projection replacement', async ({ page, instance }) => {

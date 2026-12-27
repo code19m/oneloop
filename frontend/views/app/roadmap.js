@@ -326,7 +326,7 @@ function moveTrack(id, position) {
 
 // A track moves by its grip, with the pointer or the arrow keys, Home and End.
 sortable({
-  grip: '#app .lane[data-track] .grip', row: '.lane[data-track]', list: '.rm-scroll', scroll: '.rm-scroll',
+  grip: '#app .lane[data-track] .grip', row: '.lane[data-track]', list: '.rm-scroll', scroller: (row) => row.closest('.rm-scroll'),
   label: (row) => trackById(row.dataset.track)?.name ?? '',
   // Tracks move one at a time: while the last move saves, a press on a grip says so.
   ready: () => {

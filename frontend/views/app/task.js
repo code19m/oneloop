@@ -4,15 +4,16 @@
    the save status in its top bar. */
 
 import { UIMotion } from '../../src/app/motion.js';
-import { activityHtml, refreshActivity } from '../../src/features/activity/activity.js';
+import { activityHtml, mountActivity, refreshActivity } from '../../src/features/activity/activity.js';
 import { checklistHtml, refreshChecklist } from '../../src/features/checklist/checklist.js';
 import { sourcePosition } from '../../src/features/files/file-views.js';
+import { fileIcons } from '../../src/features/files/preview.js';
 import { attachmentsHtml } from './attachments.js';
 import { renderBoard } from './board.js';
 import { blockText, commentRows, composerHomeHtml, retryTaskPage, sizeCommentBodies, taskFeedState } from './collaboration.js';
-import { dateHtml, multiHtml, selectHtml, setSelectValue } from './controls.js';
+import { dateHtml, multiHtml, paintDate, selectHtml, setSelectValue } from './controls.js';
 import {
-  I, STATUS, UIAction, ago, avatarHtml, esc, formatInstant, overdue, setHTML, stIcon,
+  I, STATUS, UIAction, ago, avatarHtml, d, esc, formatInstant, humanShort, instanceDateKey, overdue, setHTML, stIcon, today,
 } from './format.js';
 import { epicOptions, mountDescription, sizeDescription, sizeTaskTitle, trackOptions } from './forms.js';
 import {
@@ -115,7 +116,7 @@ const descriptionBodyId = (t, canEdit) => showsDescriptionEditor(t, canEdit) ? '
 const editHidden = (t) => descriptionIsOpen(t) || !descriptionText(t);
 const placeEditButton = (t) => document.querySelector('.task-page .description-edit')?.toggleAttribute('hidden', editHidden(t));
 /** The Description heading, with Edit for keyboards and screen readers. */
-const descriptionHeadingHtml = (t, canEdit) => `<div class="description-heading"><h2 id="task-description-label">Description</h2>${canEdit ? `<button type="button" class="btn quiet description-edit" aria-label="Edit description" ${UIAction('editDescription', t.id)} ${editHidden(t) ? 'hidden' : ''}>Edit</button>` : ''}</div>`;
+const descriptionHeadingHtml = (t, canEdit) => `<div class="section-heading"><h2 id="task-description-label">Description</h2>${canEdit ? `<button type="button" class="btn quiet description-edit" aria-label="Edit description" ${UIAction('editDescription', t.id)} ${editHidden(t) ? 'hidden' : ''}>Edit</button>` : ''}</div>`;
 /**
  * Show the open task's description in place as it is now: its editor with
  * the text that waits to be saved, or its rendered text, with Edit and its
@@ -246,10 +247,15 @@ function paintTrackEpic(t, page) {
   button.closest('dd').append(element); button.setAttribute('aria-describedby', element.id);
 }
 
-/** The task page's status and Blocked badge in the top bar, and its Properties heading with Block task. */
-const taskStatusHtml = (t) => `<span class="chip idle task-status-chip">${stIcon(t.state)}${STATUS[t.state]}</span>${t.block ? `<span class="blocked-badge">${I.blocked}Blocked</span>` : ''}`;
-const taskPropertiesHeadingHtml = (t, canEdit) => `<div class="task-properties-heading"><h2 id="task-properties-heading">Properties</h2>${canEdit && t.state !== 'done' && !t.block ? `<button class="btn block-task-action" ${UIAction('openModal', 'block', t.id)}>${I.blocked}Block task</button>` : ''}</div>`;
-/** The open task's page. */
+/** A deadline as it reads, such as Dec 20 and how far away it is while the task isn't done. @param {string} day */
+function deadlineHtml(t, day) {
+  if (!day) return `<span class="is-empty">${canBoard() ? 'Set deadline' : 'Not set'}</span>`;
+  const days = Math.round((d(day) - today) / 86_400_000), away = t.state === 'done' ? '' : days < 0 ? 'Overdue' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+  return `<span>${esc(humanShort(d(day)))}</span>${away ? `<small${days < 0 ? ' class="task-overdue"' : ''}>${away}</small>` : ''}`;
+}
+/** Whether the task can be blocked now. */
+const canBlock = (t) => canBoard() && t.state !== 'done' && !t.block;
+/** The open task's page: the task, and beside or under it what happens with it. */
 export function renderTask() {
   const t = taskById(state.taskId);
   if (!t) { state.view = 'board'; return renderBoard(); }
@@ -257,30 +263,27 @@ export function renderTask() {
   const title = taskDraft(t, 'title')?.value ?? t.title;
   if (descriptionOpen && !descriptionIsOpen(t)) descriptionOpen = null;
 
-  const late = overdue(t);
-  return `<div class="task-page"><div class="task-layout${t.block ? ' has-block' : ''}">
+  const property = (name, value, cls = '') => `<div class="task-property${cls}"><dt>${name}</dt><dd>${value}</dd></div>`;
+  return `<div class="task-page"><div class="task-panes"><div class="task-doc"><div class="task-layout">
+    <div class="task-head">
       <div class="task-title-field"><textarea class="tp-title" name="title" aria-label="Task title" rows="1" placeholder="Fix payment validation" required aria-required="true" maxlength="140" data-autosave ${UIAction.on('input', 'sizeTaskTitle')} data-key="Enter" ${UIAction.on('keydown', 'leaveField', UIAction.event, UIAction.element)} ${canEdit ? UIAction.on('blur', 'updTask', t.id, 'title', UIAction.value) : lockedField(t, 'title')}>${esc(title)}</textarea>${taskDraftNote(t, 'title')}</div>
-    ${t.block ? `<section class="task-block" data-block-id="${esc(t.block.id)}" tabindex="-1" aria-label="Task blocked"><div class="task-block-heading"><strong>${I.blocked}Blocked</strong>${canEdit ? `<button class="btn unblock-action" ${UIAction('openModal', 'unblock', t.id)}>Unblock task</button>` : ''}</div><p>${blockText(t.block)}</p><div class="task-block-footer"><small>${esc(userById(t.block.by)?.name || t.block.by)} · ${ago(t.block.at)}</small>${canEdit ? `<button class="btn block-edit-action" ${UIAction('openModal', 'block', t.id)}>Edit reason</button>` : ''}</div></section>` : ''}
-    <aside class="tp-rail" aria-labelledby="task-properties-heading">
-      ${taskPropertiesHeadingHtml(t, canEdit)}
+      <h2 class="sr-only">Properties</h2>
       <dl class="task-properties">
-        <div class="task-property"><dt>Status</dt><dd>${selectHtml('tpState', { label: 'Status', cls: 'prop', disabled: !canEdit, icon: stIcon(shownValue(t, 'state')), value: shownValue(t, 'state'), options: Object.entries(STATUS).map(([v, l]) => ({ v, l, icon: stIcon(v) })), pick: (v) => saveProperty(t.id, 'state', v), onOpen: noteOpened(t.id), onClose: showSaved })}</dd></div>
+        ${property('Status', selectHtml('tpState', { label: 'Status', cls: 'prop', disabled: !canEdit, icon: stIcon(shownValue(t, 'state')), value: shownValue(t, 'state'), options: Object.entries(STATUS).map(([v, l]) => ({ v, l, icon: stIcon(v) })), pick: (v) => saveProperty(t.id, 'state', v), onOpen: noteOpened(t.id), onClose: showSaved }))}
+        ${property('Assignees', msHtml('tpAssign', t.id, !canEdit))}
+        ${property('Deadline', dateHtml('tpDl', { hideLabel: true, cls: 'prop', disabled: !canEdit, icon: I.clock, name: '_dl', value: t.deadline || '', clearable: true, autosave: true, shown: (day) => deadlineHtml(taskById(t.id) ?? t, day), pick: (v) => App.updTask(t.id, 'deadline', v) }), ` task-property-date${overdue(t) ? ' late' : ''}`)}
         ${trackEpicHtml(t, canEdit)}
-        <div class="task-property"><dt>Assignees</dt><dd>${msHtml('tpAssign', t.id, !canEdit)}</dd></div>
-        <div class="task-property task-property-date prop-row${late ? ' late' : ''}"><dt>Deadline</dt><dd>${dateHtml('tpDl', { hideLabel: true, cls: 'prop', disabled: !canEdit, icon: I.clock, name: '_dl', value: t.deadline || '', clearable: true, autosave: true, pick: (v) => App.updTask(t.id, 'deadline', v) })}<span class="task-overdue" ${late ? '' : 'hidden'}>Overdue</span></dd></div>
-        <div class="task-property"><dt>Created at</dt><dd>${Number.isFinite(t.created)?`<time class="task-created-at" datetime="${new Date(t.created).toISOString()}">${formatInstant(t.created)}</time>`:'<span class="task-created-at">Unavailable</span>'}</dd></div>
+        ${property('Created', Number.isFinite(t.created) ? `<time class="task-created-at" datetime="${new Date(t.created).toISOString()}" data-tip="${esc(formatInstant(t.created))}">${humanShort(d(instanceDateKey(t.created)))}</time>` : '<span class="task-created-at">Unavailable</span>')}
       </dl>
-    </aside>
-    <div class="tp-main">
+    </div>
+    ${t.block ? `<section class="task-block" data-block-id="${esc(t.block.id)}" tabindex="-1" aria-label="Task blocked"><div class="task-block-heading"><strong>${I.blocked}Blocked</strong>${canEdit ? `<button class="btn unblock-action" ${UIAction('openModal', 'unblock', t.id)}>Unblock task</button>` : ''}</div><p>${blockText(t.block)}</p><div class="task-block-footer"><small>${esc(userById(t.block.by)?.name || t.block.by)} · ${ago(t.block.at)}</small>${canEdit ? `<button class="btn block-edit-action" ${UIAction('openModal', 'block', t.id)}>Edit reason</button>` : ''}</div></section>` : ''}
       <div class="tp-sec task-description expandable-description" data-task="${esc(t.id)}" data-description-key="task-${esc(t.id)}">${descriptionHeadingHtml(t, canEdit)}
         <div class="description-preview">${descriptionBodyHtml(t, canEdit)}</div>
         <button type="button" class="description-toggle" aria-controls="${descriptionBodyId(t, canEdit)}" aria-expanded="false" ${UIAction('toggleDescription')} hidden>Show more</button>${taskDraftNote(t, 'desc')}</div>
       ${checklistHtml(t, canEdit)}
       ${attachmentsHtml(t, canEdit)}
-      <div class="tp-sec task-activity">${activityHtml(activityView(t))}
-        <div class="comment-composer-home">${composerHomeHtml(t)}</div></div>
-    </div>
-  </div></div>`;
+  </div></div>
+  <section class="task-activity" aria-labelledby="activity-heading">${activityHtml(activityView(t))}<div class="comment-composer-home">${composerHomeHtml(t)}</div></section></div></div>`;
 }
 
 function msHtml(key, taskId, disabled) {
@@ -288,7 +291,7 @@ function msHtml(key, taskId, disabled) {
     label: 'Assignees',
     cls: 'prop',
     disabled,
-    icon: () => { const a = (taskById(taskId)?.assignees || []).filter(userById); return a.length ? `<span class="avs">${a.slice(0, 3).map((x) => avatarHtml(x, 16)).join('')}</span>` : I.person; },
+    icon: () => { const a = (taskById(taskId)?.assignees || []).filter(userById); return a.length ? `<span class="avs">${a.slice(0, 3).map((x) => avatarHtml(x, 20)).join('')}</span>` : I.person; },
     options: projectMembers().map((u) => ({ v: u.id, l: u.name, sub: userHandle(u) })),
     values: () => taskById(taskId)?.assignees || [],
     toggle: (v) => { clearTaskSaved();if (!App.require('manage_board') || !recovery.ensureOnline()) return; const t = taskById(taskId); if(!t){App.toast('This task is no longer available','error');return;} if(!(t.assignees||[]).includes(v)&&!projectMembers().some(u=>u.id===v)){App.toast('This person is no longer a project member','error');return;} runtime().setAssignees(t.internalId,t.assignees.includes(v)?t.assignees.filter(id=>id!==v):[...t.assignees,v],openedRevision(t)).catch(report); },
@@ -299,18 +302,23 @@ function msHtml(key, taskId, disabled) {
 }
 
 
-/** The top bar of the open task's page: back to the Board, its id, status, save status and actions. */
+/**
+ * The top bar of the open task's page: back to the Board, its id, its save
+ * status and its actions. Where the activity stands under the task, a button
+ * leads there, and on a phone Block task is among the actions of the menu.
+ */
 export function taskTopbarHtml() {
   const t = taskById(state.taskId);
   if (!t) return '<h1>Board</h1>';
+  const actions = canBoard() ? `<button type="button" class="btn block-task-action" ${UIAction('openModal', 'block', t.id)} ${canBlock(t) ? '' : 'hidden'}>${I.blocked}Block task</button><button class="btn icon task-actions-button" aria-label="Task actions" title="Task actions" aria-controls="action-menu" aria-expanded="${!!state.menu?.taskActions}" ${UIAction('taskActions', UIAction.event, t.id)}>${I.kebab}</button>` : '<span class="read-only-pill">read only</span>';
   return `<button class="btn icon" ${UIAction('nav', 'board')} title="Back to Board" aria-label="Back to Board"><span aria-hidden="true">←</span></button>
   <h1 class="task-heading"><span class="mono">${esc(t.id)}</span></h1>
-  ${taskStatusHtml(t)}<span class="task-save-status" role="status" aria-live="polite">${taskSaveFeedback?.id===t.id?taskSaveFeedback.saving?'Saving…':'Saved':''}</span>
-  ${canBoard() ? `<div class="right"><button class="btn icon task-actions-button" aria-label="Task actions" title="Task actions" aria-controls="action-menu" aria-expanded="${!!state.menu?.taskActions}" ${UIAction('taskActions', UIAction.event, t.id)}>${I.kebab}</button></div>` : '<div class="right"><span class="read-only-pill">read only</span></div>'}`;
+  <span class="task-save-status" role="status" aria-live="polite">${taskSaveFeedback?.id===t.id?taskSaveFeedback.saving?'Saving…':'Saved':''}</span>
+  <div class="right"><button type="button" class="btn quiet task-topbar-activity" ${UIAction('showActivity')}>Activity<span aria-hidden="true">↓</span></button>${actions}</div>`;
 }
 
-/** After the task page draws: long comments fold before the render puts the scroll position back, so the reader stays at the same comment. */
-export function mountTaskPage() { sizeCommentBodies(); }
+/** After the task page draws: long comments fold and the activity goes to its end before the render puts the scroll positions back, so the reader stays at the same place. */
+export function mountTaskPage() { sizeCommentBodies(); mountActivity(() => { sizeTaskTitle(); sizeDescription(); sizeCommentBodies(); }); }
 
 /** Clear a Saved status, and an Epic cleared note, that belong to another page or person. */
 export function clearStaleTaskSave() {
@@ -371,9 +379,8 @@ Object.assign(App, {
   },
   /**
    * Show the saved status, block and deadline of the open task around its
-   * fields: the header chip and badge, Status, Block task and Overdue. A
-   * field save, and a change from elsewhere, draw the page again only once
-   * focus leaves it.
+   * fields: Status, Block task, and how the deadline reads. A field save, and
+   * a change from elsewhere, draw the page again only once focus leaves it.
    */
   refreshTaskHeader() {
     const t = state.view === 'task' ? taskById(state.taskId) : null, page = document.querySelector('.task-page');
@@ -381,18 +388,13 @@ Object.assign(App, {
     // Only these pieces: rendering the whole page again would register its
     // fields anew, and a save still in flight would no longer find its field.
     const html = (source) => { const next = document.createElement('template'); setHTML(next, source); return next.content; };
-    const topbar = document.querySelector('.topbar');
-    topbar?.querySelector('.blocked-badge')?.remove();
-    topbar?.querySelector('.task-status-chip')?.replaceWith(html(taskStatusHtml(t)));
-    const heading = page.querySelector('.task-properties-heading');
-    if (heading && !heading.contains(document.activeElement)) heading.replaceWith(html(taskPropertiesHeadingHtml(t, canBoard())));
+    document.querySelector('.topbar .block-task-action')?.toggleAttribute('hidden', !canBlock(t));
     const status = shownValue(t, 'state');
     page.querySelector('#select-tpState > svg')?.replaceWith(html(stIcon(status)));
     setSelectValue('tpState', status);
     paintTrackEpic(t, page);
-    const late = overdue(t);
-    page.querySelector('.task-property-date')?.classList.toggle('late', late);
-    page.querySelector('.task-overdue')?.toggleAttribute('hidden', !late);
+    page.querySelector('.task-property-date')?.classList.toggle('late', !!overdue(t));
+    paintDate('tpDl');
   },
   /**
    * Show the open task as it is saved now, after a read of it or a change
@@ -423,11 +425,17 @@ Object.assign(App, {
     App.namePage();
     refreshActivity(activityView(t), options);
   },
+  /** Go to the activity, where it stands under the task. */
+  showActivity() {
+    const heading = document.getElementById('activity-heading');
+    UIMotion.scrollInTask(heading?.closest('.task-activity')); heading?.focus({ preventScroll: true });
+  },
   clearTaskSaved,
   noteTaskSaved:taskSaved,
   taskActions(ev,id) {
-    if(!canBoard()||!taskById(id))return;
-    const r=ev.currentTarget.getBoundingClientRect();
-    openMenu([{label:'Delete task',danger:true,fn:()=>App.deleteTask(id)}],r.right,r.bottom+4,{taskActions:true,trigger:ev.currentTarget});
+    const t=taskById(id);
+    if(!canBoard()||!t)return;
+    const r=ev.currentTarget.getBoundingClientRect(),block=canBlock(t)&&matchMedia('(max-width:600px)').matches;
+    openMenu([...(block?[{label:'Block task',icon:I.blocked,fn:()=>App.openModal('block',id)}]:[]),{label:'Delete task',icon:fileIcons.remove,danger:true,fn:()=>App.deleteTask(id)}],r.right,r.bottom+4,{taskActions:true,trigger:ev.currentTarget});
   },
 });

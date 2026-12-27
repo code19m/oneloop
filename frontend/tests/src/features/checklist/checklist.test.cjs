@@ -51,7 +51,6 @@ test('the checklist sits between the description and the files, and readers see 
   const sections = [...t.d.querySelectorAll('.task-page .tp-sec')].map(section => section.classList[1]);
   assert.deepEqual(sections.slice(sections.indexOf('task-description'), sections.indexOf('task-description') + 3), ['task-description', 'task-checklist', 'task-attachments']);
   assert.equal(t.count(), '1/3'); assert.match(t.d.querySelector('.checklist-heading').textContent, /1 of 3 done/);
-  assert.equal(t.d.querySelector('.checklist-progress > span').style.width, '33%');
   assert.deepEqual(t.titles(), ['Plan', 'Build', 'Ship']);
   assert(t.row('c1').classList.contains('done')); assert(t.row('c1').querySelector('[data-checklist-done]').checked);
   assert.equal(t.d.querySelectorAll('[data-checklist-grip],[data-checklist-remove]').length, 6); assert(t.d.querySelector('[data-checklist-add]'));
@@ -171,6 +170,38 @@ test('× removes an item at once and moves focus to the next one', async () => {
   assert.deepEqual(t.titles(), ['Plan', 'Ship']);
 });
 
+test('Undo puts a removed item back where it was, with its tick, and after what is left of the list', async () => {
+  for (const [label, gone, title, done, left, expected] of [
+    ['a ticked first item', 'c1', 'Plan', true, ['c2', 'c3'], ['task.checklist.move', { itemId: 'c4', beforeItemId: 'c2' }]],
+    ['an item between two', 'c2', 'Build', false, ['c1', 'c3'], ['task.checklist.move', { itemId: 'c4', afterItemId: 'c1' }]],
+    ['an item whose neighbour went too', 'c2', 'Build', false, ['c3'], ['task.checklist.move', { itemId: 'c4', beforeItemId: 'c3' }]],
+  ]) {
+    const t = checklistPage(), kept = t.task.checklist.filter(entry => left.includes(entry.id)); let undo;
+    t.A.offerUndo = (text, run) => { undo = run; assert.equal(text, 'Item removed'); };
+    t.row(gone).querySelector('[data-checklist-remove]').click(); assert.equal(undo, undefined, 'nothing to undo until it is gone');
+    await accept(t, { id: gone, deleted: true, revision: 2 }, kept);
+    undo(); await settle();
+    assert.deepEqual(t.sent().at(-1), ['task.checklist.add', { taskId: 'bir-079', title }, undefined], label);
+    const back = item('c4', title); await accept(t, { ...back, position: kept.length }, [...kept, back]);
+    if (done) {
+      assert.deepEqual(t.sent().at(-1), ['task.checklist.update', { itemId: 'c4', done: true }, 1], label);
+      Object.assign(back, { done: true, revision: 2 }); await accept(t, { ...back, position: kept.length }, [...kept, back]);
+    }
+    assert.deepEqual(t.sent().at(-1).slice(0, 2), expected, label);
+    assert.deepEqual(t.titles(), kept.flatMap(entry => expected[1].beforeItemId === entry.id ? [title, entry.title] : expected[1].afterItemId === entry.id ? [entry.title, title] : [entry.title]), label);
+  }
+  // A server that is busy for the Undo leaves a way to try again.
+  const busy = checklistPage(), tries = []; let undo; busy.A.offerUndo = (text, run) => { undo = () => run(message => tries.push(message)); };
+  busy.row('c2').querySelector('[data-checklist-remove]').click(); await accept(busy, { id: 'c2', deleted: true, revision: 2 }, [item('c1', 'Plan', true), item('c3', 'Ship')]);
+  undo(); await settle(); busy.commands.at(-1).reject(new busy.w.TestApiError('The server is busy', { status: 503, code: 'unavailable' })); await settle();
+  assert.equal(tries.length, 1); assert.deepEqual(busy.notices, []); assert.deepEqual(busy.titles(), ['Plan', 'Ship']);
+  undo(); await settle(); assert.equal(busy.commands.at(-1).operation, 'task.checklist.add');
+  // A removal that the server refuses leaves the item, and nothing to undo.
+  const t = checklistPage(); let offers = 0; t.A.offerUndo = () => { offers++; };
+  t.row('c2').querySelector('[data-checklist-remove]').click(); await refuse(t);
+  assert.deepEqual([t.titles(), offers], [['Plan', 'Build', 'Ship'], 0]);
+});
+
 test('arrow keys on a grip move its item, keep focus on the grip and say where it went', async () => {
   const t = checklistPage(), grip = () => t.row('c1').querySelector('[data-checklist-grip]');
   grip().focus(); t.key(grip(), 'ArrowUp');
@@ -197,6 +228,21 @@ test('a row dragged by its grip moves there, and its grip keeps focus', async ()
   assert.deepEqual(t.sent(), [['task.checklist.move', { itemId: 'c1', afterItemId: 'c3' }, 1]]);
   assert.deepEqual(t.titles(), ['Build', 'Ship', 'Plan']);
   assert.equal(t.d.activeElement, grip());
+});
+
+test('a row held near an edge scrolls the task, or the whole page where the activity stands under the task', () => {
+  for (const [css, scroller] of [['.task-doc { overflow-y:auto; }', '.task-doc'], ['', '.task-page']]) {
+    const frames = [];
+    const t = checklistPage({ setup(w) { const style = w.document.createElement('style'); style.textContent = css; w.document.head.append(style); } });
+    t.w.requestAnimationFrame = run => frames.push(run);
+    const pointer = (type, target, x, y) => { const event = new t.w.Event(type, { bubbles: true, cancelable: true }); for (const [key, value] of Object.entries({ button: 0, pointerId: 1, clientX: x, clientY: y })) Object.defineProperty(event, key, { value }); target.dispatchEvent(event); };
+    for (const panel of ['.task-doc', '.task-page']) t.d.querySelector(panel).getBoundingClientRect = () => ({ left: 0, right: 600, top: 0, bottom: 500 });
+    pointer('pointerdown', t.row('c1').querySelector('[data-checklist-grip]'), 20, 120); pointer('pointermove', t.d, 20, 480);
+    const { scrollTop } = t.d.querySelector(scroller); assert(scrollTop > 0, scroller);
+    frames.shift()(); assert.equal(t.d.querySelector(scroller).scrollTop, scrollTop + 10, scroller);
+    pointer('pointermove', t.d, 20, 250); frames.shift()(); assert.equal(t.d.querySelector(scroller).scrollTop, scrollTop + 10, 'away from the edges nothing scrolls');
+    pointer('pointerup', t.d, 20, 250);
+  }
 });
 
 test('a change from elsewhere redraws the checklist in place and keeps the title being typed', async () => {

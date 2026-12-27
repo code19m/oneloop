@@ -11,7 +11,7 @@
  * @property {string} grip What a grip of the list matches.
  * @property {string} row What a row of the list matches.
  * @property {string} list What the list around the rows matches; a drop lands only inside it.
- * @property {string} scroll What scrolls while a row is held near its top or bottom.
+ * @property {(row: Element) => Element|null} scroller What scrolls while a row is held near its top or bottom.
  * @property {(row: Element) => string} label The name the row shows while it moves.
  * @property {(grip: HTMLElement) => boolean} [ready] Whether the grip's row may move now. While it may not, a drag doesn't start and the grip's keys do nothing.
  * @property {(grip: HTMLElement, target: Element, after: boolean) => void} move Moves the grip's row just before or after `target`.
@@ -62,7 +62,7 @@ function locate() {
 
 function scroll() {
   const s = sorting; if (!s?.active) return; if (!s.row.isConnected) { stop(); return; }
-  const panel = s.row.closest(s.list.scroll), r = panel?.getBoundingClientRect();
+  const panel = s.list.scroller(s.row), r = panel?.getBoundingClientRect();
   if (panel && r && s.x >= r.left && s.x <= r.right) { const amount = s.y < r.top + 56 ? -10 : s.y > r.bottom - 56 ? 10 : 0; if (amount) panel.scrollTop += amount; }
   locate(); if (sorting) s.frame = requestAnimationFrame(scroll);
 }

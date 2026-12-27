@@ -209,7 +209,7 @@ turn it into a task, with a track and an optional epic, as with **+ Task**.
 
 ## Tasks
 
-![A task page with the time of each stage, its activity with the comments, and its properties on the right](assets/screenshots/task.png)
+![A task page: its properties, description, checklist and files on the left, and on the right its activity, with a chart of the time of each stage over the events and comments](assets/screenshots/task.png)
 
 Click a card to open the task. Your changes save automatically. To save the
 field you are typing in at once, press Ctrl+S (Cmd+S on macOS); you stay where
@@ -231,10 +231,12 @@ and it doesn't save the page as a file.
   **No epic** takes the task out of its epic and keeps it on its track.
 - **Assignees** can be any project members. They get an Inbox notification when
   you assign them.
-- **Deadline** is a date. When that day ends in your team's timezone, a task
-  that isn't Done shows **Overdue**.
+- **Deadline** is a date, and shows how far away it is. When that day ends in
+  your team's timezone, a task that isn't Done shows **Overdue**.
 - **[Activity](#activity)** shows what happened, with the comments, and how
-  long each stage took.
+  long each stage took. It has its own place beside the task. In a narrow
+  window it is under the task, and **Activity ↓** at the top goes there. The
+  comment box stays in view in both.
 - If someone else changes a task field or comment while you are editing it,
   oneloop keeps your text and shows theirs next to it. Choose **Use latest** or
   **Keep my changes**.
@@ -254,7 +256,7 @@ A task's **Checklist**, below its description, splits the work into items.
   once, within the [checklist limits](reference.md#limits).
 - An item's text saves when you press Enter or leave it. To move an item, drag
   its handle, or focus the handle and use the arrow keys, Home and End.
-- **×** removes an item at once, without Undo.
+- **×** removes an item at once, and you can [undo](#undo-a-deletion) that.
 - The heading and the Board card count the done items, such as **2/5**. The
   card's count turns green once every item is done. Items don't move the task,
   so a task can be Done with items open.
@@ -262,7 +264,8 @@ A task's **Checklist**, below its description, splits the work into items.
 
 ### Blocking
 
-When something stops the work, choose **Block task** and write the reason.
+When something stops the work, choose **Block task** at the top of the page, or
+in its **⋮** menu on a phone, and write the reason.
 Mention people in the reason with `@` to notify them. The card then shows a
 **Blocked** badge.
 
@@ -274,15 +277,17 @@ Mention people in the reason with `@` to notify them. The card then shows a
 
 ### Files
 
-Drop files on a task, or click **browse files**. Any file type is fine, within
-the [file limits](reference.md#limits). Everyone in the project can open the
-files. Comments can't have files.
+Drop files anywhere on a task's page, or click **Upload**. Any file type is
+fine, within the [file limits](reference.md#limits). Everyone in the project can
+open the files. Comments can't have files.
 
-Click a file to preview it. oneloop shows images, PDFs, Markdown (with tables,
-math and Mermaid diagrams), HTML pages, text and code. You can download any
-file. Diagrams show math in their labels as plain text, such as `$$x^2$$`.
-When a newer file with the same name replaces one that you are reading, the old
-one stays until you choose **Show new version**.
+To move a file, drag its handle, or focus the handle and use the arrow keys. To
+download, delete or mark a file, use its **⋯** menu. Click a file to preview it.
+oneloop shows images, PDFs, Markdown (with tables, math and Mermaid diagrams),
+HTML pages, text and code. You can download any file. Diagrams show math in
+their labels as plain text, such as `$$x^2$$`. When a newer file with the same
+name replaces one that you are reading, the old one stays until you choose
+**Show new version**.
 
 A file that you open has its own address, such as
 `#/task/WEB-042?file=plan.html`, so a refresh or a link opens it again. The
@@ -320,18 +325,22 @@ itself.
 the [comments](#comments-and-mentions) where they were written, and where the
 time went.
 
-- Once work starts, the strip at the top has a box for each stage: **Plan**,
-  **Build**, **Test**, **Review** and **Ship**. A box shows how long someone
-  worked and, next to an hourglass, how long the task waited. **2×** means that
-  the task was in the stage twice. Click a box to go to its events.
+- Once work starts, the chart at the top has a lane for each stage: **Plan**,
+  **Build**, **Test**, **Review** and **Ship**. A lane shows how long someone
+  worked in the stage and, on one clock with the others, when the work, the
+  waiting and the time without activity were. A red mark is a failure. Point at
+  a lane to see each kind of time, and click it to go to the stage's events.
 - In the list, each row is one time in a stage. A closed row shows the last event
   logged there or, without one, the last move or block of the card. Click a row
-  to open or close it.
+  to show its events, set in under it, and click it again to close it. **Expand
+  all** opens every row.
+- A block parts the stage that it happened in: its row shows the reason and how
+  long the task waited.
 - A move to **In Progress** starts Build. A move to **In Review** starts
   Review, which then waits for someone to check. The Board can't know more than
   that, so log the rest.
 
-To log an event, choose **Log event** below the list:
+To log an event, choose **Log event** in the comment box:
 
 1. Pick a ready event, such as **Plan started**, **Question asked** or **Tests
    failed**; the list says what each one starts. Or type a name of your own,
@@ -359,18 +368,19 @@ How the time counts:
 
 ### Undo a deletion
 
-After you delete a task, an epic, a file or a comment, or remove an event from a
-task's activity, the message that confirms it has an **Undo** button while it is
-shown. Ctrl+Z (Cmd+Z on macOS) does the same while focus is not in a text field
-and no dialog is open. The message stays while the pointer or focus is on it.
-Undo puts the item back where it was, with its comments and files. A task goes
-back to the same place in its column, also when a new task took its place
-meanwhile; another item goes at the end of its list then. People who left the
-project meanwhile are no longer assigned to a restored task, unless it is done.
-A restored epic takes back the tasks that are still on its track without an
-epic, and a restored task whose epic was deleted comes back without it. A task
-whose track was deleted meanwhile can't come back. The history keeps the
-deletion, the undo and these changes, but nothing of a removed event.
+After you delete a task, an epic, a file or a comment, or remove a checklist
+item or an event from a task's activity, the message that confirms it has an
+**Undo** button while it is shown. Ctrl+Z (Cmd+Z on macOS) does the same while
+focus is not in a text field and no dialog is open. The message stays while the
+pointer or focus is on it. Undo puts the item back where it was, with its
+comments and files. A task goes back to the same place in its column, also when
+a new task took its place meanwhile; another item goes at the end of its list
+then. People who left the project meanwhile are no longer assigned to a restored
+task, unless it is done. A restored epic takes back the tasks that are still on
+its track without an epic, and a restored task whose epic was deleted comes back
+without it. A task whose track was deleted meanwhile can't come back. The
+history keeps the deletion, the undo and these changes, but nothing of a removed
+event.
 
 If Undo fails because the connection dropped or the server was busy, the
 message that says so offers **Undo** again until the item can no longer be

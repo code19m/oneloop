@@ -6,7 +6,7 @@ test('the task page integrates comments and attachments', { tag: '@smoke' }, asy
   await openApp(page, instance);
   await expect(page.getByLabel('Task title')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Attachments', exact: true })).toBeVisible();
-  await expect(page.locator('.attachment-dropzone')).toBeVisible();
+  await expect(page.locator('.attachment-upload')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
   await expect(page.locator('#cmtIn')).toBeVisible();
 });
@@ -306,6 +306,22 @@ test('a refused checklist tick goes back in place, and the description being typ
   expect(await editor.evaluate(element => [element.isConnected, element === document.activeElement, element.value])).toEqual([true, true, 'Typed meanwhile']);
 });
 
+test('a removed checklist item comes back with Undo, where it was and ticked', async ({ page, instance }) => {
+  const { task } = instance.projects[0];
+  const saved = async () => (await (await instance.api.get(`/api/tasks/${task.id}`)).json()).checklist.map(item => [item.title, item.done]);
+  for (const title of ['Plan', 'Build', 'Ship']) await command(instance.api, 'task.checklist.add', { taskId: task.id, title });
+  await openApp(page, instance);
+  await page.getByLabel('Done: Build').check();
+  await expect.poll(saved).toEqual([['Plan', false], ['Build', true], ['Ship', false]]);
+  await page.locator('.checklist-item').nth(1).hover();
+  await page.getByRole('button', { name: 'Remove Build' }).click();
+  await expect.poll(saved).toEqual([['Plan', false], ['Ship', false]]);
+  await page.locator('#toast-region').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(saved).toEqual([['Plan', false], ['Build', true], ['Ship', false]]);
+  await expect(page.locator('.checklist-item')).toHaveCount(3);
+  await expect(page.getByLabel('Done: Build')).toBeChecked();
+});
+
 test('live metadata, delayed reads and completed saves preserve task typing and pickers', async ({ page, instance }) => {
   await openApp(page, instance);
   const description = page.locator('#task-description'), title = page.locator('.tp-title');
@@ -404,6 +420,46 @@ test('a logged event starts its stage, others\' events arrive by themselves, and
   await expect(stages.getByRole('button', { name: 'Build' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(stages.getByRole('button', { name: 'Build' })).toBeVisible();
+});
+
+test('a stage\'s events stand further right than the stage, and the comment box stays in view beside the task and under it', async ({ page, instance }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { task } = instance.projects[0];
+  for (const event of ['Build started', 'Commit pushed', 'Tests started', 'Tests failed', 'Build started', 'Tests started', 'Tests passed']) await command(instance.api, 'task.event.log', { taskId: task.id, event });
+  for (let i = 0; i < 12; i++) await command(instance.writer, 'discussion.comment.create', { taskId: task.id, content: `Comment ${i}`, mentions: [] });
+  await openApp(page, instance);
+  const last = page.locator('.comment-row').last(), box = page.locator('#cmtIn');
+  // Beside the task the list opens at its end.
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await expect(page.locator('.feed-event')).toHaveCount(7);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const left = locator => locator.first().evaluate(element => element.getBoundingClientRect().left);
+    expect(await left(page.locator('.feed-event .feed-what')) - await left(page.locator('.feed-visit .feed-stage')), `${width}: events are set in`).toBeGreaterThanOrEqual(12);
+    await expect(box).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+});
+
+test('a page that turns from two columns into one, and back, shows the same part of the task', async ({ page, instance }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1300, height: 600 });
+  const { task } = instance.projects[0];
+  for (let i = 0; i < 24; i++) await command(instance.api, 'task.checklist.add', { taskId: task.id, title: `Step ${i}` });
+  for (let i = 0; i < 24; i++) await command(instance.api, 'discussion.comment.create', { taskId: task.id, content: `Comment ${i}`, mentions: [] });
+  await openApp(page, instance);
+  await expect(page.locator('.comment-row').last()).toBeInViewport({ ratio: 1 });
+  const step = page.locator('.checklist-item').nth(16), place = selector => page.locator(selector).evaluate(element => element.scrollTop);
+  await page.locator('.task-doc').evaluate(element => element.scrollTo({ top: 520, behavior: 'instant' }));
+  await expect(step).toBeInViewport();
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await expect.poll(() => place('.task-page')).toBe(520);
+  await expect(step).toBeInViewport();
+  await page.setViewportSize({ width: 1300, height: 600 });
+  await expect.poll(() => place('.task-doc')).toBe(520);
+  await expect(page.locator('.comment-row').last()).toBeInViewport({ ratio: 1 });
 });
 
 test('a link that the keyboard reaches in a folded text shows clearly there, and the text shows its start again after it', async ({ page, instance }) => {
@@ -520,7 +576,7 @@ test('a live change re-reads the task page in the background, so it does not cou
   const { task } = instance.projects[0];
   await openApp(page, instance);
   await expect(page.locator('.activity-feed')).toBeVisible();
-  await expect(page.locator('.attachment-dropzone')).toBeVisible();
+  await expect(page.locator('.attachment-upload')).toBeVisible();
   const reads = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;

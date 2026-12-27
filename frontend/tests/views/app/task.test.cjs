@@ -57,7 +57,7 @@ test('the deadline field saves on blur and rejects invalid text, and task action
 
 test('new tasks and Pool promotions send their deadline and assignees and validate both', () => {
  const t=taskPage(),existing=t.D.tasks.find(x=>x.id==='BIR-079'),created=existing.created;
- assert(!t.d.querySelector('[data-date-key="tpStart"]'));assert.match(t.d.querySelector('.task-created-at').firstChild.textContent,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);assert.equal(t.A.updTask(existing.id,'created',created+1),false);assert.equal(existing.created,created);assert.equal(t.A.updTask(existing.id,'start','2026-01-01'),false);assert.equal(t.commands.length,0);
+ assert(!t.d.querySelector('[data-date-key="tpStart"]'));assert.match(t.d.querySelector('.task-created-at').dataset.tip,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);assert.equal(t.A.updTask(existing.id,'created',created+1),false);assert.equal(existing.created,created);assert.equal(t.A.updTask(existing.id,'start','2026-01-01'),false);assert.equal(t.commands.length,0);
  const fill=(deadline,assignee)=>{const form=t.d.querySelector('.modal form');form.querySelector('[name="trackId"]').value='t1';form.querySelector('[name="epicId"]').value='e4';const input=form.querySelector('.date-text');input.value=deadline;const button=form.querySelector('[data-filter-key="mTaskAssignees"]');t.A.popMulti({currentTarget:button,preventDefault(){}},'mTaskAssignees');t.d.querySelector(`[data-v="${assignee}"]`).click();t.d.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return form;};
  t.A.openModal('task');let form=fill('2026-10-15','robin');form.querySelector('[name="title"]').value='Assigned at creation';t.A.saveTask(event(form));
  assert.deepEqual(sent(t),[['task.create',{projectId:'p1',trackId:'t1',epicId:'e4',title:'Assigned at creation',description:'',deadline:'2026-10-15',assigneeIds:['robin']}]]);t.A.closeOverlays();
@@ -65,6 +65,38 @@ test('new tasks and Pool promotions send their deadline and assignees and valida
  // The title and description the person left as the item had them follow the item.
  t.A.openModal('pool');t.A.promotePool('pl1');form=fill('2026-11-01','taylorwu');const item=t.D.pool.find(x=>x.id==='pl1');assert.equal(form.querySelector('[name="title"]').value,item.title);assert.equal(form.querySelector('[name="desc"]').value,item.desc);t.A.saveTask(event(form));
  assert.deepEqual(sent(t)[1],['pool.promote',{poolItemId:'pl1',trackId:'t1',epicId:'e4',deadline:'2026-11-01',assigneeIds:['taylorwu']}]);
+});
+
+test('the deadline reads as a day and how far it is, and only as a day once the task is done', () => {
+ const today=Date.parse('2026-09-28T09:00:00Z'),reads=(deadline,state='progress')=>{
+  const t=bootApp({route:'task/BIR-079',api:{serverNow:()=>today},prepare(D){Object.assign(D.tasks.find(x=>x.id==='BIR-079'),{deadline,state});}});
+  return {t,text:[...t.d.querySelector('[data-date-key="tpDl"] .date-shown').children].map(part=>part.textContent),late:!!t.d.querySelector('.task-property-date.late .task-overdue')};
+ };
+ for(const [deadline,state,text,late] of [['2026-09-20','progress',['Sep 20','Overdue'],true],['2026-09-28','review',['Sep 28','Today'],false],['2026-09-29','progress',['Sep 29','Tomorrow'],false],['2026-10-05','progress',['Oct 5','In 7 days'],false],['2026-09-20','done',['Sep 20'],false],[null,'progress',['Set deadline'],false]]){
+  const shown=reads(deadline,state);assert.deepEqual([shown.text,shown.late],[text,late],`${deadline} ${state}`);
+ }
+ // A day typed in the field reads at once, before the save comes back.
+ const {t}=reads('2026-10-05'),input=t.d.getElementById('tpDl-input');input.value='2026-09-29';t.A.dateBlur(event(input),'tpDl');
+ assert.equal(t.d.querySelector('[data-date-key="tpDl"] .date-shown').textContent,'Sep 29Tomorrow');
+});
+
+test('the top bar has Block task while the task can be blocked, and on a phone the task\'s menu has it', () => {
+ const t=taskPage({actions:true}),task=t.D.tasks.find(x=>x.id==='BIR-079'),items=()=>{t.A.taskActions({currentTarget:t.d.querySelector('.task-actions-button')},task.id);const labels=[...t.d.querySelectorAll('.menu button')].map(item=>item.textContent.trim());t.A.closeOverlays();return labels;};
+ const button=()=>t.d.querySelector('.topbar .block-task-action');
+ button().click();assert(t.d.querySelector('.modal [name="reason"]'));t.A.closeOverlays();
+ assert.deepEqual(items(),['Delete task']);
+ const wide=t.w.matchMedia;t.w.matchMedia=query=>query==='(max-width:600px)'?{matches:true,addEventListener(){},removeEventListener(){}}:wide(query);
+ assert.deepEqual(items(),['Block task','Delete task']);
+ task.block={id:'b1',reason:'Waiting',by:'robin',at:Date.now(),mentions:[]};t.A.refresh();
+ assert(button().hidden);assert.deepEqual(items(),['Delete task']);
+});
+
+test('Activity in the top bar leads to the activity', () => {
+ const t=taskPage({actions:true});let target;t.w.Element.prototype.scrollTo=function(){target=this;};
+ const page=t.d.querySelector('.task-page');Object.defineProperties(page,{clientHeight:{value:600},scrollHeight:{value:3000}});page.getBoundingClientRect=()=>({top:0,bottom:600,height:600});
+ t.d.querySelector('.task-activity').getBoundingClientRect=()=>({top:900,bottom:2900,height:2000});
+ t.d.querySelector('.task-topbar-activity').click();
+ assert.equal(target,page);assert.equal(t.d.activeElement,t.d.getElementById('activity-heading'));
 });
 
 /** The labels the select `key` offers, read by opening its list and closing it again. */
@@ -508,16 +540,19 @@ test('an unsaved description stays on the page through refreshes and offers Save
   assert.equal(t.commands.length, 0);
 });
 
-test('a saved status shows in the header, the Status icon and Block task while Status keeps focus', async () => {
+test('a saved status shows in Status, its icon and Block task while Status keeps focus', async () => {
   const t = bootApp({ route: 'task/BIR-079' }), task = t.D.tasks.find(item => item.id === 'BIR-079');
   const select = t.d.getElementById('select-tpState');
   select.focus(); t.A.popSelect({ currentTarget: select, preventDefault() {} }, 'tpState');
   [...t.d.querySelectorAll('.pop-opt')].find(option => option.textContent === 'Done').click();
   assert.deepEqual([t.commands[0].operation, t.commands[0].payload.status], ['task.move', 'done']);
   t.commands[0].resolve({ entities: [{ entityType: 'task', id: task.internalId, status: 'done', revision: 2 }], events: [] }); await settle();
-  assert.equal(t.d.querySelector('.task-status-chip').textContent, 'Done');
-  assert.equal(select.querySelector('svg').outerHTML, t.d.querySelector('.task-status-chip svg').outerHTML, 'the Status icon is the Done ring');
-  assert.equal(t.d.querySelector('.block-task-action'), null, 'a finished task offers no Block task');
+  assert.equal(shown(t, 'tpState'), 'Done');
+  const ring = select.querySelector('svg').outerHTML;
+  t.A.popSelect({ currentTarget: select, preventDefault() {} }, 'tpState');
+  assert.equal(ring, t.d.querySelector('.pop-opt[aria-selected="true"] svg').outerHTML, 'the Status icon is the Done ring');
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert(t.d.querySelector('.block-task-action').hidden, 'a finished task offers no Block task');
   assert.equal(t.d.activeElement, select);
 });
 
@@ -541,13 +576,13 @@ function changedElsewhere(options = {}) {
 }
 const hintsOfAChange = [['task'], ['epic', 'task']];
 
-test('a status changed elsewhere shows at once in the header and Status, while the description being typed in stays', async () => {
+test('a status changed elsewhere shows at once in Status, while the description being typed in stays', async () => {
   for (const hints of hintsOfAChange) {
     const t = changedElsewhere(), description = t.d.getElementById('task-description'), status = t.d.getElementById('select-tpState');
     description.focus(); description.value = 'Typed while a teammate works';
     t.change(hints, { status: 'in_progress' });
-    await waitFor(() => t.d.querySelector('.task-status-chip').textContent === 'In Progress', `the header shows the new status (hints: ${hints})`);
-    assert.equal(status.querySelector('.sel-label').textContent, 'In Progress'); assert.equal(status.dataset.tip, 'In Progress');
+    await waitFor(() => shown(t, 'tpState') === 'In Progress', `Status shows the new status (hints: ${hints})`);
+    assert.equal(status.dataset.tip, 'In Progress');
     assert.equal(t.d.activeElement, description); assert.equal(description.value, 'Typed while a teammate works');
     t.A.popSelect({ currentTarget: status, preventDefault() {} }, 'tpState');
     assert.equal(t.d.querySelector('.pop-opt[aria-selected="true"]').textContent, 'In Progress', 'its list marks the new status');
@@ -572,7 +607,7 @@ test('a change made elsewhere while the Status, Track or Epic list is open shows
     const t = changedElsewhere(), select = t.d.getElementById(`select-${key}`);
     select.focus(); t.A.popSelect({ currentTarget: select, preventDefault() {} }, key);
     t.change(['task'], { status: 'in_progress', trackId: 't3', epicId: null });
-    await waitFor(() => t.d.querySelector('.task-status-chip').textContent === 'In Progress', `the change arrives (${key})`);
+    await waitFor(() => t.D.tasks.find(item => item.id === 'BIR-079').state === 'progress', `the change arrives (${key})`);
     assert.equal(shown(t, key), before[key], `the open list stays as the person sees it (${key})`);
     t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.deepEqual([shown(t, 'tpState'), shown(t, 'tpTrack'), shown(t, 'tpEpic')], ['In Progress', 'Mobile experience', 'No epic'], key);
@@ -629,7 +664,7 @@ test('a description changed elsewhere shows at once while focus is elsewhere on 
     // Someone on a link in the text keeps their place until focus leaves the text.
     const link = reader().querySelector('a.task-key-link'); link.focus();
     t.change(hints, { description: 'Changed again', status: 'in_progress', revision: 3 });
-    await waitFor(() => t.d.querySelector('.task-status-chip').textContent === 'In Progress', 'the change arrived');
+    await waitFor(() => shown(t, 'tpState') === 'In Progress', 'the change arrived');
     assert.equal(t.d.activeElement, link, `the link keeps focus (hints: ${hints})`); assert.match(reader().textContent, /Written by an agent/);
     edit.focus();
     await waitFor(() => reader().textContent.trim() === 'Changed again', 'the new text shows once focus leaves the text');

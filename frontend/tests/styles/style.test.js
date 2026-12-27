@@ -26,25 +26,29 @@ test('muted labels meet normal-text contrast on both themes and selected control
   assert.match(css,/\.cal-d\.out\s*\{\s*color:\s*var\(--ink-faint\)/);
 });
 
-test('every text on both comment bubbles and their quotes meets normal-text contrast on both themes',()=>{
-  // Each theme's tokens, with var() resolved; light overrides the dark defaults.
-  const block=selector=>Object.fromEntries([...css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(match=>[match[1],match[2].trim()]));
-  const dark=block(':root'),themes={dark,light:{...dark,...block(':root\\[data-theme="light"\\]')}};
-  const resolve=(tokens,value)=>value.replace(/var\((--[\w-]+)\)/g,(_,name)=>resolve(tokens,tokens[name]));
-  const rgba=value=>{const hex=value.match(/^#([\da-f]{6})$/i);if(hex)return [...hex[1].match(/../g).map(part=>parseInt(part,16)),1];const [r,g,b,a=1]=value.match(/[\d.]+/g).map(Number);return [r,g,b,a];};
+test('every text of the activity, both comment bubbles and their quotes meets normal-text contrast on both themes',()=>{
+  // Each theme's tokens: light overrides the dark defaults, and the task's page mixes two surfaces of its own.
+  const block=selector=>Object.fromEntries([...appCss.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(match=>[match[1],match[2].trim()]));
+  const dark={...block(':root'),...block('\\.task-panes')},themes={dark,light:{...dark,...block(':root\\[data-theme="light"\\]'),...block(':root\\[data-theme="light"\\] \\.task-panes')}};
+  const own=appCss.match(/\.comment-row\.is-own>\.tl-cmt \{ --comment-surface:(color-mix\([^;]+);/)[1];
   const over=([r,g,b,a],surface)=>[r,g,b].map((value,index)=>value*a+surface[index]*(1-a));
   const hex=rgb=>'#'+rgb.map(value=>Math.round(value).toString(16).padStart(2,'0')).join('');
-  // Everyone else's bubble and the person's own, as the app's styles mix them.
-  const surfaces=[...appCss.matchAll(/--comment-surface:color-mix\(in srgb,var\((--[\w-]+)\) (\d+)%,var\((--[\w-]+)\)\)/g)];
-  assert.equal(surfaces.length,2);
+  const color=(tokens,value)=>{
+    const mix=value.match(/^color-mix\(in srgb,(\S+) (\d+)%,(\S+)\)$/);
+    if(mix)return over([...color(tokens,mix[1]).slice(0,3),mix[2]/100],color(tokens,mix[3]));
+    const named=value.match(/^var\((--[\w-]+)\)$/);if(named)return color(tokens,tokens[named[1]]);
+    const digits=value.match(/^#([\da-f]{6})$/i);if(digits)return [...digits[1].match(/../g).map(part=>parseInt(part,16)),1];
+    const [r,g,b,a=1]=value.replace(/var\((--[\w-]+)\)/,(_,name)=>tokens[name]).match(/[\d.]+/g).map(Number);return [r,g,b,a];
+  };
   for(const [name,tokens] of Object.entries(themes)){
-    const color=token=>rgba(resolve(tokens,`var(${token})`)),check=(texts,surface)=>{for(const text of texts)assert(contrast(hex(color(text).slice(0,3)),hex(surface))>=4.5,`${name}: ${text} on ${hex(surface)}`);};
-    for(const [,first,percent,second] of surfaces){
-      const bubble=over([...color(first).slice(0,3),percent/100],color(second));
-      // The body, author, Reply, Show more and removed note, time, and mentions.
-      check(['--ink','--ink-soft','--ink-muted','--ink-ghost','--run'],bubble);
+    const token=value=>color(tokens,`var(${value})`),check=(texts,surface)=>{for(const text of texts)assert(contrast(hex(token(text).slice(0,3)),hex(surface.slice(0,3)))>=4.5,`${name}: ${text} on ${hex(surface.slice(0,3))}`);};
+    // Names, notes, times and the state of what happened.
+    check(['--ink','--ink-soft','--ink-muted','--ink-faint','--ok','--warn','--err'],token('--activity-ground'));
+    for(const bubble of [token('--activity-card'),color(tokens,own)]){
+      // The body, author, Reply, Show more and removed note, Edited, and mentions.
+      check(['--ink','--ink-soft','--ink-muted','--ink-faint','--run'],bubble);
       // A quote's author and line, on its fill and hovered.
-      for(const fill of ['--fill-hover','--fill-selected'])check(['--ink-soft','--ink-muted'],over(color(fill),bubble));
+      for(const fill of ['--fill-hover','--fill-selected'])check(['--ink-soft','--ink-muted'],over(token(fill),bubble));
     }
   }
 });

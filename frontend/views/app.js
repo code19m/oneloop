@@ -10,7 +10,7 @@ import {
 } from '../src/app/address.js';
 import { onTouch, shortcut } from '../src/app/keys.js';
 import { displayText } from '../src/app/markup.js';
-import { UIMotion } from '../src/app/motion.js';
+import { UIMotion, atEnd } from '../src/app/motion.js';
 import { checkPreview, shownPreview } from '../src/features/files/preview.js';
 import { accountTopbarHtml, renderProfile, renderSettings, renderUsers } from './app/account.js';
 import { mountAttachments, showNamedFile } from './app/attachments.js';
@@ -62,7 +62,7 @@ function prepareRenderMotion(overlaysOnly=false) {
     previous.set(selector, el.dataset.motionKey || '');
     if (!overlayKey(selector)) UIMotion.exit(el);
   });
-  return { previous, hadBlock:!!document.querySelector('.task-block'), pageState:page?.querySelector('.page-error,.loading-state')?.className||'ready', hadScrim: !!scrim, pageKey: page?.dataset.pageKey, scrolls: [...(overlaysOnly?[]:document.querySelectorAll('.content,.task-page,.settings,.board,.col-cards'))].map(el => [el.className, el.closest('[data-col]')?.dataset.col, el.scrollLeft, el.scrollTop]) };
+  return { previous, hadBlock:!!document.querySelector('.task-block'), pageState:page?.querySelector('.page-error,.loading-state')?.className||'ready', hadScrim: !!scrim, pageKey: page?.dataset.pageKey, scrolls: [...(overlaysOnly?[]:document.querySelectorAll('.content,.task-page,.task-doc,.activity-scroll,.settings,.board,.col-cards'))].map(el => [el.className, el.closest('[data-col]')?.dataset.col, el.scrollLeft, el.matches('.activity-scroll')&&atEnd(el)?Number.MAX_SAFE_INTEGER:el.scrollTop]) };
 }
 function finishRenderMotion(before,overlaysOnly=false) {
   if (before.hadScrim) document.querySelectorAll('#overlay-root > .scrim').forEach(el => { el.style.animation = 'none'; });

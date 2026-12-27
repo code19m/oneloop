@@ -77,7 +77,7 @@ test('disclosure controls expose names, expansion and keyboard focus', async ({ 
   await expect(profile).toBeFocused();
   await page.locator('.card').first().click();
   await expect(page.getByRole('button', { name: 'Back to Board', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drag & drop or browse files', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload a file', exact: true })).toBeVisible();
   const title = page.locator('.tp-title');
   await title.focus();
   await page.keyboard.press('Tab');
@@ -294,7 +294,7 @@ test('a focused file name keeps its tip while the task page scrolls, and the tip
   await openApp(page, instance);
   const title = page.locator('.attachment-title'), tooltip = page.getByRole('tooltip');
   // Keyboard focus: WebKit's Tab skips links, so a key press comes first.
-  await page.locator('.attachment-thumbnail').focus();
+  await page.locator('.attachment-grip').focus();
   await page.keyboard.press('Shift');
   await title.focus();
   await expect(tooltip).toHaveText(name);
@@ -302,7 +302,7 @@ test('a focused file name keeps its tip while the task page scrolls, and the tip
   await expect(title).toHaveAccessibleDescription('');
   const gap = async () => (await tooltip.boundingBox()).y - (await title.boundingBox()).y;
   const [before, top] = [await gap(), (await title.boundingBox()).y];
-  await page.locator('.task-page').evaluate(element => element.scrollBy({ top: 40, behavior: 'instant' }));
+  await page.locator('.task-doc').evaluate(element => element.scrollBy({ top: 40, behavior: 'instant' }));
   await expect.poll(async () => (await title.boundingBox()).y, { message: 'the page scrolled' }).toBeLessThan(top - 20);
   await expect.poll(async () => Math.abs(await gap() - before), { message: 'the tip moves with its link' }).toBeLessThanOrEqual(1);
 });
@@ -437,25 +437,16 @@ for (const theme of ['light', 'dark']) {
       for (let index = 0; index < fileNames.length; index += 1) {
         const card = cards.nth(index);
         await expect(card.locator('.attachment-title')).toHaveAttribute('data-tip', fileNames[index]);
-        await expect(card.locator('.file-download')).toBeVisible();
-        await expect(card.locator('.file-remove')).toBeVisible();
-        await expect(card.locator('.retention-switch')).toBeVisible();
+        await expect(card.locator('.attachment-menu-button')).toBeVisible();
         const bounds = await card.evaluate(element => {
           const box = selector => { const rect = element.querySelector(selector).getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, width: rect.width }; };
-          return { title: box('.attachment-title'), actions: box('.attachment-actions'), download: box('.file-download'), remove: box('.file-remove') };
+          return { thumbnail: box('.attachment-thumbnail'), title: box('.attachment-title'), menu: box('.attachment-menu-button') };
         });
-        expect(bounds.title.left).toBeGreaterThanOrEqual(0);
-        expect(bounds.title.right).toBeLessThanOrEqual(width);
-        expect(bounds.download.right).toBeLessThanOrEqual(width);
-        expect(bounds.remove.right).toBeLessThanOrEqual(width);
-        if (width <= 390) {
-          expect(bounds.title.width, `${width}: ${fileNames[index]}`).toBeGreaterThan(110);
-          expect(bounds.actions.top).toBeGreaterThan(bounds.title.top);
-        } else if (width === 1440) {
-          expect(Math.abs(bounds.actions.top - bounds.title.top)).toBeLessThan(40);
-        }
+        expect(bounds.title.left, `${width}: the name is clear of the picture`).toBeGreaterThanOrEqual(bounds.thumbnail.right);
+        expect(bounds.title.right).toBeLessThanOrEqual(bounds.menu.left);
+        expect(bounds.menu.right).toBeLessThanOrEqual(width);
+        expect(bounds.title.width, `${width}: ${fileNames[index]}`).toBeGreaterThan(110);
       }
-      await expect(cards.nth(3)).toContainText('Download only');
     }
   });
 }

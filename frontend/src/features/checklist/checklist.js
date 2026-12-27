@@ -7,7 +7,7 @@
  */
 
 import { escapeHtml as esc } from '../../app/markup.js';
-import { UIMotion } from '../../app/motion.js';
+import { UIMotion, taskScroller } from '../../app/motion.js';
 import { patchInPlace, placeRows } from '../../app/rows.js';
 import { sortable } from '../../app/sortable.js';
 import { setTrustedHTML } from '../../app/trusted-types.js';
@@ -32,11 +32,11 @@ const draftOf = (item) => bridge?.checklistDraft(item.taskId, item.id) ?? null;
  */
 function itemHtml(item, editable) {
   const id = esc(item.id), title = esc(item.title), draft = editable ? draftOf(item) : null;
-  return `<li class="checklist-item${item.done ? ' done' : ''}" data-checklist-item="${esc(item.id)}" data-revision="${esc(item.revision)}">${
-    editable ? `<button type="button" class="checklist-grip" data-checklist-grip aria-label="Move ${title}" title="Drag to reorder · Arrow keys to move">${icons.grip}</button>` : ''
+  return `<li class="doc-row checklist-item${item.done ? ' done' : ''}" data-checklist-item="${esc(item.id)}" data-revision="${esc(item.revision)}">${
+    editable ? `<button type="button" class="row-grip" data-checklist-grip aria-label="Move ${title}" title="Drag to reorder · Arrow keys to move">${icons.grip}</button>` : ''
   }<label class="checklist-check"><input type="checkbox" id="checklist-done-${id}" class="checklist-done" data-checklist-done data-autosave aria-label="Done: ${title}"${item.done ? ' checked' : ''}${editable ? '' : ' disabled'}></label>${
     editable ? `<textarea id="checklist-title-${id}" class="checklist-title" rows="1" maxlength="140" aria-label="Checklist item" data-autosave data-checklist-title${draft?.unsaved ? ' data-unsaved aria-description="Not saved"' : ''}>${esc(draft?.value ?? item.title)}</textarea>` : `<span class="checklist-title">${title}</span>`
-  }${editable ? `<button type="button" class="row-x icon-button" data-checklist-remove aria-label="Remove ${title}" title="Remove">${icons.close}</button>` : ''}</li>`;
+  }${editable ? `<button type="button" class="row-act" data-checklist-remove aria-label="Remove ${title}" title="Remove">${icons.close}</button>` : ''}</li>`;
 }
 
 /**
@@ -48,11 +48,11 @@ export function checklistHtml(task, editable) {
   const items = task.checklist ?? [];
   if (!items.length && !editable) return '';
   const done = items.filter(item => item.done).length, full = items.length >= MAX_ITEMS;
-  const progress = items.length ? `<span class="mono subtle checklist-count" aria-hidden="true">${done}/${items.length}</span><span class="sr-only">${done} of ${items.length} done</span><span class="checklist-progress" aria-hidden="true"><span style="width:${Math.round(done * 100 / items.length)}%"></span></span>` : '';
+  const progress = items.length ? `<span class="section-count checklist-count" aria-hidden="true">${done}/${items.length}</span><span class="sr-only">${done} of ${items.length} done</span>` : '';
   return `<div class="tp-sec task-checklist" data-checklist-task="${esc(task.id)}" data-editable="${esc(editable)}">
-    <div class="checklist-heading"><h2 id="task-checklist-label">Checklist</h2>${progress}</div>
+    <div class="section-heading checklist-heading"><h2 id="task-checklist-label">Checklist</h2>${progress}</div>
     <ul class="checklist" aria-labelledby="task-checklist-label">${items.map(item => itemHtml(item, editable)).join('')}</ul>${
-    editable ? `<input class="ctl checklist-add" data-checklist-add maxlength="140" aria-label="Add a checklist item" placeholder="${full ? `${MAX_ITEMS} items is the limit` : 'Add an item'}"${full ? ' disabled' : ''}><p class="sr-only" role="status" data-checklist-status></p>` : ''}</div>`;
+    editable ? `<label class="doc-row checklist-add">${icons.plus}<input data-checklist-add maxlength="140" aria-label="Add a checklist item" placeholder="${full ? `${MAX_ITEMS} items is the limit` : 'Add an item'}"${full ? ' disabled' : ''}></label><p class="sr-only" role="status" data-checklist-status></p>` : ''}</div>`;
 }
 
 /** The checklist section that shows `taskId`'s items, when its page is open. @param {string} taskId */
@@ -201,7 +201,7 @@ export function installChecklistControls(doc, runtime) {
     runtime.addChecklistItem(taskId, title).catch((/** @type {unknown} */ error) => { if (!field.value) field.value = title; report(error); });
   });
   sortable({
-    grip: '#app .task-checklist [data-checklist-grip]', row: '[data-checklist-item]', list: '.task-checklist', scroll: '.task-page',
+    grip: '#app .task-checklist [data-checklist-grip]', row: '[data-checklist-item]', list: '.task-checklist', scroller: taskScroller,
     label: row => /** @type {HTMLTextAreaElement|null} */ (row.querySelector('textarea[data-checklist-title]'))?.value ?? '',
     move: (grip, target, after) => {
       const { taskId, itemId } = owner(grip), targetId = /** @type {HTMLElement} */ (target).dataset.checklistItem;

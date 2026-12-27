@@ -178,6 +178,16 @@ test('a block needs a reason, and blocking and unblocking and completing send wh
 
 function typeComment(t,text){const input=t.d.getElementById('cmtIn');input.value=text;input.setSelectionRange(text.length,text.length);t.A.commentInput({currentTarget:input},'BIR-079');return input;}
 function mention(t,query,option='everyone'){const input=typeComment(t,query);const items=[...t.d.querySelectorAll('[data-mention-index]')];const chosen=items.find(b=>b.textContent.includes(option));assert(chosen,'Mention option exists');chosen.click();return input;}
+test('the comment box is one line with its buttons beside it, and they go under a longer comment until the box is empty', async () => {
+ const t=boot(),box=()=>t.d.querySelector('.comment-box .collaboration-composer'),send=()=>box().querySelector('.btn.primary'),tall=()=>box().classList.contains('is-tall');
+ assert.deepEqual([tall(),send().getAttribute('aria-disabled')],[false,'true']);
+ typeComment(t,'   ');assert.equal(send().getAttribute('aria-disabled'),'true');
+ typeComment(t,'Looks good');assert.deepEqual([tall(),send().getAttribute('aria-disabled')],[false,'false']);
+ typeComment(t,'Looks good\nMerging now');assert(tall());
+ typeComment(t,'Looks good');assert(tall(),'the buttons stay where they are while the person writes');
+ t.A.addComment('BIR-079');assert.deepEqual([t.d.getElementById('cmtIn').value,tall(),send().getAttribute('aria-disabled')],['',false,'true']);
+});
+
 test('canonical task refresh preserves the open property picker', () => {
  let facade;
  const t=boot((_D,w)=>{w.OneloopCollaboration={bind(_app,value){facade=value;return {beforeRender(){},mount(){}};}};});

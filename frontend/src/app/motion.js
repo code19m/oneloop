@@ -2,7 +2,7 @@
 
 /** Shared, interruptible presentation effects. Data changes never wait for motion. */
 
-const quick = 140, normal = 180, ease = 'cubic-bezier(.2,.8,.2,1)';
+const quick = 140, normal = 180, slow = 260, ease = 'cubic-bezier(.2,.8,.2,1)';
 /** @type {WeakMap<Element,Animation>} */
 const running = new WeakMap();
 /** @type {WeakMap<Element,{open:boolean}>} */
@@ -24,7 +24,7 @@ function enter(el) { return animate(el, [{ opacity: 0, transform: 'translateY(4p
 /** @param {any} el */
 function fade(el) { return animate(el, [{ opacity: .5 }, { opacity: 1 }]); }
 /** @param {any} el @param {number} before */
-function height(el, before) { if (!el) return; cancel(el); const after = el.getBoundingClientRect().height; if (Math.abs(after - before) > 1) return animate(el, [{ height: before + 'px', overflow: 'hidden' }, { height: after + 'px', overflow: 'hidden' }]); }
+function height(el, before) { if (!el) return; cancel(el); const after = el.getBoundingClientRect().height; if (Math.abs(after - before) > 1) return animate(el, [{ height: before + 'px', overflow: 'clip' }, { height: after + 'px', overflow: 'clip' }]); }
 /** @param {HTMLElement} el @param {boolean} show */
 function visibility(el, show) {
   const current = el.hidden ? 0 : Number(getComputedStyle(el).opacity); cancel(el);
@@ -134,23 +134,38 @@ function flash(el) {
   el.classList.remove('is-found'); void /** @type {HTMLElement} */ (el).offsetWidth; el.classList.add('is-found');
 }
 /**
+ * What scrolls `el` on the task's page: its own side where the task and its
+ * activity stand beside each other, else the page. The box at the foot of the
+ * activity is always in view, so nothing scrolls it.
+ * @param {Element|null|undefined} el
+ */
+export function taskScroller(el) {
+  if (el?.closest('.comment-composer-home')) return null;
+  const side = el?.closest('.activity-scroll,.task-doc');
+  return side && getComputedStyle(side).overflowY === 'auto' ? side : el?.closest('.task-page') ?? null;
+}
+/** Whether `scroller` shows the end of what is in it. @param {Element} scroller */
+export const atEnd = (scroller) => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 2;
+/**
  * Scroll the task's page until `el` shows, with what follows it down to `end`
- * as far as that fits, or with `center` until it is in the middle.
+ * as far as that fits, or with `center` until it is in the middle. What stays
+ * over an edge of the page, such as a day's heading, has its room there.
  * @param {Element|null|undefined} el @param {{center?:boolean,end?:Element|null}} [options]
  */
 function scrollInTask(el, { center = false, end = null } = {}) {
-  const panel = el?.closest('.task-page'); if (!el || !panel) return;
+  const panel = taskScroller(el); if (!el || !panel) return;
   // The page scrolls to where things end up, not to where their motion has them now.
-  for (const moving of [panel.querySelector('.activity-feed'), el.closest('[data-feed-key]')]) if (moving) cancel(moving);
-  const { top, height } = el.getBoundingClientRect(), { bottom } = (end ?? el).getBoundingClientRect(), viewport = panel.getBoundingClientRect();
-  const offset = center ? (panel.clientHeight - height) / 2 : top < viewport.top ? 0 : bottom > viewport.bottom ? Math.max(0, panel.clientHeight - (bottom - top)) : null;
+  for (const moving of [el.closest('.activity-feed'), el.closest('[data-feed-key]'), end]) if (moving) cancel(moving);
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(panel), from = panel.getBoundingClientRect().top + (parseFloat(scrollPaddingTop) || 0);
+  const { top, height } = el.getBoundingClientRect(), { bottom } = (end ?? el).getBoundingClientRect(), room = panel.clientHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0);
+  const offset = center ? (room - height) / 2 : top < from ? 0 : bottom > from + room ? Math.max(0, room - (bottom - top)) : null;
   if (offset === null) return;
-  const target = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + top - viewport.top - offset));
+  const target = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight, panel.scrollTop + top - from - offset));
   panel.scrollTo?.({ top: target, behavior: reduced() ? 'auto' : 'smooth' });
 }
 
 /** The motion engine the views and previews share. */
-export const UIMotion = { quick, normal, animate, cancel, enter, fade, height, visibility, remove, ghost, exit, clearExits, rows, reflow, positions, layout, flash, scrollInTask, reduced };
+export const UIMotion = { quick, normal, slow, animate, cancel, enter, fade, height, visibility, remove, ghost, exit, clearExits, rows, reflow, positions, layout, flash, scrollInTask, reduced };
 
 /**
  * Open and close the `<details>` of rendered Markdown with motion: the

@@ -12,10 +12,11 @@ import {statusLabel} from './wire.js';
  * One thing that happened to a task: an event that someone logged, a move or
  * a block of its card, or another change, which takes no time. `minutes` ran
  * until the next entry; those of the `running` one go on. `silentAt` is when
- * its work stops counting as work.
+ * its work stops counting as work. `block` says that it started or ended a
+ * block of the card, which `blockId` names.
  * @typedef {{
  *   id:string, kind:'event'|'card'|'change', text:string, note:string, failed:boolean, at:number, loggedAt:number|null,
- *   who:string|null, name:string|null, app:string|null, revision:number|null, blockId:string|null,
+ *   who:string|null, name:string|null, app:string|null, revision:number|null, blockId:string|null, block:'start'|'end'|null,
  *   minutes:Minutes, silentAt:number|null, running:'queued'|'work'|'waiting'|null,
  * }} ActivityEntry
  */
@@ -23,6 +24,8 @@ import {statusLabel} from './wire.js';
 
 /** Text that people wrote, without the characters that turn the direction of what follows. @param {unknown} value */
 const plain = (value) => String(value ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
+const BLOCKS = /** @type {Record<string,'start'|'end'>} */ ({ 'task.blocked': 'start', 'task.unblocked': 'end', 'task.unblocked_and_completed': 'end' });
 
 /** What a change of a task's field says, with the names the projection has. A place that is gone goes without its name. */
 function fieldText(event, roadmap) {
@@ -78,7 +81,7 @@ export function mapTaskActivity(visits, users = [], roadmap = {}) {
       id: item.id, kind: event ? 'event' : card ? 'card' : 'change', text: plain(text), note: plain(note), failed: !!event?.failed,
       at: secondsToMilliseconds(event ? event.at : item.createdAt), loggedAt: secondsToMilliseconds(event?.loggedAt) ?? null,
       who: event?.authorId ?? item.actorUserId ?? null, name: event?.authorName ?? item.actorName ?? null, app: event?.appName ?? item.actorAppName ?? null,
-      revision: event?.revision ?? null, blockId: item.metadata?.blockId ?? null,
+      revision: event?.revision ?? null, blockId: item.metadata?.blockId ?? null, block: BLOCKS[item.eventType] ?? null,
       minutes: { work: 0, waiting: 0, noActivity: 0, queued: 0, ...minutes }, silentAt: secondsToMilliseconds(silentAt) ?? null, running: running ?? null,
     };
   };

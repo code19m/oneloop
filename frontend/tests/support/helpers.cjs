@@ -49,7 +49,7 @@ function deferred() {
 /** An entry of a task's activity as the page has it: an event that someone logged, unless `values` say otherwise. */
 const activityEntry = (values) => ({
   id: 'event', kind: 'event', text: 'Event', note: '', failed: false, at: 0, loggedAt: null, who: null, name: null, app: null,
-  revision: null, blockId: null, silentAt: null, running: null, ...values, minutes: { work: 0, waiting: 0, noActivity: 0, queued: 0, ...values.minutes },
+  revision: null, blockId: null, block: null, silentAt: null, running: null, ...values, minutes: { work: 0, waiting: 0, noActivity: 0, queued: 0, ...values.minutes },
 });
 
 module.exports = { useGlobals, settle, tick, waitFor, deferred, activityEntry };

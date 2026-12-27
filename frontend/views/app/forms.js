@@ -46,7 +46,7 @@ export function sizeDescription(animated = false) {
     const expanded=expandedDescriptions.has(section.dataset.descriptionKey);
     input.style.overflowY='hidden';input.style.height='0px';
     // The height holds the text and the box's own border.
-    const fullHeight=Math.max(input.tagName==='TEXTAREA'?96:0,input.scrollHeight+input.offsetHeight-input.clientHeight);
+    const fullHeight=input.scrollHeight+input.offsetHeight-input.clientHeight;
     const expandedLimit=Math.max(240,Math.round(innerHeight*.8));
     input.style.height=Math.min(fullHeight,expanded?expandedLimit:240)+'px';
     input.style.overflowY=expanded?'auto':'hidden';scrollText(input,expanded,scrollTop);
