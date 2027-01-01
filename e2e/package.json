@@ -10,8 +10,8 @@
     "test:smoke": "playwright test --project=chromium --grep @smoke"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@axe-core/playwright": "4.14.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@playwright/test": "1.66.1"
   }
 }
